@@ -219,7 +219,7 @@ test('Fb2Adapter converts FB2 nodes to safe HTML and eliminates hostile active p
   assert.ok(combinedHtml.includes('<strong>bold</strong>'), 'Supported formatting must render');
   assert.ok(combinedHtml.includes('data:image/jpeg;base64,'), 'Validated raster image must render');
   assert.ok(!combinedHtml.includes('svg_fake.svg'), 'Non-raster binary must not render');
-  assert.ok(combinedHtml.includes('https://example.com'), 'Safe link must render');
+  assert.match(combinedHtml, /href="https:\/\/example\.com\/?"/, 'Safe link must render');
   assert.ok(combinedHtml.includes('<table'), 'Table must render');
 
   // Malformed XML must throw descriptive error

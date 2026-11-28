@@ -9,3 +9,7 @@
 #
 # WARNING: NEVER ignore genuine API keys, private keys, tokens, or production credentials.
 # Any real credential must be revoked/rotated immediately, not suppressed in this file.
+
+# Public RSA-4096 APK signing certificate SHA-256 digest documented in release verification report (not a private key or secret)
+7027b6a28729bd16ab6fde93486e47bfe0a1b6e2:reports/final-release-completion/run-20261115-final1/application-final-validation.md:generic-api-key:37
+

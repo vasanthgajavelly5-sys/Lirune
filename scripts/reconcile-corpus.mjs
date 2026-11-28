@@ -49,28 +49,21 @@ let failCount = 0;
 
 for (const [relPath, expHash] of expectedHashes.entries()) {
   const fullPath = path.join(CORPUS_DIR, relPath);
-  if (!fs.existsSync(fullPath)) {
-    inventory.push({
-      relPath,
-      fullPath,
-      exists: false,
-      status: 'MISSING'
-    });
-    failCount++;
-    continue;
-  }
-
-  let fd;
-  let stat;
   let buf;
   try {
-    fd = fs.openSync(fullPath, 'r');
-    stat = fs.fstatSync(fd);
-    buf = fs.readFileSync(fd);
-  } finally {
-    if (fd !== undefined) {
-      try { fs.closeSync(fd); } catch { }
+    buf = fs.readFileSync(fullPath);
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      inventory.push({
+        relPath,
+        fullPath,
+        exists: false,
+        status: 'MISSING'
+      });
+      failCount++;
+      continue;
     }
+    throw err;
   }
   const actualHash = crypto.createHash('sha256').update(buf).digest('hex').toLowerCase();
   const hashMatches = (actualHash === expHash);
@@ -80,7 +73,7 @@ for (const [relPath, expHash] of expectedHashes.entries()) {
       relPath,
       fullPath,
       exists: true,
-      size: stat.size,
+      size: buf.length,
       expectedHash: expHash,
       actualHash,
       status: 'INVALID_HASH'
@@ -119,7 +112,7 @@ for (const [relPath, expHash] of expectedHashes.entries()) {
     filename,
     relPath,
     fullPath,
-    size: stat.size,
+    size: buf.length,
     sha256: actualHash,
     status: 'VERIFIED',
     headHex,

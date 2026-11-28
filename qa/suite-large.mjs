@@ -43,7 +43,7 @@ function generateBooks(count) {
     ].join('\n');
     const file = path.join(GEN, `volume-${String(i + 1).padStart(3, '0')}.txt`);
     fs.writeFileSync(file, body, 'utf8');
-    made.push({ file, title });
+    made.push({ file, title, body });
   }
   return made;
 }
@@ -110,14 +110,13 @@ try {
   for (let i = 0; i < books.length; i += 25) {
     const slice = books.slice(i, i + 25);
     for (const book of slice) {
-      await cdp.eval(`
-        const text = ${JSON.stringify(fs.readFileSync(book.file, 'utf8'))};
-        const file = new File([text], ${JSON.stringify(path.basename(book.file))}, { type: 'text/plain' });
+      await cdp.callFn((fileName, text) => {
+        const file = new File([text], fileName, { type: 'text/plain' });
         const dt = new DataTransfer();
         dt.items.add(file);
         window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
         return true;
-      `);
+      }, [path.basename(book.file), book.body]);
     }
     // Let the import queue and batched renderer settle before pushing more in.
     await sleep(400);

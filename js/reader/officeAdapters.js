@@ -224,7 +224,9 @@ const DocxAdapter = (() => {
       level = 2;
     }
 
-    const plainText = contentHtml.replace(/<[^>]+>/g, '').trim();
+    const plainText = (typeof Utils !== 'undefined' && Utils.stripTagsToText)
+      ? Utils.stripTagsToText(contentHtml)
+      : contentHtml.replace(/[<>]/g, '').trim();
     return { level, isListItem, listLevel, align, contentHtml, plainText };
   }
 
@@ -437,7 +439,7 @@ const RtfAdapter = (() => {
     }
     text = text.replace(/\\par\b/gi, '\n');
     text = text.replace(/\\[a-z]+[-\d]*/gi, ' ');
-    text = text.replace(/\\\\/g, '\\').replace(/\\\{/g, '{').replace(/\\\}/g, '}');
+    text = text.replace(/\\([\\{}])/g, '$1');
     text = text.replace(/[ \t]+/g, ' ');
     text = text.replace(/\n{3,}/g, '\n\n');
     return text.trim();

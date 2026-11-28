@@ -91,13 +91,35 @@ const Utils = {
   // Strip tags/scripts iteratively until fixed point for plain-text extraction
   stripTagsToText: (html) => {
     if (!html) return '';
+    let text = String(html);
+    let lower = text.toLowerCase();
+    let start = lower.indexOf('<script');
+    while (start !== -1) {
+      const nextChar = lower[start + 7];
+      if (nextChar && !/[\s>/]/.test(nextChar)) {
+        start = lower.indexOf('<script', start + 7);
+        continue;
+      }
+      const closeTag = lower.indexOf('</script', start + 7);
+      if (closeTag === -1) {
+        text = text.slice(0, start);
+        break;
+      }
+      const closeEnd = lower.indexOf('>', closeTag + 8);
+      if (closeEnd === -1) {
+        text = text.slice(0, start);
+        break;
+      }
+      text = `${text.slice(0, start)} ${text.slice(closeEnd + 1)}`;
+      lower = text.toLowerCase();
+      start = lower.indexOf('<script');
+    }
     let prev;
-    let cur = String(html);
     do {
-      prev = cur;
-      cur = cur.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ').replace(/<[^>]*>/g, ' ');
-    } while (cur !== prev);
-    return cur.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+      prev = text;
+      text = text.replace(/<[^>]*>/g, ' ');
+    } while (text !== prev);
+    return text.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
   },
 
   // Validate and sanitize cover image URLs to prevent attribute injection or dangerous schemes

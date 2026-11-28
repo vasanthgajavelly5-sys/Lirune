@@ -220,3 +220,28 @@ test('WIN-007: OLE2 subtype sniffing correctly classifies msg, doc, xls, ppt, wp
   const wpsRes = await BookFormat.detect('sample.bin', createOle2WithStream('WPS Office Doc').buffer);
   assert.equal(wpsRes.id, 'wps');
 });
+
+test('Utils.stripTagsToText strips malformed script end tags and nested tags without leaving fragments', () => {
+  const utilsSrc = fs.readFileSync(path.join(__dirname, '../../js/utils.js'), 'utf8');
+  const Utils = new Function(`${utilsSrc}\nreturn Utils;`)();
+
+  assert.equal(Utils.stripTagsToText('<script\t\n bar>alert(1)</script\t\n bar><p>Safe</p>'), 'Safe');
+  assert.equal(Utils.stripTagsToText('<script>unclosed payload'), '');
+  assert.equal(Utils.stripTagsToText('<scr<script>alert(1)</script>ipt>Body'), 'Body');
+});
+
+test('RtfAdapter unescapes backslash and brace escapes in a single pass without double-unescaping', async () => {
+  const officeSrc = fs.readFileSync(path.join(__dirname, '../../js/reader/officeAdapters.js'), 'utf8');
+  const { RtfAdapter } = new Function(`
+    const DocumentAdapter = globalThis.DocumentAdapter;
+    ${officeSrc}
+    return { RtfAdapter };
+  `)();
+
+  const adapter = new RtfAdapter.Adapter({}, { title: 'RTF Escapes' });
+  adapter.loadBytes = async () => Buffer.from('{\\rtf1 Escaped \\\\ 123}\nLiteral \\\\{kept', 'utf8');
+  const sections = await adapter.buildSections();
+  assert.equal(sections.length, 1);
+  assert.ok(sections[0].html.includes('Escaped \\ 123'), `Expected single backslash, got: ${sections[0].html}`);
+  assert.ok(sections[0].html.includes('Literal \\{kept'), `Expected single-pass unescaped \\{kept, got: ${sections[0].html}`);
+});

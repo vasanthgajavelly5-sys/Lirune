@@ -248,46 +248,49 @@ try {
     fs.writeFileSync(p, typeof contents === 'string' ? contents : JSON.stringify(contents, null, 2));
     return p;
   };
-  const inspectPath = async file => cdp.callFn(async (backupText) => {
-    const parsedFile = new File([backupText], 'backup.json', { type: 'application/json' });
-    const result = await Library.inspectBackupFile(parsedFile);
-    return { ok: result.ok, error: result.error || null, summary: result.summary || null };
-  }, [fs.readFileSync(file, 'utf8')], 120000);
+  const inspectContents = async (contents) => {
+    const backupText = typeof contents === 'string' ? contents : JSON.stringify(contents, null, 2);
+    return cdp.callFn(async (text) => {
+      const parsedFile = new File([text], 'backup.json', { type: 'application/json' });
+      const result = await Library.inspectBackupFile(parsedFile);
+      return { ok: result.ok, error: result.error || null, summary: result.summary || null };
+    }, [backupText], 120000);
+  };
 
-  const validFile = writeFile('valid.json', backup.document);
-  const valid = await inspectPath(validFile);
+  writeFile('valid.json', backup.document);
+  const valid = await inspectContents(backup.document);
   check('a valid backup is accepted', valid.ok === true, valid.error || '');
   check('the summary counts new and existing books', valid.summary.newBooks === 0 && valid.summary.alreadyPresent === 2,
     JSON.stringify(valid.summary));
 
-  const malformed = await inspectPath(writeFile('malformed.json', '{ this is not json'));
+  const malformed = await inspectContents('{ this is not json');
   check('malformed JSON is rejected', malformed.ok === false && /not valid JSON/i.test(malformed.error || ''), malformed.error);
 
-  const notABackup = await inspectPath(writeFile('other.json', { hello: 'world' }));
+  const notABackup = await inspectContents({ hello: 'world' });
   check('an unrelated JSON file is rejected', notABackup.ok === false && /not a Lirune backup/i.test(notABackup.error || ''), notABackup.error);
 
-  const empty = await inspectPath(writeFile('empty.json', { format: 'LIRUNE_METADATA_BACKUP', version: 1, books: [], annotations: [], collections: [], preferences: {} }));
+  const empty = await inspectContents({ format: 'LIRUNE_METADATA_BACKUP', version: 1, books: [], annotations: [], collections: [], preferences: {} });
   check('a valid but empty backup is accepted', empty.ok === true, empty.error || '');
   check('an empty backup reports nothing to add', empty.summary.newBooks === 0 && empty.summary.books === 0, JSON.stringify(empty.summary));
 
   // Version 2 is genuinely newer than this build, so it must be refused with
   // the "update first" reason. A version below 1 is the unsupported case.
-  const futureVersion = await inspectPath(writeFile('future.json', { ...backup.document, version: 99 }));
+  const futureVersion = await inspectContents({ ...backup.document, version: 99 });
   check('a newer backup version is rejected with a clear reason', futureVersion.ok === false && /newer version/i.test(futureVersion.error || ''), futureVersion.error);
 
-  const oldVersion = await inspectPath(writeFile('v0.json', { ...backup.document, version: 0 }));
+  const oldVersion = await inspectContents({ ...backup.document, version: 0 });
   check('an unsupported version is rejected', oldVersion.ok === false && /unsupported backup format/i.test(oldVersion.error || ''), oldVersion.error);
 
-  const nextVersion = await inspectPath(writeFile('v2.json', { ...backup.document, version: 2 }));
+  const nextVersion = await inspectContents({ ...backup.document, version: 2 });
   check('the next version up is refused as needing an update', nextVersion.ok === false && /newer version/i.test(nextVersion.error || ''), nextVersion.error);
 
-  const missingSections = await inspectPath(writeFile('nosections.json', { format: 'LIRUNE_METADATA_BACKUP', version: 1 }));
+  const missingSections = await inspectContents({ format: 'LIRUNE_METADATA_BACKUP', version: 1 });
   check('a backup missing its books section is rejected', missingSections.ok === false, missingSections.error);
 
-  const legacy = await inspectPath(writeFile('legacy.json', { format: 'NOVERA_METADATA_BACKUP', version: 1, books: [], annotations: [] }));
+  const legacy = await inspectContents({ format: 'NOVERA_METADATA_BACKUP', version: 1, books: [], annotations: [] });
   check('an old-brand backup is identified, not silently accepted', legacy.ok === false && /older version/i.test(legacy.error || ''), legacy.error);
 
-  const array = await inspectPath(writeFile('array.json', [1, 2, 3]));
+  const array = await inspectContents([1, 2, 3]);
   check('a JSON array is rejected', array.ok === false, array.error);
 
   // ------------------------------------------------ restore behaviour
@@ -333,9 +336,10 @@ try {
       }
     ]
   };
-  const restoreFile = writeFile('restore.json', restoreDoc);
-  const restoreResult = await cdp.eval(`
-    const file = new File([${JSON.stringify(fs.readFileSync(restoreFile, 'utf8'))}], 'backup.json', { type: 'application/json' });
+  writeFile('restore.json', restoreDoc);
+  const restoreJson = JSON.stringify(restoreDoc, null, 2);
+  const restoreResult = await cdp.callFn(async (backupText) => {
+    const file = new File([backupText], 'backup.json', { type: 'application/json' });
     const inspection = await Library.inspectBackupFile(file);
     if (!inspection.ok) return { error: inspection.error };
     const result = await Library.applyBackup(inspection, { includePreferences: true });
@@ -347,7 +351,7 @@ try {
       restored: books.find(b => b.id === 'restored-book-1') || null,
       favStillSet: books.filter(b => b.favorite).map(b => b.id)
     };
-  `, 180000);
+  }, [restoreJson], 180000);
   check('restore adds only the new book', restoreResult.result.booksAdded === 1 && restoreResult.result.booksSkipped === 2,
     JSON.stringify(restoreResult.result));
   check('the library gained exactly one book', restoreResult.count === beforeRestore.count + 1, `${beforeRestore.count} -> ${restoreResult.count}`);
@@ -366,12 +370,12 @@ try {
   check('local reading progress is not overwritten by the backup', localProgressKept === 'kept', localProgressKept);
 
   // Restoring the same backup twice must not duplicate anything.
-  const secondRestore = await cdp.eval(`
-    const file = new File([${JSON.stringify(fs.readFileSync(restoreFile, 'utf8'))}], 'backup.json', { type: 'application/json' });
+  const secondRestore = await cdp.callFn(async (backupText) => {
+    const file = new File([backupText], 'backup.json', { type: 'application/json' });
     const inspection = await Library.inspectBackupFile(file);
     const result = await Library.applyBackup(inspection, { includePreferences: false });
     return { result, count: (await NoveraDB.getAllBooks()).length };
-  `, 180000);
+  }, [restoreJson], 180000);
   check('restoring the same backup twice adds nothing', secondRestore.result.booksAdded === 0 && secondRestore.count === restoreResult.count,
     `${secondRestore.result.booksAdded} added, ${secondRestore.count} books`);
   check('duplicate books are detected by fingerprint', secondRestore.result.booksSkipped === 3, String(secondRestore.result.booksSkipped));

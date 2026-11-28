@@ -121,10 +121,11 @@ try {
   check('all books rendered', cards.length === files.length, JSON.stringify(cards, null, 1));
 
   // Unsupported formats must be refused, not silently mis-rendered.
-  const unsupported = await cdp.eval(`
-    const cbr = await BookFormat.detect('x.cbr', ${JSON.stringify(Array.from(fs.readFileSync(path.join(SRM, 'bobby_make_believe_sample.cbr')).subarray(0, 8)))});
+  const cbrHeader = [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00];
+  const unsupported = await cdp.callFn(async (header) => {
+    const cbr = await BookFormat.detect('x.cbr', header);
     return { id: cbr.id, supported: cbr.supported, reason: cbr.reason };
-  `);
+  }, [cbrHeader]);
   check('CBR detected as unsupported', unsupported.id === 'cbr' && unsupported.supported === false, JSON.stringify(unsupported));
 
   // ---------------------------------------------------------------- EPUB

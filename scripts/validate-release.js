@@ -391,47 +391,39 @@ function checkArtifacts() {
   }
 }
 
-function checkStoreManifest() {
+async function checkStoreManifest() {
   if (!fs.existsSync(storePackage) || fs.statSync(storePackage).size < 1024) return;
-  const os = require('os');
-  const archive = path.join(os.tmpdir(), `lirune-validate-${process.pid}.zip`);
-  const extractDir = path.join(os.tmpdir(), `lirune-validate-${process.pid}`);
-  require('child_process').execFileSync('powershell.exe', [
-    '-NoProfile',
-    '-Command',
-    `Copy-Item '${storePackage}' '${archive}'; Expand-Archive -LiteralPath '${archive}' -DestinationPath '${extractDir}' -Force`
-  ]);
-  try {
-    const manifest = fs.readFileSync(path.join(extractDir, 'AppxManifest.xml'), 'utf8');
-    const expected = [
-      // Anchored to the <Identity> element, and every pattern must expose a
-      // capture group: the comparison below reads match[1], so a literal
-      // pattern without one can never satisfy the check.
-      ['Identity Name', /<Identity[^>]*\sName=['"]([^'"]*)['"]/, 'Lirune.LiruneReader'],
-      ['Publisher', /Publisher=['"]([^'"]*)['"]/, 'CN=65585C77-A179-46B9-B0CA-60D868923F03'],
-      ['PublisherDisplayName', /<PublisherDisplayName>([^<]*)<\/PublisherDisplayName>/, 'Lirune'],
-      ['Version', new RegExp(`Version=['"]([^'"]*)['"]`), `${version}.0`],
-      ['Application Id', /<Application[^>]*Id=['"]([^'"]*)['"]/, 'Lirune.LiruneReader']
-    ];
-    for (const [label, pattern, want] of expected) {
-      const match = pattern.exec(manifest);
-      if (!match) {
-        fail(`Store package is missing ${label}`);
-      } else if (match[1] !== want) {
-        fail(`Store package ${label} is "${match[1]}" but must be "${want}"`);
-      }
+  const JSZip = require('jszip');
+  const zip = await JSZip.loadAsync(fs.readFileSync(storePackage));
+  const manifestEntry = zip.file('AppxManifest.xml');
+  if (!manifestEntry) {
+    fail(`Store package ${storePackage} is missing AppxManifest.xml`);
+    return;
+  }
+  const manifest = await manifestEntry.async('text');
+  const expected = [
+    // Anchored to the <Identity> element, and every pattern must expose a
+    // capture group: the comparison below reads match[1], so a literal
+    // pattern without one can never satisfy the check.
+    ['Identity Name', /<Identity[^>]*\sName=['"]([^'"]*)['"]/, 'Lirune.LiruneReader'],
+    ['Publisher', /Publisher=['"]([^'"]*)['"]/, 'CN=65585C77-A179-46B9-B0CA-60D868923F03'],
+    ['PublisherDisplayName', /<PublisherDisplayName>([^<]*)<\/PublisherDisplayName>/, 'Lirune'],
+    ['Version', new RegExp(`Version=['"]([^'"]*)['"]`), `${version}.0`],
+    ['Application Id', /<Application[^>]*Id=['"]([^'"]*)['"]/, 'Lirune.LiruneReader']
+  ];
+  for (const [label, pattern, want] of expected) {
+    const match = pattern.exec(manifest);
+    if (!match) {
+      fail(`Store package is missing ${label}`);
+    } else if (match[1] !== want) {
+      fail(`Store package ${label} is "${match[1]}" but must be "${want}"`);
     }
-    if (!/Publisher=['"]CN=ms['"]/.test(manifest)) {
-      // guarded above by the exact publisher match
-    } else {
-      fail('Store package still uses the electron-builder placeholder publisher CN=ms');
-    }
-    if (!/fileTypeAssociation|epub/i.test(manifest)) {
-      note('Store package manifest shows no .epub file association; confirm the registration in Partner Center');
-    }
-  } finally {
-    fs.rmSync(archive, { force: true });
-    fs.rmSync(extractDir, { recursive: true, force: true });
+  }
+  if (/Publisher=['"]CN=ms['"]/.test(manifest)) {
+    fail('Store package still uses the electron-builder placeholder publisher CN=ms');
+  }
+  if (!/fileTypeAssociation|epub/i.test(manifest)) {
+    note('Store package manifest shows no .epub file association; confirm the registration in Partner Center');
   }
 }
 
@@ -586,36 +578,43 @@ function checkArchiveContents() {
   }
 }
 
-if (!configOnly) {
-  checkArtifacts();
-  checkArchiveContents();
-  checkStoreManifest();
+async function main() {
+  if (!configOnly) {
+    checkArtifacts();
+    checkArchiveContents();
+    await checkStoreManifest();
+  }
+
+  // ---------------------------------------------------------------------------
+
+  if (failures.length) {
+    console.error(`Release validation failed for Lirune Reader ${version}:`);
+    console.error(failures.map((message) => `  - ${message}`).join('\n'));
+    process.exit(1);
+  }
+
+  for (const message of notes) console.log(`Note: ${message}`);
+
+  console.log(`Validated Lirune Reader ${version} release configuration.`);
+  if (configOnly) {
+    console.log('Artifact checks were skipped (--config).');
+    console.log('Run npm run validate:release after building to check the artifacts themselves.');
+  } else if (storeMode) {
+    console.log(`Store package: ${storePackage}`);
+    console.log('Manifest values verified:');
+    console.log('  Identity Name = Lirune.LiruneReader');
+    console.log('  Publisher = CN=65585C77-A179-46B9-B0CA-60D868923F03');
+    console.log('  PublisherDisplayName = Lirune');
+    console.log(`  Version = ${version}.0`);
+    console.log('  Application Id = Lirune.LiruneReader');
+  } else {
+    console.log(`Installer: ${installer}`);
+    console.log(`Application: ${executable}`);
+    console.log('Uninstaller: must be verified by installing and uninstalling the generated installer on Windows.');
+  }
 }
 
-// ---------------------------------------------------------------------------
-
-if (failures.length) {
-  console.error(`Release validation failed for Lirune Reader ${version}:`);
-  console.error(failures.map((message) => `  - ${message}`).join('\n'));
+main().catch((err) => {
+  console.error(err);
   process.exit(1);
-}
-
-for (const message of notes) console.log(`Note: ${message}`);
-
-console.log(`Validated Lirune Reader ${version} release configuration.`);
-if (configOnly) {
-  console.log('Artifact checks were skipped (--config).');
-  console.log('Run npm run validate:release after building to check the artifacts themselves.');
-} else if (storeMode) {
-  console.log(`Store package: ${storePackage}`);
-  console.log('Manifest values verified:');
-  console.log('  Identity Name = Lirune.LiruneReader');
-  console.log('  Publisher = CN=65585C77-A179-46B9-B0CA-60D868923F03');
-  console.log('  PublisherDisplayName = Lirune');
-  console.log(`  Version = ${version}.0`);
-  console.log('  Application Id = Lirune.LiruneReader');
-} else {
-  console.log(`Installer: ${installer}`);
-  console.log(`Application: ${executable}`);
-  console.log('Uninstaller: must be verified by installing and uninstalling the generated installer on Windows.');
-}
+});

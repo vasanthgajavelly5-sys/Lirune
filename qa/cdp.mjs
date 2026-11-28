@@ -120,12 +120,12 @@ class Cdp {
   }
 
   async click(selector) {
-    return this.eval(`
-      const el = document.querySelector(${JSON.stringify(selector)});
-      if (!el) throw new Error('no element for ' + ${JSON.stringify(selector)});
+    return this.callFn((sel) => {
+      const el = document.querySelector(sel);
+      if (!el) throw new Error(`no element for ${sel}`);
       el.click();
       return true;
-    `);
+    }, [selector]);
   }
 
   async waitFor(expression, { timeout = 20000, label = expression } = {}) {

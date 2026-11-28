@@ -216,26 +216,33 @@ try {
   // title instead would fail for date-based sorts, because 300 books imported
   // in a few seconds legitimately share a millisecond.
   const sorts = [
-    { sortBy: 'title', order: 'asc', key: b => b.title.toLowerCase() },
-    { sortBy: 'title', order: 'desc', key: b => b.title.toLowerCase() },
-    { sortBy: 'author', order: 'asc', key: b => (b.author || '').toLowerCase() },
-    { sortBy: 'added', order: 'desc', key: b => Number(b.dateAdded) || 0 },
-    { sortBy: 'progress', order: 'desc', key: b => Number(b.progressPercent) || 0 },
-    { sortBy: 'recent', order: 'desc', key: b => Number(b.lastReadDate) || 0 }
+    { sortBy: 'title', order: 'asc' },
+    { sortBy: 'title', order: 'desc' },
+    { sortBy: 'author', order: 'asc' },
+    { sortBy: 'added', order: 'desc' },
+    { sortBy: 'progress', order: 'desc' },
+    { sortBy: 'recent', order: 'desc' }
   ];
   for (const spec of sorts) {
-    const result = await cdp.eval(`
-      await Library.setView({ sortBy: ${JSON.stringify(spec.sortBy)}, sortOrder: ${JSON.stringify(spec.order)} });
+    const result = await cdp.callFn(async (sortBy, sortOrder) => {
+      const keyFor = {
+        title: b => b.title.toLowerCase(),
+        author: b => (b.author || '').toLowerCase(),
+        added: b => Number(b.dateAdded) || 0,
+        progress: b => Number(b.progressPercent) || 0,
+        recent: b => Number(b.lastReadDate) || 0
+      }[sortBy];
+      await Library.setView({ sortBy, sortOrder });
       await new Promise(r => setTimeout(r, 1100));
       const all = await NoveraDB.getAllBooks();
       const byId = new Map(all.map(b => [b.id, b]));
       const shown = [...document.querySelectorAll('#books-grid .book-card')];
       const keys = shown.map(c => {
         const book = byId.get(c.dataset.bookId);
-        const value = book ? (${spec.key.toString()})(book) : null;
+        const value = book ? keyFor(book) : null;
         return typeof value === 'string' ? value : Number(value);
       });
-      const direction = ${JSON.stringify(spec.order)} === 'asc' ? 1 : -1;
+      const direction = sortOrder === 'asc' ? 1 : -1;
       // The comparison is always "previous element against current one".
       // Subtracting strings yields NaN, so strings use localeCompare. A NaN
       // result would make every comparison false and the check meaningless.
@@ -247,7 +254,7 @@ try {
       // The shelf must also be a complete, duplicate-free permutation.
       const ids = shown.map(c => c.dataset.bookId);
       return { count: ids.length, unique: new Set(ids).size, total: all.length, ordered, first: keys[0], last: keys[keys.length - 1] };
-    `, 240000);
+    }, [spec.sortBy, spec.order], 240000);
     check(`sort by ${spec.sortBy} ${spec.order} orders the whole shelf`, result.count === BOOK_COUNT && result.ordered,
       `${result.count} cards, ${result.first} .. ${result.last}`);
     check(`sort by ${spec.sortBy} ${spec.order} shows every book exactly once`,

@@ -61,8 +61,8 @@ try {
   }
 
   async function checkFile(file) {
-    const opened = await cdp.eval(`
-      const book = (await NoveraDB.getAllBooks()).find(b => b.originalName === ${JSON.stringify(file.name)});
+    const opened = await cdp.callFn(async (fileName) => {
+      const book = (await NoveraDB.getAllBooks()).find(b => b.originalName === fileName);
       if (!book) return { error: 'book not found', names: (await NoveraDB.getAllBooks()).map(b => b.originalName) };
       const card = document.querySelector('#books-grid .book-card[data-book-id="' + book.id + '"]');
       if (!card) return { error: 'card not rendered', cards: document.querySelectorAll('#books-grid .book-card').length };
@@ -76,7 +76,7 @@ try {
         progress: Reader.getProgress(),
         zoom: Reader.getZoom()
       };
-    `, 180000);
+    }, [file.name], 180000);
     if (opened.error) {
       check(`opens ${file.name}`, false, `${opened.error}: ${JSON.stringify(opened.names)}`);
       return;

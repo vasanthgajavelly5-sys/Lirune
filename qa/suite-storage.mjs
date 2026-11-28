@@ -97,30 +97,30 @@ try {
   check('a missing file counts as an issue', missing.issues === 1, String(missing.issues));
   check('the other book is still healthy', missing.healthy.length === 1);
   check('the check still does not write availability flags',
-    (await cdp.eval(`const b = await NoveraDB.getBook(${JSON.stringify(victim.id)}); return b.availability || null;`)) === null);
+    (await cdp.callFn(async (id) => { const b = await NoveraDB.getBook(id); return b.availability || null; }, [victim.id])) === null);
 
   // ------------------------------------------------------ 2C apply + repair
   group('Recording the result, then repairing');
-  const applied = await cdp.eval(`
+  const applied = await cdp.callFn(async (id) => {
     const report = await Library.runIntegrityCheck();
     const result = await Library.applyIntegrityReport(report);
-    const book = await NoveraDB.getBook(${JSON.stringify(victim.id)});
+    const book = await NoveraDB.getBook(id);
     const other = (await Library.runIntegrityCheck()).healthy[0];
     const otherBook = await NoveraDB.getBook(other.id);
     return { result, victimAvailability: book.availability || null, otherAvailability: otherBook.availability || null };
-  `, 300000);
+  }, [victim.id], 300000);
   check('applying the report marks the book unavailable', applied.victimAvailability === 'unavailable', String(applied.victimAvailability));
   check('applying the report marks healthy books available', applied.otherAvailability === 'available', String(applied.otherAvailability));
 
   // Put the file back and confirm repair only claims what it truly fixed.
   const originalBuffer = fs.readFileSync(path.join(CORPUS, 'pg1342-ni.epub'));
   fs.writeFileSync(path.join(storageDir, victim.storageId), originalBuffer);
-  const repaired = await cdp.eval(`
+  const repaired = await cdp.callFn(async (id) => {
     const report = await Library.runIntegrityCheck();
     const result = await Library.repairLibrary(report);
-    const book = await NoveraDB.getBook(${JSON.stringify(victim.id)});
+    const book = await NoveraDB.getBook(id);
     return { result, availability: book.availability || null, healthyNow: report.healthy.length };
-  `, 300000);
+  }, [victim.id], 300000);
   check('repair restores a book whose file is intact again', repaired.result.repaired === 1, JSON.stringify(repaired.result));
   check('the repaired book is available again', repaired.availability === 'available', String(repaired.availability));
 
@@ -164,18 +164,19 @@ try {
   check('an orphan is not counted as a book problem', orphanScan.issues === 0, String(orphanScan.issues));
 
   // The main process must refuse to delete a referenced file even if asked.
-  const refused = await cdp.eval(`
-    return await window.noveraDesktop.deleteOrphanFiles([${JSON.stringify(victim.storageId)}], [${JSON.stringify(victim.storageId)}]);
-  `);
+  const refused = await cdp.callFn(
+    async (sid) => await window.noveraDesktop.deleteOrphanFiles([sid], [sid]),
+    [victim.storageId]
+  );
   check('cleanup refuses to delete a referenced file', refused.removed.length === 0 && refused.skipped[0]?.reason === 'referenced',
     JSON.stringify(refused));
 
   // Library-level cleanup also re-filters against current references.
-  const libraryRefused = await cdp.eval(`return await Library.cleanupOrphans([${JSON.stringify(victim.storageId)}]);`);
+  const libraryRefused = await cdp.callFn(async (sid) => await Library.cleanupOrphans([sid]), [victim.storageId]);
   check('library cleanup drops a referenced file from the delete list', libraryRefused.removed.length === 0, JSON.stringify(libraryRefused));
   check('the referenced file still exists on disk', fs.existsSync(path.join(storageDir, victim.storageId)));
 
-  const cleaned = await cdp.eval(`return await Library.cleanupOrphans([${JSON.stringify(orphanId)}]);`, 120000);
+  const cleaned = await cdp.callFn(async (oid) => await Library.cleanupOrphans([oid]), [orphanId], 120000);
   check('an orphan is removed when cleanup is asked', cleaned.removed.includes(orphanId), JSON.stringify(cleaned.removed));
   check('the orphan file is gone from disk', !fs.existsSync(orphanPath));
   check('cleanup did not touch the real book file', fs.existsSync(path.join(storageDir, victim.storageId)));

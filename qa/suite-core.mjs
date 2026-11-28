@@ -20,14 +20,14 @@ function group(name) {
 const cdp = await launch({ freshUserData: true });
 
 async function openByFormat(format, titleFragment = '') {
-  await cdp.eval(`
+  await cdp.callFn((fmt, fragment) => {
     const cards = [...document.querySelectorAll('#books-grid .book-card')];
-    const card = cards.find(c => c.dataset.format === ${JSON.stringify(format)}
-      && (!${JSON.stringify(titleFragment)} || (c.querySelector('.card-title')?.textContent || '').toLowerCase().includes(${JSON.stringify(titleFragment.toLowerCase())})));
-    if (!card) throw new Error('no ' + ${JSON.stringify(format)} + ' card in: ' + cards.map(c => c.dataset.format + ':' + c.querySelector('.card-title')?.textContent).join(' | '));
+    const card = cards.find(c => c.dataset.format === fmt
+      && (!fragment || (c.querySelector('.card-title')?.textContent || '').toLowerCase().includes(fragment)));
+    if (!card) throw new Error('no ' + fmt + ' card in: ' + cards.map(c => c.dataset.format + ':' + c.querySelector('.card-title')?.textContent).join(' | '));
     card.click();
     return true;
-  `);
+  }, [format, titleFragment.toLowerCase()]);
   await cdp.waitFor(`!document.getElementById('reader-view').classList.contains('hidden') && !!Reader.getAdapter()`, { label: `open ${format}`, timeout: 90000 });
   await sleep(1400);
 }

@@ -53,12 +53,12 @@ try {
 
   // ------------------------------------------------- open and render
   group('Open, render and navigate each format');
-  const openFor = async (format, { pages = 3 } = {}) => cdp.eval(`
+  const openFor = async (format, { pages = 3 } = {}) => cdp.callFn(async (fmt) => {
     const books = await NoveraDB.getAllBooks();
-    const book = books.find(b => b.format === ${JSON.stringify(format)});
+    const book = books.find(b => b.format === fmt);
     document.querySelector('#books-grid .book-card[data-book-id="' + book.id + '"]').click();
     return true;
-  `, 120000).then(() => cdp.waitFor(`
+  }, [format], 120000).then(() => cdp.waitFor(`
     !document.getElementById('reader-view').classList.contains('hidden') && !!Reader.getAdapter()
   `, { label: `${format} reader open`, timeout: 120000 })).then(() => sleep(4000));
 
@@ -209,9 +209,9 @@ try {
     // Progress must be recorded and reportable. The percent has to be a real
     // number: a null here would let the reopen check below compare null to null
     // and pass while the position was actually lost.
-    const progress = await cdp.eval(`
+    const progress = await cdp.callFn(async (fmt) => {
       const books = await NoveraDB.getAllBooks();
-      const book = books.find(b => b.format === ${JSON.stringify(format)});
+      const book = books.find(b => b.format === fmt);
       await new Promise(r => setTimeout(r, 1500));
       const p = Reader.getProgress() || {};
       return {
@@ -219,7 +219,7 @@ try {
         location: Reader.getLocation?.() ?? null,
         stored: book ? { cfi: book.currentCfi, percent: book.progressPercent, chapter: book.currentChapter } : null
       };
-    `, 120000);
+    }, [format], 120000);
     check(`${format} reports a reading position`,
       progress.percent !== null && progress.percent >= 0 && progress.percent <= 100 && Boolean(progress.location),
       `${progress.percent}% @ ${JSON.stringify(progress.location)}`);

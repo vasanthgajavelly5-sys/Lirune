@@ -33,10 +33,10 @@ try {
     let found = null;
     for (let i = 0; i < 20; i++) {
       await sleep(500);
-      found = await cdp.eval(`
+      found = await cdp.callFn(async (name) => {
         const list = await NoveraDB.getAllBooks();
-        return list.find(b => b.originalName === ${JSON.stringify(filename)}) || null;
-      `);
+        return list.find(b => b.originalName === name) || null;
+      }, [filename]);
       if (found) break;
     }
 
@@ -46,13 +46,13 @@ try {
     console.log(`  Found in DB: ${found.id} ("${found.title}")`);
 
     // Open in reader
-    await cdp.eval(`
-      const b = await NoveraDB.getBook(${JSON.stringify(found.id)});
+    await cdp.callFn(async (bookId) => {
+      const b = await NoveraDB.getBook(bookId);
       document.getElementById('library-view')?.classList.add('hidden');
       document.getElementById('reader-view')?.classList.remove('hidden');
       await Reader.open(b);
       return true;
-    `);
+    }, [found.id]);
 
     await sleep(800);
 

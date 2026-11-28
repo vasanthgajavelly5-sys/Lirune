@@ -231,8 +231,7 @@ try {
       // 2. OPEN IN READER
       console.log(`  Opening book in Reader view...`);
       const openStart = Date.now();
-      await cdp.eval(`
-        const targetId = ${JSON.stringify(newBook.id)};
+      await cdp.callFn(async (targetId) => {
         const card = document.querySelector('#books-grid .book-card[data-book-id="' + targetId + '"]');
         if (card) {
           card.click();
@@ -246,7 +245,7 @@ try {
           }
         }
         return true;
-      `);
+      }, [newBook.id]);
 
       // Wait for reader to be active and adapter ready
       await cdp.waitFor(`!document.getElementById('reader-view').classList.contains('hidden') && !!Reader.getAdapter()`, {
@@ -413,8 +412,8 @@ try {
       });
 
       // Verify progress persisted in DB
-      const progressSaved = await cdp.eval(`
-        const updated = await NoveraDB.getBook(${JSON.stringify(newBook.id)});
+      const progressSaved = await cdp.callFn(async (bookId) => {
+        const updated = await NoveraDB.getBook(bookId);
         return updated && (
           updated.progressPercent !== undefined ||
           updated.currentCfi !== undefined ||
@@ -422,13 +421,13 @@ try {
           updated.progress !== undefined ||
           updated.lastRead !== undefined
         );
-      `);
+      }, [newBook.id]);
       result.progressStatus = progressSaved ? 'PASS' : 'PARTIAL';
       console.log(`  Progress Persistence: ${result.progressStatus}`);
 
       // Verify Reopening Book restores adapter
-      const reopenSuccess = await cdp.eval(`
-        const b = await NoveraDB.getBook(${JSON.stringify(newBook.id)});
+      const reopenSuccess = await cdp.callFn(async (bookId) => {
+        const b = await NoveraDB.getBook(bookId);
         if (b) {
           document.getElementById('library-view')?.classList.add('hidden');
           document.getElementById('reader-view')?.classList.remove('hidden');
@@ -442,7 +441,7 @@ try {
           return ok;
         }
         return false;
-      `);
+      }, [newBook.id]);
       console.log(`  Reopen Verification: ${reopenSuccess ? 'PASS' : 'PARTIAL'}`);
 
       // Determine Overall Status

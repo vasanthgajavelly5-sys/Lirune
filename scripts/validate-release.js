@@ -392,9 +392,16 @@ function checkArtifacts() {
 }
 
 async function checkStoreManifest() {
-  if (!fs.existsSync(storePackage) || fs.statSync(storePackage).size < 1024) return;
+  let storeBuf;
+  try {
+    storeBuf = fs.readFileSync(storePackage);
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return;
+    throw err;
+  }
+  if (storeBuf.length < 1024) return;
   const JSZip = require('jszip');
-  const zip = await JSZip.loadAsync(fs.readFileSync(storePackage));
+  const zip = await JSZip.loadAsync(storeBuf);
   const manifestEntry = zip.file('AppxManifest.xml');
   if (!manifestEntry) {
     fail(`Store package ${storePackage} is missing AppxManifest.xml`);

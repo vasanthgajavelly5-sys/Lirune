@@ -4,15 +4,17 @@ const babel = require('@babel/core');
 
 const root = path.resolve(__dirname, '..');
 const buildDir = path.join(root, 'node_modules', 'pdfjs-dist', 'legacy', 'build');
+const presetExpoDir = path.dirname(require.resolve('babel-preset-expo/package.json', { paths: [root] }));
+const pluginSearchPaths = [root, presetExpoDir];
 
 const babelPlugins = [
-  require.resolve('@babel/plugin-transform-class-static-block', { paths: [root] }),
-  require.resolve('@babel/plugin-transform-logical-assignment-operators', { paths: [root] }),
-  require.resolve('@babel/plugin-transform-private-methods', { paths: [root] }),
-  require.resolve('@babel/plugin-transform-class-properties', { paths: [root] }),
-  require.resolve('@babel/plugin-transform-private-property-in-object', { paths: [root] }),
-  require.resolve('@babel/plugin-transform-nullish-coalescing-operator', { paths: [root] }),
-  require.resolve('@babel/plugin-transform-optional-chaining', { paths: [root] }),
+  require.resolve('@babel/plugin-transform-class-static-block', { paths: pluginSearchPaths }),
+  require.resolve('@babel/plugin-transform-logical-assignment-operators', { paths: pluginSearchPaths }),
+  require.resolve('@babel/plugin-transform-private-methods', { paths: pluginSearchPaths }),
+  require.resolve('@babel/plugin-transform-class-properties', { paths: pluginSearchPaths }),
+  require.resolve('@babel/plugin-transform-private-property-in-object', { paths: pluginSearchPaths }),
+  require.resolve('@babel/plugin-transform-nullish-coalescing-operator', { paths: pluginSearchPaths }),
+  require.resolve('@babel/plugin-transform-optional-chaining', { paths: pluginSearchPaths }),
 ];
 
 const sources = [

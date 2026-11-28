@@ -1429,7 +1429,7 @@ export default function FilesScreen() {
                   : 'Select Scan Phone, Scan Folder, or Scan File to discover books and documents on your device.'}
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
       />
 

@@ -32,7 +32,7 @@ export function BreadcrumbBar({
   onGoHome,
 }: BreadcrumbBarProps) {
   const { colors } = useThemeContext();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     // Auto-scroll to end on navigation

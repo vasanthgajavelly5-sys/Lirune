@@ -1,9 +1,29 @@
 // https://docs.expo.dev/guides/using-eslint/
+const path = require('node:path');
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 
+const expoConfigDir = path.dirname(require.resolve('eslint-config-expo/package.json'));
+const tsParserPath = require.resolve('@typescript-eslint/parser', { paths: [__dirname, expoConfigDir] });
+const tsResolverPath = require.resolve('eslint-import-resolver-typescript', { paths: [__dirname, expoConfigDir] });
+
+// Rewrite bare module keys from eslint-config-expo so nested eslint-module-utils resolves them deterministically
+const normalizedExpoConfig = expoConfig.map((entry) => {
+  if (!entry || !entry.settings) return entry;
+  const nextSettings = { ...entry.settings };
+  if (nextSettings['import/parsers'] && nextSettings['import/parsers']['@typescript-eslint/parser']) {
+    const { ['@typescript-eslint/parser']: exts, ...restParsers } = nextSettings['import/parsers'];
+    nextSettings['import/parsers'] = { ...restParsers, [tsParserPath]: exts };
+  }
+  if (nextSettings['import/resolver'] && nextSettings['import/resolver'].typescript !== undefined) {
+    const { typescript: tsOpt, ...restResolvers } = nextSettings['import/resolver'];
+    nextSettings['import/resolver'] = { ...restResolvers, [tsResolverPath]: tsOpt };
+  }
+  return { ...entry, settings: nextSettings };
+});
+
 module.exports = defineConfig([
-  ...expoConfig,
+  ...normalizedExpoConfig,
   {
     ignores: [
       "dist/*",
@@ -20,7 +40,7 @@ module.exports = defineConfig([
   },
   {
     // Build-time Node scripts and Expo config plugins, not application code.
-    files: ["scripts/**/*.js", "plugins/**/*.js"],
+    files: ["eslint.config.js", "scripts/**/*.js", "plugins/**/*.js"],
     languageOptions: {
       globals: {
         __dirname: "readonly",

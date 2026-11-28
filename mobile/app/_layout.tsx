@@ -5,7 +5,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Stack, usePathname, useRouter } from 'expo-router';
-import { AppState, InteractionManager } from 'react-native';
+import { AppState } from 'react-native';
 import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
 
@@ -22,6 +22,7 @@ import { useImportQueueStore } from '@/state/importQueueStore';
 import { BlockedFileModal, BlockedFileInfo } from '@/components/modals/BlockedFileModal';
 import { canHideSplashScreen } from '@/utils/initGating';
 import { logger } from '@/utils/logger';
+import { scheduleAfterPaint } from '@/utils/perf';
 
 // Prevent splash screen from auto-hiding until critical launch state is loaded
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -51,7 +52,7 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
 
     void SplashScreen.hideAsync().catch(() => {});
 
-    const task = InteractionManager.runAfterInteractions(() => {
+    const cancelHousekeeping = scheduleAfterPaint(() => {
       // Housekeeping off critical path: clean partial imports & validate SAF grants
       void fileStorage.cleanupPartialImports();
 
@@ -77,7 +78,7 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
       })();
     });
 
-    return () => task.cancel();
+    return cancelHousekeeping;
   }, [isReady]);
 
   /**

@@ -16,7 +16,6 @@ import {
   RefreshControl,
   ScrollView,
   useWindowDimensions,
-  InteractionManager,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -41,7 +40,7 @@ import {
   EmptyFavoritesState,
   EmptyCollectionsFilterState,
 } from '@/components/EmptyState';
-import { perf } from '@/utils/perf';
+import { perf, scheduleAfterPaint } from '@/utils/perf';
 import { ImportQueuePill } from '@/components/ImportQueuePill';
 
 export default function LibraryScreen() {
@@ -173,10 +172,9 @@ export default function LibraryScreen() {
   useEffect(() => {
     if (isLibraryLoaded && books.length > 0 && !migrationTriggeredRef.current) {
       migrationTriggeredRef.current = true;
-      const task = InteractionManager.runAfterInteractions(() => {
+      return scheduleAfterPaint(() => {
         void ThumbnailService.migrateExistingCovers(books);
       });
-      return () => task.cancel();
     }
   }, [isLibraryLoaded, books]);
 

@@ -136,6 +136,12 @@ export const LIRUNE_SCAN_PROGRESS_EVENT = 'LiruneScanProgress';
 
 const eventEmitter = Platform.OS === 'android' && LiruneStorage ? new NativeEventEmitter(LiruneStorage) : null;
 
+function addTypedListener<T>(eventName: string, listener: (payload: T) => void): () => void {
+  if (!eventEmitter) return () => undefined;
+  const sub = eventEmitter.addListener(eventName, (payload) => listener(payload as T));
+  return () => sub.remove();
+}
+
 export const nativeStorage = {
   isAvailable(): boolean {
     return Platform.OS === 'android' && !!LiruneStorage;
@@ -415,67 +421,48 @@ export const nativeStorage = {
   // ==========================================
 
   onScanBatch(listener: (payload: { entries: ScanBatchEntry[] }) => void): () => void {
-    if (!eventEmitter) return () => undefined;
-    const sub = eventEmitter.addListener('onScanBatch', listener);
-    return () => sub.remove();
+    return addTypedListener('onScanBatch', listener);
   },
 
   onScanProgress(listener: (progress: ScanProgress) => void): () => void {
-    if (!eventEmitter) return () => undefined;
-    const sub = eventEmitter.addListener('onScanProgress', listener);
-    const legacySub = eventEmitter.addListener(LIRUNE_SCAN_PROGRESS_EVENT, listener);
+    const unsubMain = addTypedListener('onScanProgress', listener);
+    const unsubLegacy = addTypedListener(LIRUNE_SCAN_PROGRESS_EVENT, listener);
     return () => {
-      sub.remove();
-      legacySub.remove();
+      unsubMain();
+      unsubLegacy();
     };
   },
 
   onScanDone(listener: (payload: { total: number; durationMs: number }) => void): () => void {
-    if (!eventEmitter) return () => undefined;
-    const sub = eventEmitter.addListener('onScanDone', listener);
-    return () => sub.remove();
+    return addTypedListener('onScanDone', listener);
   },
 
   onScanCancelled(listener: () => void): () => void {
-    if (!eventEmitter) return () => undefined;
-    const sub = eventEmitter.addListener('onScanCancelled', listener);
-    return () => sub.remove();
+    return addTypedListener('onScanCancelled', () => listener());
   },
 
   onScanError(listener: (payload: { error: string }) => void): () => void {
-    if (!eventEmitter) return () => undefined;
-    const sub = eventEmitter.addListener('onScanError', listener);
-    return () => sub.remove();
+    return addTypedListener('onScanError', listener);
   },
 
   onImportProgress(listener: (payload: { jobId: number; bytesCopied: number }) => void): () => void {
-    if (!eventEmitter) return () => undefined;
-    const sub = eventEmitter.addListener('onImportProgress', listener);
-    return () => sub.remove();
+    return addTypedListener('onImportProgress', listener);
   },
 
   onDirBatch(listener: (payload: { requestId: string; entries: NativeDirEntry[] }) => void): () => void {
-    if (!eventEmitter) return () => undefined;
-    const sub = eventEmitter.addListener('onDirBatch', listener);
-    return () => sub.remove();
+    return addTypedListener('onDirBatch', listener);
   },
 
   onDirDone(listener: (payload: { requestId: string; total: number }) => void): () => void {
-    if (!eventEmitter) return () => undefined;
-    const sub = eventEmitter.addListener('onDirDone', listener);
-    return () => sub.remove();
+    return addTypedListener('onDirDone', listener);
   },
 
   onDirError(listener: (payload: { requestId: string; error: string }) => void): () => void {
-    if (!eventEmitter) return () => undefined;
-    const sub = eventEmitter.addListener('onDirError', listener);
-    return () => sub.remove();
+    return addTypedListener('onDirError', listener);
   },
 
   onDirectoryChanged(listener: (payload: { treeUri: string; docId: string | null }) => void): () => void {
-    if (!eventEmitter) return () => undefined;
-    const sub = eventEmitter.addListener('onDirectoryChanged', listener);
-    return () => sub.remove();
+    return addTypedListener('onDirectoryChanged', listener);
   },
 
   // ==========================================

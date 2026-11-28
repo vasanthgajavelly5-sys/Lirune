@@ -79,7 +79,7 @@ export function TxtReaderView({
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const offsetsRef = useRef<number[]>([]);
   const fileSizeRef = useRef<number>(0);
   const isMountedRef = useRef(true);

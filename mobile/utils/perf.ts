@@ -47,3 +47,24 @@ export const perf = {
     }
   }
 };
+
+/** Runs background housekeeping after the current animation frame without blocking paint. */
+export function scheduleAfterPaint(task: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const raf = typeof requestAnimationFrame === 'function'
+    ? requestAnimationFrame(() => {
+        timer = setTimeout(task, 0);
+      })
+    : null;
+  if (raf === null) {
+    timer = setTimeout(task, 0);
+  }
+  return () => {
+    if (raf !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(raf);
+    }
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  };
+}

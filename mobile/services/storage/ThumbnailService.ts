@@ -7,7 +7,7 @@
  */
 
 import { Platform } from 'react-native';
-import * as FileSystem from 'expo-file-system';
+import { File } from 'expo-file-system';
 import { Book } from '@/models/Book';
 import { nativeStorage } from './NativeStorageBridge';
 import { logger } from '@/utils/logger';
@@ -33,8 +33,8 @@ export class ThumbnailService {
 
     try {
       const cleanPath = thumbPath.startsWith('file://') ? thumbPath : `file://${thumbPath}`;
-      const info = await FileSystem.getInfoAsync(cleanPath);
-      return info.exists && (info.size ?? 0) > 0;
+      const thumbFile = new File(cleanPath);
+      return thumbFile.exists && (thumbFile.size ?? 0) > 0;
     } catch {
       return false;
     }

@@ -59,6 +59,7 @@
     "services/**/*",
     "state/**/*",
     "theme/**/*",
+    "types/**/*",
     "utils/**/*",
     "tests/**/*",
     "App.tsx",

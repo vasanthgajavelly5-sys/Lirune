@@ -15,7 +15,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { View, StyleSheet, ActivityIndicator, Text, TouchableOpacity, useWindowDimensions, Share, InteractionManager } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Text, TouchableOpacity, useWindowDimensions, Share } from 'react-native';
 import { useStableInsets } from '@/hooks/useStableInsets';
 import { useWebViewRecovery } from '@/hooks/useWebViewRecovery';
 import { WebView } from 'react-native-webview';
@@ -23,7 +23,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { READER_WEBVIEW_PROPS } from '@/services/security/webviewPolicy';
 import { parseSelectionMessage, type SelectionPayload } from '@/services/reader/selectionBridge';
 import { bookLocationService } from '@/services/reader/BookLocationService';
-import { perf } from '@/utils/perf';
+import { perf, scheduleAfterPaint } from '@/utils/perf';
 import { packageCache, getPackageCacheKey } from '@/services/epub/packageCache';
 import {
   REQUEST_POSITION_JS,
@@ -234,7 +234,7 @@ interface ChapterItem {
 class BoundedCache<T> {
   private readonly map = new Map<number, T>();
 
-  constructor(private readonly limit: number) {}
+  constructor(private readonly limit: number) { }
 
   get(key: number): T | undefined {
     const value = this.map.get(key);
@@ -646,7 +646,7 @@ export function EpubReaderView({
       const spines = pendingSpinesRef.current;
       pendingLocationsBookIdRef.current = null;
       pendingSpinesRef.current = null;
-      InteractionManager.runAfterInteractions(() => {
+      scheduleAfterPaint(() => {
         void bookLocationService.startLazyGeneration(bookId, spines);
       });
     }
@@ -753,10 +753,10 @@ export function EpubReaderView({
         const toc: TOCItem[] = epubPackage.toc.length
           ? epubPackage.toc
           : loadedChapters.map((chapter, index) => ({
-              id: chapter.id,
-              label: chapter.title,
-              href: createSpineTarget(index),
-            }));
+            id: chapter.id,
+            label: chapter.title,
+            href: createSpineTarget(index),
+          }));
         perf.measure('loadEpub-parseToc');
         perf.measure('waterfall-8-parseToc', 'loadEpub-parseToc');
 
@@ -1004,7 +1004,7 @@ export function EpubReaderView({
         })(); true;
       `;
       webViewRef.current?.injectJavaScript(updateJs);
-    } catch {}
+    } catch { }
   }, [
     appliedGeometry.mode,
     appliedGeometry.layout,
@@ -1054,58 +1054,58 @@ export function EpubReaderView({
   }, [currentChapterIndex, chapters, hydrateChapters, loadChapter]);
 
 
-function resolveSpineTarget(
-  targetCfi: string,
-  chapters: ChapterItem[]
-): EpubNavigationTarget | null {
-  const directTarget = parseSpineTarget(targetCfi);
-  if (directTarget) return directTarget;
+  function resolveSpineTarget(
+    targetCfi: string,
+    chapters: ChapterItem[]
+  ): EpubNavigationTarget | null {
+    const directTarget = parseSpineTarget(targetCfi);
+    if (directTarget) return directTarget;
 
-  if (targetCfi.startsWith('block:')) {
-    const locator = parseBlockLocator(targetCfi);
-    if (locator && Number.isFinite(locator.chapterIndex)) {
-      return { spineIndex: locator.chapterIndex };
+    if (targetCfi.startsWith('block:')) {
+      const locator = parseBlockLocator(targetCfi);
+      if (locator && Number.isFinite(locator.chapterIndex)) {
+        return { spineIndex: locator.chapterIndex };
+      }
     }
-  }
 
-  if (targetCfi.startsWith('scroll-anchor:')) {
-    const match = targetCfi.match(/chapter-(\d+)/);
-    if (match) {
-      return { spineIndex: Number(match[1]) };
+    if (targetCfi.startsWith('scroll-anchor:')) {
+      const match = targetCfi.match(/chapter-(\d+)/);
+      if (match) {
+        return { spineIndex: Number(match[1]) };
+      }
     }
-  }
 
-  const cfiMatch = targetCfi.match(/epubcfi\(\/6\/(\d+)/);
-  if (cfiMatch) {
-    const spineIdx = Math.max(0, Math.floor(Number(cfiMatch[1]) / 2) - 1);
-    return { spineIndex: spineIdx };
-  }
-
-  const [hrefPart, anchorPart] = targetCfi.split('#');
-  const cleanHrefRaw = hrefPart ? hrefPart.replace(/[?&]t=\d+/, '') : '';
-  const cleanHref = cleanHrefRaw ? decodeURIComponent(cleanHrefRaw.trim()) : '';
-  const cleanAnchorRaw = anchorPart ? anchorPart.replace(/[?&]t=\d+/, '') : undefined;
-  const cleanAnchor = cleanAnchorRaw ? decodeURIComponent(cleanAnchorRaw.trim()) : undefined;
-
-  if (chapters && chapters.length > 0) {
-    const foundIdx = chapters.findIndex((ch) => {
-      if (!ch) return false;
-      const chPath = ch.itemPath || ch.href || '';
-      if (!chPath && !cleanHref) return false;
-      if (chPath === cleanHref || ch.href === cleanHref || ch.id === cleanHref) return true;
-      if (cleanHref && (chPath.endsWith(cleanHref) || cleanHref.endsWith(chPath))) return true;
-      const b1 = cleanHref.split('/').pop();
-      const b2 = chPath.split('/').pop();
-      return Boolean(b1 && b2 && b1 === b2);
-    });
-
-    if (foundIdx !== -1) {
-      return { spineIndex: foundIdx, anchor: cleanAnchor };
+    const cfiMatch = targetCfi.match(/epubcfi\(\/6\/(\d+)/);
+    if (cfiMatch) {
+      const spineIdx = Math.max(0, Math.floor(Number(cfiMatch[1]) / 2) - 1);
+      return { spineIndex: spineIdx };
     }
-  }
 
-  return null;
-}
+    const [hrefPart, anchorPart] = targetCfi.split('#');
+    const cleanHrefRaw = hrefPart ? hrefPart.replace(/[?&]t=\d+/, '') : '';
+    const cleanHref = cleanHrefRaw ? decodeURIComponent(cleanHrefRaw.trim()) : '';
+    const cleanAnchorRaw = anchorPart ? anchorPart.replace(/[?&]t=\d+/, '') : undefined;
+    const cleanAnchor = cleanAnchorRaw ? decodeURIComponent(cleanAnchorRaw.trim()) : undefined;
+
+    if (chapters && chapters.length > 0) {
+      const foundIdx = chapters.findIndex((ch) => {
+        if (!ch) return false;
+        const chPath = ch.itemPath || ch.href || '';
+        if (!chPath && !cleanHref) return false;
+        if (chPath === cleanHref || ch.href === cleanHref || ch.id === cleanHref) return true;
+        if (cleanHref && (chPath.endsWith(cleanHref) || cleanHref.endsWith(chPath))) return true;
+        const b1 = cleanHref.split('/').pop();
+        const b2 = chPath.split('/').pop();
+        return Boolean(b1 && b2 && b1 === b2);
+      });
+
+      if (foundIdx !== -1) {
+        return { spineIndex: foundIdx, anchor: cleanAnchor };
+      }
+    }
+
+    return null;
+  }
 
   // Jump to the requested target chapter.
   useEffect(() => {
@@ -1363,12 +1363,12 @@ function resolveSpineTarget(
           const total = chaptersRef.current.length;
           const indices: number[] = Array.isArray(data.indices)
             ? data.indices.filter(
-                (value: unknown): value is number =>
-                  typeof value === 'number' &&
-                  Number.isInteger(value) &&
-                  value >= 0 &&
-                  value < total
-              )
+              (value: unknown): value is number =>
+                typeof value === 'number' &&
+                Number.isInteger(value) &&
+                value >= 0 &&
+                value < total
+            )
             : [];
           if (indices.length > 0) void hydrateChapters(indices);
           break;
@@ -1530,12 +1530,11 @@ function resolveSpineTarget(
                   (function () {
                     var section = document.getElementById('chapter-${targetSpineIdx}');
                     if (!section) return;
-                    ${
-                      resolved.fragment
-                        ? `var anchor = document.getElementById(${JSON.stringify(resolved.fragment)});
+                    ${resolved.fragment
+                    ? `var anchor = document.getElementById(${JSON.stringify(resolved.fragment)});
                          (anchor && section.contains(anchor) ? anchor : section).scrollIntoView({ behavior: 'smooth' });`
-                        : `section.scrollIntoView({ behavior: 'smooth' });`
-                    }
+                    : `section.scrollIntoView({ behavior: 'smooth' });`
+                  }
                   })(); true;
                 `);
               });
@@ -1582,22 +1581,21 @@ function resolveSpineTarget(
     geometry.mode === 'continuous'
       ? continuousSeed
         ? buildContinuousShell(
-            chapters.length,
-            chapters.map((chapter) => chapter.navTitle),
-            continuousSeed.index,
-            continuousSeed.body,
-            {
-              activeHasLeadingHeading: continuousSeed.hasLeadingHeading,
-              coverHtml,
-              chapterSizes: continuousSeed.chapterSizes,
-            }
-          )
+          chapters.length,
+          chapters.map((chapter) => chapter.navTitle),
+          continuousSeed.index,
+          continuousSeed.body,
+          {
+            activeHasLeadingHeading: continuousSeed.hasLeadingHeading,
+            coverHtml,
+            chapterSizes: continuousSeed.chapterSizes,
+          }
+        )
         : '<p>Loading…</p>'
-      : `<div class="epub-chapter-content">${
-          currentChapterIndex === 0 && coverHtml
-            ? `${coverHtml}${activeChapter?.body ?? '<p>Loading…</p>'}`
-            : (activeChapter?.body ?? '<p>Loading…</p>')
-        }</div>`;
+      : `<div class="epub-chapter-content">${currentChapterIndex === 0 && coverHtml
+        ? `${coverHtml}${activeChapter?.body ?? '<p>Loading…</p>'}`
+        : (activeChapter?.body ?? '<p>Loading…</p>')
+      }</div>`;
 
   const bookCss =
     geometry.mode === 'continuous' ? (continuousSeed?.css ?? '') : (activeChapter?.css ?? '');

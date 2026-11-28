@@ -49,7 +49,7 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "electron": "^44.8.0",
+    "electron": "^44.11.6",
     "electron-builder": "^26.15.3"
   },
   "build": {

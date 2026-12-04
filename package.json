@@ -347,7 +347,7 @@
   "overrides": {
     "@xmldom/xmldom": "^0.8.15",
     "minimatch": "^11.0.8",
-    "tar": "8.0.0",
+    "tar": "^8.1.2",
     "undici": "^7.30.1",
     "node-gyp": {
       "undici": "^6.29.1"

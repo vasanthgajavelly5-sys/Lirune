@@ -13,7 +13,9 @@ import { READER_THEMES } from '@/theme/Colors';
 import { getCssFontFamily } from '@/theme/Typography';
 import { DocxParser } from '@/services/docx/DocxParser';
 import { SELECTION_WATCHER_JS, SelectionPayload } from '@/services/reader/selectionBridge';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation } from '@/services/security/webviewPolicy';
+import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
+import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
 import { logger } from '@/utils/logger';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 
@@ -31,6 +33,8 @@ interface DocxReaderViewProps {
   onSelectionChange?: (payload: SelectionPayload) => void;
   onContentTextChange?: (html: string) => void;
   searchQuery?: string;
+  autoScroll?: AutoScrollCommand | null;
+  onAutoScrollEvent?: (event: AutoScrollWebViewEvent) => void;
 }
 
 export function DocxReaderView({
@@ -45,6 +49,8 @@ export function DocxReaderView({
   onSelectionChange,
   onContentTextChange,
   searchQuery,
+  autoScroll,
+  onAutoScrollEvent,
 }: DocxReaderViewProps) {
   const [htmlContent, setHtmlContent] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -182,6 +188,13 @@ export function DocxReaderView({
     if (!Number.isFinite(offset) || offset < 0) return;
     webViewRef.current?.injectJavaScript(`window.scrollTo(0, ${offset}); true;`);
   }, [targetCfi]);
+
+  const { onMessage: handleAutoScrollMessage, syncAutoScrollOnLoad } = useWebViewAutoScroll(
+    webViewRef,
+    autoScroll,
+    onAutoScrollEvent,
+    handleMessage
+  );
 
   if (isLoading) {
     return (
@@ -348,10 +361,13 @@ export function DocxReaderView({
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: injectedHtml }}
+        source={{ html: withReaderCsp(injectedHtml) }}
         style={{ backgroundColor: palette.bg }}
-        onMessage={handleMessage}
-        onLoadEnd={handleLoadEnd}
+        onMessage={handleAutoScrollMessage}
+        onLoadEnd={() => {
+          handleLoadEnd();
+          syncAutoScrollOnLoad();
+        }}
         onShouldStartLoadWithRequest={allowReaderNavigation}
         scrollEnabled={true}
       />

@@ -37,6 +37,10 @@ const desktopApi = {
 
   // Metadata
   getVersion: () => ipcRenderer.invoke('app:get-version'),
+  lookupWord: (word) => ipcRenderer.invoke('dictionary:lookup', word),
+  listDictionaryPacks: () => ipcRenderer.invoke('dictionary:list-packs'),
+  importDictionaryPack: () => ipcRenderer.invoke('dictionary:import-pack'),
+  removeDictionaryPack: (id) => ipcRenderer.invoke('dictionary:remove-pack', id),
 
   // Listen for file opened by Windows Explorer / CLI / Drag to app
   onOpenFile: (callback) => {

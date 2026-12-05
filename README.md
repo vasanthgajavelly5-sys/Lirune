@@ -40,7 +40,7 @@ Lirune Reader features full cross-platform parity across **50 canonical primary 
 ## Key Features
 
 - **50+ Formats Supported**: Read e-books, documents, spreadsheets, presentations, comics, images, web archives, and structured data in one single application.
-- **Reading Comfort**: Paginated or continuous vertical scroll modes, responsive font sizing, line height, margins, and custom themes (including Nord, Gruvbox, Solarized Light/Dark, Dracula, OLED Night, Sepia, and Neutral).
+- **Reading Comfort**: Paginated or continuous vertical scroll modes, adjustable elapsed-time [Auto-Scroll](docs/AUTO_SCROLL.md), responsive font sizing, line height, margins, and custom themes (including Nord, Gruvbox, Solarized Light/Dark, Dracula, OLED Night, Sepia, and Neutral).
 - **Study & Annotations**: Interactive table of contents, in-book search, bookmarks, highlights, notes, and Markdown annotation export.
 - **Privacy & Zero Telemetry**: 100% offline operation. No accounts, no analytics, no external tracking, and zero remote font dependencies.
 - **Security Hardened**: DOMPurify HTML sanitization, context isolation, strict CSP, path traversal (Zip-Slip) guards, and 512 MB file bounds.

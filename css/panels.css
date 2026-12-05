@@ -938,6 +938,8 @@
   color: var(--accent-text);
 }
 .font-opt-name { font-size: 0.72rem; font-family: var(--font-ui); color: var(--text-tertiary); display: block; margin-top: 2px; }
+.font-opt-remove { border: 0; background: transparent; color: var(--text-tertiary); font-size: 0.72rem; cursor: pointer; padding: 2px 4px; }
+.font-opt-remove:hover { color: var(--text-primary); text-decoration: underline; }
 
 /* Text alignment choices */
 .alignment-grid {
@@ -1324,6 +1326,34 @@
   font-size: 0.9375rem;
   color: var(--text-secondary);
 }
+.book-details-extras {
+  color: var(--text-tertiary);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.book-details-edit {
+  display: grid;
+  gap: var(--sp-3);
+}
+.book-details-edit label {
+  display: grid;
+  gap: 5px;
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+}
+.book-details-edit input,
+.book-details-edit textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  font: inherit;
+  font-size: 0.875rem;
+}
+.book-details-edit textarea { resize: vertical; }
 .book-details-desc {
   font-size: 0.875rem;
   color: var(--text-secondary);
@@ -1711,3 +1741,12 @@
   border-color: rgba(239, 68, 68, 0.46) !important;
   color: #FCA5A5 !important;
 }
+.reading-statistics { display: grid; gap: 12px; }
+.reading-stat-total { display: flex; align-items: baseline; gap: 9px; }
+.reading-stat-total strong { font-size: 20px; color: var(--text-primary); }
+.reading-stat-total span, .reading-stat-day > span, .reading-stat-day small { color: var(--text-secondary); font-size: 11px; }
+.reading-stat-days { display: grid; gap: 7px; }
+.reading-stat-day { display: grid; grid-template-columns: 36px 1fr 42px; align-items: center; gap: 8px; }
+.reading-stat-day > div { height: 6px; overflow: hidden; border-radius: 99px; background: var(--surface-muted); }
+.reading-stat-day i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.reading-stat-day small { text-align: right; }

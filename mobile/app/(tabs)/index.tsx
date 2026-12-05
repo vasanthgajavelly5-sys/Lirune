@@ -15,11 +15,14 @@ import {
   ActivityIndicator,
   RefreshControl,
   ScrollView,
+  TextInput,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useReaderStore } from '@/state/readerStore';
 import { useSettingsStore } from '@/state/settingsStore';
@@ -42,6 +45,7 @@ import {
 } from '@/components/EmptyState';
 import { perf, scheduleAfterPaint } from '@/utils/perf';
 import { ImportQueuePill } from '@/components/ImportQueuePill';
+import { fileStorage } from '@/services/storage/FileStorage';
 
 export default function LibraryScreen() {
   const router = useRouter();
@@ -61,9 +65,12 @@ export default function LibraryScreen() {
     loadLibrary,
     importBook,
     deleteBook,
+    updateBook,
     toggleFavorite,
     setViewMode,
     setFilter,
+    setSortCriterion,
+    setSortDirection,
     setSelectedCollectionId,
     addBookToCollection,
     removeBookFromCollection,
@@ -90,6 +97,12 @@ export default function LibraryScreen() {
   const [isWelcomeGuideVisible, setIsWelcomeGuideVisible] = useState(false);
   const [isPermissionModalVisible, setIsPermissionModalVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [groupMode, setGroupMode] = useState<'off' | 'format' | 'series'>('off');
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
+  const [bulkTagsText, setBulkTagsText] = useState('');
 
   useEffect(() => {
     if (!isLibraryLoaded) {
@@ -132,9 +145,20 @@ export default function LibraryScreen() {
       case 'reading':
         result = result.filter((b) => b.progress > 0 && b.progress < 100);
         break;
+      case 'unread':
+        result = result.filter((b) => b.progress <= 0);
+        break;
+      case 'finished':
+        result = result.filter((b) => b.progress >= 100);
+        break;
       case 'all':
       default:
         break;
+    }
+
+    const query = searchQuery.trim().toLocaleLowerCase();
+    if (query) {
+      result = result.filter((b) => `${b.title} ${b.author} ${b.format} ${b.metadata?.series || ''} ${b.metadata?.publisher || ''} ${Array.isArray(b.metadata?.tags) ? b.metadata.tags.join(' ') : ''}`.toLocaleLowerCase().includes(query));
     }
 
     // Containers (ZIP) appear only in Folders, never as library books
@@ -156,6 +180,18 @@ export default function LibraryScreen() {
         case 'added':
           cmp = a.dateAdded - b.dateAdded;
           break;
+        case 'format':
+          cmp = a.format.localeCompare(b.format) || a.title.localeCompare(b.title);
+          break;
+        case 'series': {
+          const aSeries = String(a.metadata?.series || '').toLocaleLowerCase();
+          const bSeries = String(b.metadata?.series || '').toLocaleLowerCase();
+          const seriesOrder = aSeries.localeCompare(bSeries);
+          const aIndex = Number(a.metadata?.seriesIndex ?? a.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
+          const bIndex = Number(b.metadata?.seriesIndex ?? b.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
+          cmp = seriesOrder || aIndex - bIndex || a.title.localeCompare(b.title);
+          break;
+        }
         case 'recent':
         default:
           cmp = (a.lastReadDate || a.dateAdded) - (b.lastReadDate || b.dateAdded);
@@ -165,7 +201,7 @@ export default function LibraryScreen() {
     });
 
     return result;
-  }, [books, selectedCollectionId, filter, sortCriterion, sortDirection]);
+  }, [books, selectedCollectionId, filter, sortCriterion, sortDirection, searchQuery]);
 
   // Background migration for legacy book covers to ~400px thumbnails
   const migrationTriggeredRef = useRef(false);
@@ -215,21 +251,113 @@ export default function LibraryScreen() {
     );
   }, [toggleFavorite]);
 
-  const handleCardPress = useCallback((book: Book) => {
-    handleOpenBook(book);
-  }, [handleOpenBook]);
+  const handleSaveBookMetadata = useCallback(async (updatedBook: Book) => {
+    try {
+      await updateBook(updatedBook);
+      setSelectedBook(updatedBook);
+      setToastMessage('Book details saved');
+    } catch {
+      setToastMessage('Book details could not be saved');
+      throw new Error('Book details could not be saved');
+    }
+  }, [updateBook]);
 
-  const handleCardLongPress = useCallback((book: Book) => {
-    setSelectedBook(book);
-    setIsContextSheetVisible(true);
+  const handleChangeBookCover = useCallback(async (book: Book) => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: 'image/*', copyToCacheDirectory: true, base64: false });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const fileInfo = await FileSystem.getInfoAsync(asset.uri);
+      const size = asset.size || ('size' in fileInfo ? fileInfo.size : undefined) || 0;
+      if (size > 8 * 1024 * 1024) {
+        setToastMessage('Cover images must be smaller than 8 MB');
+        return;
+      }
+      const mimeExtension: Record<string, string> = {
+        'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+      };
+      const extension = mimeExtension[asset.mimeType || ''] || asset.name.split('.').pop()?.toLowerCase();
+      if (!extension || !['jpg', 'jpeg', 'png', 'webp'].includes(extension)) {
+        setToastMessage('Choose a JPG, PNG, or WebP image');
+        return;
+      }
+      const base64 = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 });
+      const coverUrl = await fileStorage.saveCoverImage(`${book.id}-custom-${Date.now()}`, base64, extension === 'jpeg' ? 'jpg' : extension);
+      if (!coverUrl) throw new Error('Cover image could not be saved');
+      const thumbnailUrl = await ThumbnailService.generateThumbnail(coverUrl);
+      const updatedBook = { ...book, coverUrl, thumbnailUrl: thumbnailUrl || coverUrl };
+      await updateBook(updatedBook);
+      await fileStorage.deleteCoverImage(book.coverUrl, book.thumbnailUrl);
+      setSelectedBook(updatedBook);
+      setToastMessage('Cover image updated');
+    } catch {
+      setToastMessage('Cover image could not be updated');
+    }
+  }, [updateBook]);
+
+  const toggleBookSelection = useCallback((bookId: string) => {
+    setSelectedBookIds((current) => current.includes(bookId)
+      ? current.filter((id) => id !== bookId)
+      : [...current, bookId]);
   }, []);
 
+  const handleCardPress = useCallback((book: Book) => {
+    if (selectionMode) toggleBookSelection(book.id);
+    else handleOpenBook(book);
+  }, [selectionMode, toggleBookSelection, handleOpenBook]);
+
+  const handleCardLongPress = useCallback((book: Book) => {
+    if (selectionMode) toggleBookSelection(book.id);
+    else {
+      setSelectedBook(book);
+      setIsContextSheetVisible(true);
+    }
+  }, [selectionMode, toggleBookSelection]);
+
+  const selectedBooks = useMemo(
+    () => books.filter((book) => selectedBookIds.includes(book.id)),
+    [books, selectedBookIds]
+  );
+
+  const handleMarkSelectedFinished = useCallback(async () => {
+    try {
+      for (const book of selectedBooks) {
+        await updateBook({ ...book, progress: 100, currentChapter: 'Finished' });
+      }
+      setToastMessage(`${selectedBooks.length} books marked finished`);
+      setSelectedBookIds([]);
+      setSelectionMode(false);
+    } catch {
+      setToastMessage('Some book progress could not be saved');
+    }
+  }, [selectedBooks, updateBook]);
+
+  const handleAddTagsToSelected = useCallback(async () => {
+    const tagsToAdd = bulkTagsText.split(',').map((tag) => tag.trim()).filter(Boolean).slice(0, 50);
+    if (!tagsToAdd.length || !selectedBooks.length) return;
+    try {
+      for (const book of selectedBooks) {
+        const existing = Array.isArray(book.metadata?.tags) ? book.metadata.tags.map(String) : [];
+        const tags = new Map([...existing, ...tagsToAdd].map((tag) => [tag.toLocaleLowerCase(), tag.slice(0, 100)]));
+        await updateBook({ ...book, metadata: { ...(book.metadata || {}), tags: [...tags.values()] } });
+      }
+      setBulkTagsText('');
+      setToastMessage(`Tags added to ${selectedBooks.length} books`);
+    } catch {
+      setToastMessage('Tags could not be saved to every selected book');
+    }
+  }, [bulkTagsText, selectedBooks, updateBook]);
+
   const handleConfirmDelete = async () => {
-    if (bookToDelete) {
-      const title = bookToDelete.title;
-      await deleteBook(bookToDelete.id);
+    const ids = pendingDeleteIds.length ? pendingDeleteIds : bookToDelete ? [bookToDelete.id] : [];
+    if (ids.length) {
+      const title = bookToDelete?.title || 'Selected books';
+      for (const id of ids) await deleteBook(id);
       setBookToDelete(null);
-      setToastMessage(`"${title}" removed from library`);
+      setPendingDeleteIds([]);
+      setSelectedBookIds([]);
+      setSelectionMode(false);
+      setToastMessage(ids.length === 1 ? `"${title}" removed from library` : `${ids.length} books removed from library`);
     }
   };
 
@@ -268,10 +396,36 @@ export default function LibraryScreen() {
         onPress={() => handleCardPress(item)}
         onLongPress={() => handleCardLongPress(item)}
         onToggleFavorite={() => void handleToggleFavorite(item)}
+        isSelected={selectedBookIds.includes(item.id)}
       />
     ),
-    [viewMode, gridColumns, availableCardWidth, handleCardPress, handleCardLongPress, handleToggleFavorite]
+    [viewMode, gridColumns, availableCardWidth, handleCardPress, handleCardLongPress, handleToggleFavorite, selectedBookIds]
   );
+
+  const listItems = useMemo(() => {
+    if (groupMode === 'off') return filteredBooks.map((book) => ({ kind: 'book' as const, key: book.id, book }));
+    const groups = new Map<string, Book[]>();
+    filteredBooks.forEach((book) => {
+      const seriesName = String(book.metadata?.series || '').trim();
+      const label = groupMode === 'format'
+        ? String(book.format || 'other').toUpperCase()
+        : seriesName || 'No series';
+      const items = groups.get(label) || [];
+      items.push(book);
+      groups.set(label, items);
+    });
+    if (groupMode === 'series') {
+      groups.forEach((items) => items.sort((a, b) => {
+        const aIndex = Number(a.metadata?.seriesIndex ?? a.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
+        const bIndex = Number(b.metadata?.seriesIndex ?? b.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
+        return aIndex - bIndex || a.title.localeCompare(b.title);
+      }));
+    }
+    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).flatMap(([label, items]) => [
+      { kind: 'header' as const, key: `${groupMode}:${label}`, label },
+      ...items.map((book) => ({ kind: 'book' as const, key: book.id, book })),
+    ]);
+  }, [filteredBooks, groupMode]);
 
   const readingCount = useMemo(
     () => books.filter((b) => b.progress > 0 && b.progress < 100).length,
@@ -281,12 +435,16 @@ export default function LibraryScreen() {
     () => books.filter((b) => b.isFavorite).length,
     [books]
   );
+  const unreadCount = useMemo(() => books.filter((b) => b.progress <= 0).length, [books]);
+  const finishedCount = useMemo(() => books.filter((b) => b.progress >= 100).length, [books]);
 
-  // Simplified filter tabs with dynamic counts: All, Reading, Favorites
+  // Filter tabs with persisted status and favorite counts.
   const filterChips: { id: FilterType; label: string; count: number }[] = [
     { id: 'all', label: 'All', count: books.length },
     { id: 'reading', label: 'Reading', count: readingCount },
     { id: 'favorites', label: 'Favorites', count: favoritesCount },
+    { id: 'unread', label: 'Unread', count: unreadCount },
+    { id: 'finished', label: 'Finished', count: finishedCount },
   ];
 
   return (
@@ -309,6 +467,18 @@ export default function LibraryScreen() {
         </View>
 
         <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={[styles.headerIconButton, { backgroundColor: selectionMode ? colors.accentSoft : colors.surfaceElevated }]}
+            onPress={() => {
+              setSelectionMode((value) => !value);
+              setSelectedBookIds([]);
+            }}
+            accessibilityLabel={selectionMode ? 'Exit book selection' : 'Select multiple books'}
+            accessibilityState={{ selected: selectionMode }}
+            activeOpacity={0.7}
+          >
+            <Ionicons name={selectionMode ? 'checkbox-outline' : 'checkmark-circle-outline'} size={18} color={selectionMode ? colors.accent : colors.text} />
+          </TouchableOpacity>
           {/* View Mode Toggle (Grid -> List -> Compact) */}
           <TouchableOpacity
             style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
@@ -345,9 +515,27 @@ export default function LibraryScreen() {
         </View>
       </View>
 
-      {/* Simplified Filter Controls: All, Reading, Favorites */}
+      <View style={[styles.searchBox, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
+        <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+        <TextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search title, author, or format"
+          placeholderTextColor={colors.textMuted}
+          accessibilityLabel="Search library"
+          returnKeyType="search"
+          style={[styles.searchInput, { color: colors.text }]}
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity onPress={() => setSearchQuery('')} accessibilityLabel="Clear search">
+            <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Status filters */}
       <View style={styles.chipsContainer}>
-        <View style={styles.chipsRow}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
           {filterChips.map((chip) => {
             const isSelected = filter === chip.id;
             return (
@@ -427,8 +615,78 @@ export default function LibraryScreen() {
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
       </View>
+
+      <View style={styles.sortRow}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortScroll}>
+          {([
+            ['recent', 'Recent'], ['title', 'Title'], ['author', 'Author'], ['progress', 'Progress'], ['format', 'Format'], ['series', 'Series'], ['added', 'Added'],
+          ] as const).map(([criterion, label]) => {
+            const active = sortCriterion === criterion;
+            return (
+              <TouchableOpacity
+                key={criterion}
+                onPress={() => active ? setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc') : setSortCriterion(criterion)}
+                style={[styles.sortChip, { backgroundColor: active ? colors.accentSoft : colors.surfaceElevated, borderColor: active ? colors.accent : colors.borderSubtle }]}
+                accessibilityLabel={`Sort by ${label}${active ? `, ${sortDirection === 'asc' ? 'ascending' : 'descending'}` : ''}`}
+              >
+                <Text style={{ color: active ? colors.accent : colors.textSecondary, fontSize: 12, fontWeight: active ? '700' : '500' }}>{label}</Text>
+                {active && <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={13} color={colors.accent} />}
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      <TouchableOpacity
+        style={[styles.groupToggle, { borderColor: groupMode !== 'off' ? colors.accent : colors.borderSubtle, backgroundColor: groupMode !== 'off' ? colors.accentSoft : colors.surfaceElevated }]}
+        onPress={() => setGroupMode((value) => value === 'off' ? 'format' : value === 'format' ? 'series' : 'off')}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: groupMode !== 'off' }}
+      >
+        <Ionicons name="albums-outline" size={15} color={groupMode !== 'off' ? colors.accent : colors.textSecondary} />
+        <Text style={{ color: groupMode !== 'off' ? colors.accent : colors.textSecondary, fontSize: 12, fontWeight: groupMode !== 'off' ? '700' : '500' }}>Group: {groupMode === 'off' ? 'Off' : groupMode === 'format' ? 'Format' : 'Series'}</Text>
+      </TouchableOpacity>
+
+      {selectionMode && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.batchActions}>
+          <Text style={[styles.batchCount, { color: colors.textSecondary }]}>{selectedBookIds.length} selected</Text>
+          <TouchableOpacity style={[styles.batchButton, { borderColor: colors.borderSubtle }]} onPress={() => setSelectedBookIds(selectedBookIds.length === filteredBooks.length ? [] : filteredBooks.map((book) => book.id))}>
+            <Text style={{ color: colors.text, fontSize: 12 }}>{selectedBookIds.length === filteredBooks.length ? 'Clear' : 'Select all'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.batchButton, { borderColor: colors.borderSubtle }]} disabled={!selectedBooks.length} onPress={() => {
+            setSelectedBook(selectedBooks[0] || null);
+            setIsCollectionModalVisible(true);
+          }}>
+            <Ionicons name="albums-outline" size={15} color={colors.accent} />
+            <Text style={{ color: colors.text, fontSize: 12 }}>Collection</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.batchButton, { borderColor: colors.borderSubtle }]} disabled={!selectedBooks.length} onPress={() => void handleMarkSelectedFinished()}>
+            <Ionicons name="checkmark-done-outline" size={15} color={colors.accent} />
+            <Text style={{ color: colors.text, fontSize: 12 }}>Mark finished</Text>
+          </TouchableOpacity>
+          <TextInput
+            value={bulkTagsText}
+            onChangeText={setBulkTagsText}
+            placeholder="Add tags"
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Tags to add to selected books"
+            style={[styles.batchTagInput, { color: colors.text, borderColor: colors.borderSubtle, backgroundColor: colors.surfaceElevated }]}
+          />
+          <TouchableOpacity style={[styles.batchButton, { borderColor: colors.borderSubtle }]} disabled={!selectedBooks.length || !bulkTagsText.trim()} onPress={() => void handleAddTagsToSelected()}>
+            <Ionicons name="pricetag-outline" size={15} color={colors.accent} />
+            <Text style={{ color: colors.text, fontSize: 12 }}>Add tags</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.batchButton, { borderColor: colors.error }]} disabled={!selectedBooks.length} onPress={() => {
+            setPendingDeleteIds(selectedBooks.map((book) => book.id));
+            setBookToDelete(selectedBooks[0] || null);
+          }}>
+            <Ionicons name="trash-outline" size={15} color={colors.error} />
+            <Text style={{ color: colors.error, fontSize: 12 }}>Remove</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      )}
 
       {/* Collection Filter row (if collections exist) */}
       {collections.length > 0 && (
@@ -548,11 +806,11 @@ export default function LibraryScreen() {
         )
       ) : (
         <FlatList
-          data={filteredBooks}
-          key={viewMode === 'grid' ? `grid_${gridColumns}_cols` : `single_col_${viewMode}`}
-          numColumns={gridColumns}
-          keyExtractor={(item) => item.id}
-          columnWrapperStyle={viewMode === 'grid' ? styles.gridRow : undefined}
+          data={listItems}
+          key={groupMode !== 'off' ? `grouped_by_${groupMode}` : viewMode === 'grid' ? `grid_${gridColumns}_cols` : `single_col_${viewMode}`}
+          numColumns={groupMode !== 'off' ? 1 : gridColumns}
+          keyExtractor={(item) => item.key}
+          columnWrapperStyle={groupMode === 'off' && viewMode === 'grid' ? styles.gridRow : undefined}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           initialNumToRender={8}
@@ -566,7 +824,11 @@ export default function LibraryScreen() {
               tintColor={colors.accent}
             />
           }
-          renderItem={renderBookItem}
+          renderItem={({ item }) => item.kind === 'header' ? (
+            <View style={styles.formatGroupHeader}>
+              <Text style={[styles.formatGroupTitle, { color: colors.textSecondary }]}>{item.label}</Text>
+            </View>
+          ) : renderBookItem({ item: item.book })}
         />
       )}
 
@@ -596,12 +858,15 @@ export default function LibraryScreen() {
         onRead={(b) => handleOpenBook(b)}
         onToggleFavorite={(b) => handleToggleFavorite(b)}
         onDelete={(b) => setBookToDelete(b)}
+        onSaveMetadata={handleSaveBookMetadata}
+        onChangeCover={handleChangeBookCover}
       />
 
       {/* Collection Assignment Modal */}
       <AddToCollectionModal
         visible={isCollectionModalVisible}
-        book={selectedBook}
+        book={selectionMode && selectedBooks.length ? selectedBooks[0] : selectedBook}
+        selectedBooks={selectionMode ? selectedBooks : undefined}
         collections={collections}
         onClose={() => setIsCollectionModalVisible(false)}
         onToggleBookInCollection={handleToggleCollection}
@@ -614,13 +879,15 @@ export default function LibraryScreen() {
       <LiruneDialog
         visible={!!bookToDelete}
         title="Remove Book"
-        message={`Are you sure you want to remove "${bookToDelete?.title}" from your library? The book file will be deleted from your device.`}
+        message={pendingDeleteIds.length > 1
+          ? `Remove ${pendingDeleteIds.length} selected books and their files from this device?`
+          : `Are you sure you want to remove "${bookToDelete?.title}" from your library? The book file will be deleted from your device.`}
         icon="trash-outline"
         confirmText="Remove"
         cancelText="Cancel"
         isDestructive={true}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setBookToDelete(null)}
+        onCancel={() => { setBookToDelete(null); setPendingDeleteIds([]); }}
       />
 
       {/* Error Themed Dialog */}
@@ -738,6 +1005,79 @@ const styles = StyleSheet.create({
   importButtonText: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  searchBox: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    minHeight: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 8,
+    fontSize: 14,
+  },
+  sortRow: {
+    paddingBottom: 8,
+  },
+  sortScroll: {
+    paddingHorizontal: 16,
+    gap: 7,
+  },
+  sortChip: {
+    minHeight: 30,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderRadius: 10,
+  },
+  groupToggle: {
+    alignSelf: 'flex-start',
+    marginHorizontal: 16,
+    marginBottom: 6,
+    paddingHorizontal: 10,
+    minHeight: 30,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  batchActions: {
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 10,
+    alignItems: 'center',
+    gap: 8,
+  },
+  batchCount: { fontSize: 12, fontWeight: '700', marginRight: 2 },
+  batchTagInput: { width: 120, minHeight: 32, paddingHorizontal: 9, borderWidth: 1, borderRadius: 10, fontSize: 12 },
+  batchButton: {
+    minHeight: 32,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: 10,
+    backgroundColor: 'transparent',
+  },
+  formatGroupHeader: {
+    paddingTop: 14,
+    paddingBottom: 8,
+  },
+  formatGroupTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
   },
   chipsContainer: {
     paddingVertical: 10,

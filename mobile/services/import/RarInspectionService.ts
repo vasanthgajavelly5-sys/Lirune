@@ -9,42 +9,9 @@ import { Book, BookFormat, getFormatFromExtension } from '@/models/Book';
 import { fileStorage } from '@/services/storage/FileStorage';
 import { ImportService } from './ImportService';
 import { logger } from '@/utils/logger';
-
-function getLibArchive(): { ArchiveReader: any; libarchiveWasm: any } | null {
-  try {
-    const req = typeof eval === 'function' ? eval('require') : null;
-    return req ? req('libarchive-wasm') : null;
-  } catch {
-    return null;
-  }
-}
+import { readArchiveEntries } from '@/services/archive/LibArchive';
 
 const TAG = 'RarInspectionService';
-const MAX_ENTRIES = 500;
-const MAX_ENTRY_BYTES = 100 * 1024 * 1024; // 100 MB limit per entry
-
-async function readArchiveEntries(bytes: Uint8Array): Promise<{ name: string; size: number; data: Uint8Array }[]> {
-  const lib = getLibArchive();
-  if (!lib) return [];
-  const wasm = await lib.libarchiveWasm();
-  const reader = new lib.ArchiveReader(wasm, new Int8Array(bytes));
-  const entries: { name: string; size: number; data: Uint8Array }[] = [];
-  try {
-    for (const entry of reader.entries()) {
-      const size = entry.getSize();
-      const name = entry.getPathname().replace(/\\/g, '/');
-      if (size > MAX_ENTRY_BYTES || entry.isEncrypted()) {
-        entry.skipData();
-        continue;
-      }
-      const data = entry.readData();
-      if (data) entries.push({ name, size, data: new Uint8Array(data) });
-    }
-    return entries;
-  } finally {
-    reader.free();
-  }
-}
 
 export interface RarBookEntry {
   id: string;
@@ -72,8 +39,7 @@ export class RarInspectionService {
       const rawEntries = await readArchiveEntries(bytes);
       const entries: RarBookEntry[] = [];
 
-      for (let i = 0; i < Math.min(rawEntries.length, MAX_ENTRIES); i++) {
-        const item = rawEntries[i];
+      for (const item of rawEntries) {
 
         // Sanitize path (prevent path traversal)
         const safePath = item.name.replace(/\.\./g, '').replace(/^[/\\]+/, '');
@@ -92,7 +58,7 @@ export class RarInspectionService {
             internalPath: safePath,
             name: fileName,
             format: formatInfo.id as BookFormat,
-            size: Math.min(item.size, MAX_ENTRY_BYTES),
+            size: item.size,
             selected: true,
           });
         }
@@ -126,7 +92,9 @@ export class RarInspectionService {
       }
 
       const allEntries = await readArchiveEntries(bytes);
-      const entryMap = new Map(allEntries.map((e) => [e.name, e]));
+      const entryMap = new Map(
+        allEntries.map((e) => [e.name.replace(/\.\./g, '').replace(/^[/\\]+/, ''), e])
+      );
 
       const tempDir = `${FileSystem.cacheDirectory || ''}rar_extracted/`;
       const tempDirInfo = await FileSystem.getInfoAsync(tempDir);
@@ -141,7 +109,7 @@ export class RarInspectionService {
         }
 
         const entry = entryMap.get(item.internalPath);
-        if (!entry) continue;
+        if (!entry || entry.data.length === 0) continue;
 
         const safeFileName = item.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         const extractedPath = `${tempDir}${Date.now()}_${safeFileName}`;

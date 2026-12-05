@@ -178,6 +178,8 @@ export const READER_FONTS: FontOption[] = [
 ];
 
 export function getCssFontFamily(fontId: string): string {
+  const custom = /^custom-font:([a-zA-Z0-9_-]+)$/.exec(fontId || '');
+  if (custom) return `"LiruneCustom_${custom[1]}", Georgia, serif`;
   const match = READER_FONTS.find(
     (f) =>
       f.id.toLowerCase() === (fontId || '').toLowerCase() ||

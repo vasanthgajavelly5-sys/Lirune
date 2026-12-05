@@ -112,6 +112,12 @@ export interface BookSessionHandle {
   seekable: boolean;
 }
 
+export interface TtsVoiceNetworkStatus {
+  name: string;
+  language: string;
+  networkRequired: boolean;
+}
+
 export interface ArchiveInfo {
   handleId: string;
   entryCount: number;
@@ -145,6 +151,16 @@ function addTypedListener<T>(eventName: string, listener: (payload: T) => void):
 export const nativeStorage = {
   isAvailable(): boolean {
     return Platform.OS === 'android' && !!LiruneStorage;
+  },
+
+  async getTtsVoiceNetworkStatuses(): Promise<TtsVoiceNetworkStatus[]> {
+    if (!this.isAvailable() || typeof LiruneStorage.getTtsVoiceNetworkStatuses !== 'function') return [];
+    try {
+      return await LiruneStorage.getTtsVoiceNetworkStatuses();
+    } catch (err) {
+      logger.warn(TAG, 'Native TTS voice status query failed', err);
+      return [];
+    }
   },
 
   // ==========================================

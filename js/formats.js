@@ -211,6 +211,11 @@ const BookFormat = (() => {
         // the extension is consulted when the header is ambiguous.
         const looksMarkup = /<(p|div|body|head|title|span|table|section|article|h[1-6])\b/i.test(text);
         if (['md', 'markdown'].includes(ext)) return finish('md', 'extension');
+        // A readable header must not erase a known structured format. CSV,
+        // mail, calendar and contact files are all plain text on disk, but
+        // their extension selects a dedicated reader adapter.
+        const byExtension = Object.values(FORMATS).find(format => format.extensions.includes(ext));
+        if (byExtension && ext !== 'txt') return { ...byExtension, source: 'extension' };
         if (looksMarkup && ext !== 'txt') return finish('html', 'signature');
         if (looksMarkup && ext === 'txt') return finish('html', 'signature', 'txt');
         return finish('txt', 'signature');

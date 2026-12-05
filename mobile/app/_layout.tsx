@@ -17,12 +17,14 @@ import { useReaderStore } from '@/state/readerStore';
 import { fileStorage } from '@/services/storage/FileStorage';
 import { nativeStorage } from '@/services/storage/NativeStorageBridge';
 import { ImportService } from '@/services/import/ImportService';
+import { DictionaryService } from '@/services/dictionary/DictionaryService';
 import { getDatabase } from '@/services/database/Database';
 import { useImportQueueStore } from '@/state/importQueueStore';
 import { BlockedFileModal, BlockedFileInfo } from '@/components/modals/BlockedFileModal';
 import { canHideSplashScreen } from '@/utils/initGating';
 import { logger } from '@/utils/logger';
 import { scheduleAfterPaint } from '@/utils/perf';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 // Prevent splash screen from auto-hiding until critical launch state is loaded
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -42,6 +44,7 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void loadSettings();
     void loadLibrary();
+    void DictionaryService.hydrateUserDictionaries();
   }, [loadSettings, loadLibrary]);
 
   const isReady = canHideSplashScreen({ settingsLoaded, libraryLoaded });
@@ -88,8 +91,12 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
    * queued when the user swiped the app away was a page the reader lost.
    */
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') return;
+    const subscription = AppState.addEventListener('change', async (state) => {
+      if (state === 'active') {
+        await useReaderStore.getState().setReadingSessionActive(true);
+        return;
+      }
+      await useReaderStore.getState().setReadingSessionActive(false);
       void useReaderStore.getState().flushPendingProgress();
     });
     return () => subscription.remove();
@@ -259,10 +266,12 @@ function ThemedStack() {
 
 export default function RootLayout() {
   return (
-    <ThemeProvider>
-      <AppInitializer>
-        <ThemedStack />
-      </AppInitializer>
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider>
+        <AppInitializer>
+          <ThemedStack />
+        </AppInitializer>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }

@@ -22,6 +22,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // local state seeded to 'dark' and only ever set imperatively, so the saved
   // choice was silently lost on every app restart.
   const appTheme = useSettingsStore((state) => state.appTheme);
+  const accentColor = useSettingsStore((state) => state.accentColor);
   const setAppTheme = useSettingsStore((state) => state.setAppTheme);
   const accessibility = useSettingsStore((state) => state.accessibility);
 
@@ -54,15 +55,28 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const value: ThemeContextValue = useMemo(() => {
     const baseColors = Colors[scheme] as ThemeColors;
+    const baseWithAccent = {
+      ...baseColors,
+      accent: /^#[\da-f]{6}$/i.test(accentColor) ? accentColor : baseColors.accent,
+      accentSoft: `${/^#[\da-f]{6}$/i.test(accentColor) ? accentColor : baseColors.accent}26`,
+      accentPressed: baseColors.accentPressed,
+      accentForeground: (() => {
+        const hex = /^#[\da-f]{6}$/i.test(accentColor) ? accentColor.slice(1) : baseColors.accent.slice(1);
+        const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
+        const luminance = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+          .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+        return luminance > 0.42 ? '#1A1A1D' : '#FFFFFF';
+      })(),
+    };
     const computedColors = accessibility.highContrast
       ? {
-          ...baseColors,
+          ...baseWithAccent,
           border: scheme === 'dark' ? '#888892' : '#6A6A64',
           borderSubtle: scheme === 'dark' ? '#62626C' : '#8A8A84',
           textSecondary: scheme === 'dark' ? '#E6E6E0' : '#262624',
           textMuted: scheme === 'dark' ? '#B8B8B0' : '#52524E',
         }
-      : baseColors;
+      : baseWithAccent;
 
     return {
       scheme,
@@ -71,7 +85,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       toggleScheme,
       getReaderPalette,
     };
-  }, [scheme, accessibility.highContrast, setScheme, toggleScheme, getReaderPalette]);
+  }, [scheme, accentColor, accessibility.highContrast, setScheme, toggleScheme, getReaderPalette]);
 
   return (
     <ThemeContext.Provider value={value}>

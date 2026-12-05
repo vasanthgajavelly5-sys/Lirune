@@ -45,6 +45,7 @@ const App = (() => {
       onChange: value => applyHomeZoom(value)
     });
     Reader.init();
+    if (typeof AutoScroll !== 'undefined') AutoScroll.init();
 
     window.noveraDesktop?.getVersion?.().then(version => {
       const versionEl = document.getElementById('about-version');
@@ -193,7 +194,7 @@ const App = (() => {
     // Bookmark button
     const bmBtn = document.getElementById('bookmark-btn');
     if (bmBtn) {
-      bmBtn.addEventListener('click', () => EpubLoader.toggleBookmark());
+      bmBtn.addEventListener('click', () => Reader.toggleBookmark());
     }
 
     // Fullscreen toggle button
@@ -383,7 +384,7 @@ const App = (() => {
 
     if (annBtn) {
       annBtn.addEventListener('click', () => {
-        EpubLoader.refreshAnnotationsPanel();
+        Reader.refreshAnnotationsPanel();
         toggleDrawer(annPanel);
       });
     }
@@ -396,7 +397,7 @@ const App = (() => {
       tab.addEventListener('click', () => {
         document.querySelectorAll('.ann-tab').forEach(t => t.classList.remove('active'));
         tab.classList.add('active');
-        EpubLoader.refreshAnnotationsPanel();
+        Reader.refreshAnnotationsPanel();
       });
     });
 
@@ -458,6 +459,7 @@ const App = (() => {
     const isOpen = panel.classList.contains('open');
     closeAllPanels();
     if (!isOpen) {
+      if (typeof AutoScroll !== 'undefined') AutoScroll.pause?.('Paused while panel is open');
       panel.classList.add('open');
       panel.setAttribute('aria-hidden', 'false');
       document.getElementById('panel-overlay')?.classList.add('visible');
@@ -490,6 +492,7 @@ const App = (() => {
   }
 
   function bindSelectionToolbar() {
+    let currentDictionaryEntry = null;
     // Highlight color clicks
     document.querySelectorAll('.sel-color').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -528,6 +531,100 @@ const App = (() => {
         }
       });
     }
+
+    const defineBtn = document.getElementById('sel-define');
+    const dictionaryModal = document.getElementById('dictionary-modal');
+    const closeDictionary = document.getElementById('dictionary-close');
+    defineBtn?.addEventListener('click', async () => {
+      const epubSelection = EpubLoader.getActiveSelection();
+      const domText = (!epubSelection?.text && typeof window.getSelection === 'function') ? window.getSelection()?.toString() : '';
+      const rawText = (epubSelection?.text || domText || '').trim();
+      const word = rawText.split(/\s+/)[0]?.trim();
+      if (!word) return;
+      const entry = await window.noveraDesktop?.lookupWord?.(word).catch(() => null);
+      const wordEl = document.getElementById('dictionary-word');
+      const posEl = document.getElementById('dictionary-part-of-speech');
+      const definitionEl = document.getElementById('dictionary-definition');
+      const synonymsEl = document.getElementById('dictionary-synonyms');
+      if (!entry) {
+        Utils.toast('No offline definition found for that word', 'info');
+        return;
+      }
+      currentDictionaryEntry = { ...entry, context: rawText, dateCreated: Date.now() };
+      if (wordEl) wordEl.textContent = entry.word;
+      if (posEl) posEl.textContent = entry.partOfSpeech;
+      if (definitionEl) definitionEl.textContent = entry.definition;
+      if (synonymsEl) synonymsEl.textContent = entry.synonyms?.length ? `Similar words: ${entry.synonyms.join(', ')}` : '';
+      dictionaryModal?.classList.add('visible');
+      dictionaryModal?.setAttribute('aria-hidden', 'false');
+    });
+
+    const vocabularyList = document.getElementById('dictionary-vocabulary-list');
+    const saveWordButton = document.getElementById('dictionary-save-word');
+    const reviewWordsButton = document.getElementById('dictionary-review');
+    const backToDefinitionButton = document.getElementById('dictionary-back');
+    const setVocabularyMode = (reviewing) => {
+      for (const id of ['dictionary-part-of-speech', 'dictionary-definition', 'dictionary-synonyms']) {
+        document.getElementById(id)?.classList.toggle('hidden', reviewing);
+      }
+      vocabularyList?.classList.toggle('hidden', !reviewing);
+      saveWordButton?.classList.toggle('hidden', reviewing || !currentDictionaryEntry);
+      reviewWordsButton?.classList.toggle('hidden', reviewing);
+      backToDefinitionButton?.classList.toggle('hidden', !reviewing);
+      const title = document.getElementById('dictionary-word');
+      if (title) title.textContent = reviewing ? 'Saved vocabulary' : (currentDictionaryEntry?.word || 'Definition');
+    };
+    const renderVocabulary = async () => {
+      if (!vocabularyList) return;
+      const saved = await NoveraDB.getPref('savedVocabulary', []);
+      vocabularyList.replaceChildren();
+      if (!Array.isArray(saved) || !saved.length) {
+        const empty = document.createElement('p');
+        empty.textContent = 'No saved words yet. Select a word in a book and choose Define.';
+        vocabularyList.appendChild(empty);
+        return;
+      }
+      saved.forEach((item) => {
+        if (!item || typeof item.word !== 'string' || typeof item.definition !== 'string') return;
+        const card = document.createElement('article');
+        card.className = 'dictionary-vocabulary-card';
+        const reveal = document.createElement('button');
+        reveal.type = 'button';
+        reveal.textContent = item.word;
+        const answer = document.createElement('p');
+        answer.className = 'hidden';
+        answer.textContent = item.definition;
+        reveal.addEventListener('click', () => answer.classList.toggle('hidden'));
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'Remove';
+        remove.addEventListener('click', async () => {
+          const next = saved.filter((entry) => entry.word?.toLocaleLowerCase() !== item.word.toLocaleLowerCase());
+          await NoveraDB.setPref('savedVocabulary', next);
+          await renderVocabulary();
+        });
+        card.append(reveal, answer, remove);
+        vocabularyList.appendChild(card);
+      });
+    };
+    saveWordButton?.addEventListener('click', async () => {
+      if (!currentDictionaryEntry) return;
+      const saved = await NoveraDB.getPref('savedVocabulary', []);
+      const entries = Array.isArray(saved) ? saved : [];
+      const exists = entries.some((item) => item?.word?.toLocaleLowerCase() === currentDictionaryEntry.word.toLocaleLowerCase());
+      if (!exists) await NoveraDB.setPref('savedVocabulary', [currentDictionaryEntry, ...entries].slice(0, 2000));
+      Utils.toast(exists ? 'Word is already saved' : 'Word saved for offline review', 'success');
+    });
+    reviewWordsButton?.addEventListener('click', () => {
+      setVocabularyMode(true);
+      renderVocabulary().catch(() => {});
+    });
+    backToDefinitionButton?.addEventListener('click', () => setVocabularyMode(false));
+    closeDictionary?.addEventListener('click', () => {
+      dictionaryModal?.classList.remove('visible');
+      dictionaryModal?.setAttribute('aria-hidden', 'true');
+      setVocabularyMode(false);
+    });
   }
 
   function bindSearchOverlay() {
@@ -539,6 +636,7 @@ const App = (() => {
     const nextBtn = document.getElementById('search-next-btn');
 
     const showSearch = () => {
+      if (typeof AutoScroll !== 'undefined') AutoScroll.pause?.('Paused for search');
       overlay?.classList.add('visible');
       input?.focus();
       input?.select();
@@ -593,6 +691,8 @@ const App = (() => {
     { keys: ['T'], description: 'Toggle table of contents', contexts: ['reader'] },
     { keys: ['N'], description: 'Toggle annotations', contexts: ['reader'] },
     { keys: ['B'], description: 'Toggle bookmark', contexts: ['reader'] },
+    { keys: ['G'], description: 'Toggle Auto-Scroll', contexts: ['reader'] },
+    { keys: ['[', ']'], description: 'Adjust Auto-Scroll speed', contexts: ['reader'] },
     { keys: ['F'], description: 'Toggle fullscreen', contexts: ['reader'] },
     { keys: ['→', 'J', 'Space'], description: 'Next page', contexts: ['reader'] },
     { keys: ['←', 'K', 'Shift Space'], description: 'Previous page', contexts: ['reader'] },
@@ -672,6 +772,7 @@ const App = (() => {
       // Reader search must take precedence over the plain F fullscreen shortcut.
       if (activeView === 'reader' && mod && e.key.toLowerCase() === 'f') {
         e.preventDefault();
+        if (typeof AutoScroll !== 'undefined') AutoScroll.pause?.('Paused for search');
         const overlay = document.getElementById('search-overlay');
         overlay?.classList.add('visible');
         const input = document.getElementById('search-input');
@@ -754,11 +855,11 @@ const App = (() => {
       toggleDrawer(document.getElementById('settings-panel'));
     } else if (e.key.toLowerCase() === 'n') {
       e.preventDefault();
-      EpubLoader.refreshAnnotationsPanel();
+      Reader.refreshAnnotationsPanel();
       toggleDrawer(document.getElementById('annotations-panel'));
     } else if (e.key.toLowerCase() === 'b') {
       e.preventDefault();
-      EpubLoader.toggleBookmark();
+      Reader.toggleBookmark();
     } else if (e.key === '/') {
       e.preventDefault();
       const overlay = document.getElementById('search-overlay');

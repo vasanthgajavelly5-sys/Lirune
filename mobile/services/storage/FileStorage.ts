@@ -14,6 +14,12 @@ const TAG = 'FileStorage';
 const BOOKS_DIR = `${FileSystem.documentDirectory || ''}books/`;
 const COVERS_DIR = `${FileSystem.documentDirectory || ''}covers/`;
 
+export interface StorageIntegrityReport {
+  missingBookIds: string[];
+  orphanBookFiles: string[];
+  orphanCoverFiles: string[];
+}
+
 /** Maximum file size in bytes permitted to be loaded in a single base64 string buffer (15MB). */
 export const MAX_BASE64_FILE_BYTES = 15 * 1024 * 1024;
 
@@ -240,11 +246,37 @@ export class FileStorageService {
     }
   }
 
+  async deleteCoverImage(coverUrl?: string, thumbnailUrl?: string): Promise<void> {
+    if (Platform.OS === 'web') return;
+    for (const candidate of [coverUrl, thumbnailUrl]) {
+      if (!candidate) continue;
+      const path = candidate.replace(/^file:\/\//, '');
+      if (!path.startsWith(COVERS_DIR)) continue;
+      try {
+        await FileSystem.deleteAsync(path, { idempotent: true });
+      } catch (err) {
+        logger.warn(TAG, 'Failed to delete replaced cover image', err);
+      }
+    }
+  }
+
   /**
    * Writes a text file into app-private storage (e.g. a library export).
    * Returns the path written, or throws.
    */
   async writeTextFile(fileName: string, contents: string): Promise<string> {
+    return this.writeExportFile(fileName, contents, FileSystem.EncodingType.UTF8);
+  }
+
+  async writeBase64ExportFile(fileName: string, base64: string): Promise<string> {
+    return this.writeExportFile(fileName, base64, FileSystem.EncodingType.Base64);
+  }
+
+  private async writeExportFile(
+    fileName: string,
+    contents: string,
+    encoding: FileSystem.EncodingType
+  ): Promise<string> {
     await this.ensureDirectories();
     const exportsDir = `${FileSystem.documentDirectory || ''}exports/`;
     const info = await FileSystem.getInfoAsync(exportsDir);
@@ -253,10 +285,38 @@ export class FileStorageService {
     }
     const safeName = fileName.replace(/[^\w.-]/g, '_');
     const destPath = `${exportsDir}${safeName}`;
-    await FileSystem.writeAsStringAsync(destPath, contents, {
-      encoding: FileSystem.EncodingType.UTF8,
-    });
+    await FileSystem.writeAsStringAsync(destPath, contents, { encoding });
     return destPath;
+  }
+
+  /**
+   * Saves raw base64 book bytes atomically into managed storage during ZIP backup restore.
+   */
+  async saveRestoredBookBase64(
+    bookId: string,
+    extension: string,
+    base64Data: string
+  ): Promise<{ destPath: string; fileSize: number }> {
+    await this.ensureDirectories();
+    const safeId = bookId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 96) || `book_${Date.now()}`;
+    const safeExt = extension.replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12) || 'epub';
+    const destPath = `${BOOKS_DIR}${safeId}.${safeExt}`;
+    const stagingPath = `${destPath}.part`;
+    try {
+      await FileSystem.writeAsStringAsync(stagingPath, base64Data, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      const staged = await FileSystem.getInfoAsync(stagingPath);
+      const fileSize = staged.exists && !staged.isDirectory ? staged.size ?? 0 : 0;
+      if (!staged.exists || staged.isDirectory || fileSize <= 0) {
+        throw new Error('Could not restore book file into managed storage.');
+      }
+      await FileSystem.moveAsync({ from: stagingPath, to: destPath });
+      return { destPath, fileSize };
+    } catch (error) {
+      await FileSystem.deleteAsync(stagingPath, { idempotent: true }).catch(() => undefined);
+      throw error;
+    }
   }
 
   /**
@@ -483,6 +543,47 @@ export class FileStorageService {
     }
 
     return { totalBytes, bookCount };
+  }
+
+  async scanStorageIntegrity(): Promise<StorageIntegrityReport> {
+    if (Platform.OS === 'web') return { missingBookIds: [], orphanBookFiles: [], orphanCoverFiles: [] };
+    await this.ensureDirectories();
+    const { getBookRepository } = await import('@/repositories');
+    const books = await getBookRepository().getBooks();
+    const managedBooks = books.filter((book) => book.filePath?.startsWith(BOOKS_DIR));
+    const managedCovers = books.map((book) => book.coverUrl).filter((path): path is string => Boolean(path?.startsWith(COVERS_DIR)));
+    const [bookFiles, coverFiles] = await Promise.all([
+      FileSystem.readDirectoryAsync(BOOKS_DIR),
+      FileSystem.readDirectoryAsync(COVERS_DIR),
+    ]);
+    const missingBookIds: string[] = [];
+    for (const book of managedBooks) {
+      const info = await FileSystem.getInfoAsync(book.filePath!);
+      if (!info.exists) missingBookIds.push(book.id);
+    }
+    const knownBooks = new Set(managedBooks.map((book) => book.filePath));
+    const knownCovers = new Set(managedCovers);
+    return {
+      missingBookIds,
+      orphanBookFiles: bookFiles.map((name) => `${BOOKS_DIR}${name}`).filter((path) => !path.endsWith('.part') && !knownBooks.has(path)),
+      orphanCoverFiles: coverFiles.map((name) => `${COVERS_DIR}${name}`).filter((path) => !knownCovers.has(path)),
+    };
+  }
+
+  async cleanupStorageOrphans(report: StorageIntegrityReport): Promise<number> {
+    if (Platform.OS === 'web') return 0;
+    const candidates = [
+      ...report.orphanBookFiles.filter((path) => path.startsWith(BOOKS_DIR)),
+      ...report.orphanCoverFiles.filter((path) => path.startsWith(COVERS_DIR)),
+    ];
+    let removed = 0;
+    for (const path of candidates) {
+      const info = await FileSystem.getInfoAsync(path);
+      if (!info.exists || info.isDirectory) continue;
+      await FileSystem.deleteAsync(path, { idempotent: true });
+      removed++;
+    }
+    return removed;
   }
 }
 

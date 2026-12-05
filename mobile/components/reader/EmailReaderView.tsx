@@ -14,7 +14,9 @@ import { READER_THEMES } from '@/theme/Colors';
 import { getCssFontFamily } from '@/theme/Typography';
 import { EmailParser, ParsedEmailArchive } from '@/services/email/EmailParser';
 import { PstParser } from '@/services/email/PstParser';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation } from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
+import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
+import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
 import { logger } from '@/utils/logger';
 
 const TAG = 'EmailReaderView';
@@ -26,6 +28,9 @@ interface EmailReaderViewProps {
   onProgressChange: (percent: number, cfi?: string, chapter?: string) => void;
   searchQuery?: string;
   onSearchResults?: (results: SearchResult[]) => void;
+  onContentTextChange?: (html: string) => void;
+  autoScroll?: AutoScrollCommand | null;
+  onAutoScrollEvent?: (event: AutoScrollWebViewEvent) => void;
 }
 
 export function EmailReaderView({
@@ -33,8 +38,14 @@ export function EmailReaderView({
   settings,
   onToggleControls,
   onProgressChange,
+  onContentTextChange,
+  autoScroll,
+  onAutoScrollEvent,
 }: EmailReaderViewProps) {
   const [parsedArchive, setParsedArchive] = useState<ParsedEmailArchive | null>(null);
+  useEffect(() => {
+    if (parsedArchive) onContentTextChange?.(parsedArchive.html);
+  }, [parsedArchive, onContentTextChange]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const webViewRef = useRef<WebView>(null);
@@ -173,6 +184,20 @@ export function EmailReaderView({
 </html>`
     : '';
 
+  const { onMessage: handleAutoScrollMessage, syncAutoScrollOnLoad } = useWebViewAutoScroll(
+    webViewRef,
+    autoScroll,
+    onAutoScrollEvent,
+    (event) => {
+      try {
+        const data = JSON.parse(event.nativeEvent.data);
+        if (data.type === 'tap') onToggleControls();
+      } catch {
+        // ignore
+      }
+    }
+  );
+
   if (error) {
     return (
       <View style={[styles.center, { backgroundColor: palette.bg }]}>
@@ -193,17 +218,11 @@ export function EmailReaderView({
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       <WebView
         ref={webViewRef}
-        source={{ html: injectedHtml }}
+        source={{ html: withReaderCsp(injectedHtml) }}
         {...READER_WEBVIEW_PROPS}
         onShouldStartLoadWithRequest={allowReaderNavigation}
-        onMessage={(event) => {
-          try {
-            const data = JSON.parse(event.nativeEvent.data);
-            if (data.type === 'tap') onToggleControls();
-          } catch {
-            // ignore
-          }
-        }}
+        onLoadEnd={syncAutoScrollOnLoad}
+        onMessage={handleAutoScrollMessage}
         style={{ backgroundColor: palette.bg }}
       />
     </View>

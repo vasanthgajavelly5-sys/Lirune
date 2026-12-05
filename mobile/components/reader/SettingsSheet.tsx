@@ -32,6 +32,8 @@ interface SettingsSheetProps {
   settings: ReaderSettings;
   onUpdateSettings: (partial: Partial<ReaderSettings>) => void;
   onResetSettings: () => void;
+  bookOverrideEnabled?: boolean;
+  onToggleBookOverride?: () => void;
 }
 
 export function SettingsSheet({
@@ -40,6 +42,8 @@ export function SettingsSheet({
   settings,
   onUpdateSettings,
   onResetSettings,
+  bookOverrideEnabled = false,
+  onToggleBookOverride,
 }: SettingsSheetProps) {
   const insets = useStableInsets();
   const statusBarHeight = Platform.OS === 'android' ? (StatusBar.currentHeight ?? 32) : 0;
@@ -179,6 +183,20 @@ export function SettingsSheet({
             contentContainerStyle={{ paddingBottom: safeBottom + 24 }}
             showsVerticalScrollIndicator={false}
           >
+            {onToggleBookOverride && (
+              <TouchableOpacity
+                style={[styles.bookOverride, { backgroundColor: surfaceBg, borderColor }]}
+                onPress={onToggleBookOverride}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: bookOverrideEnabled }}
+              >
+                <View style={styles.bookOverrideText}>
+                  <Text style={[styles.rowLabel, { color: textColor }]}>Settings for this book</Text>
+                  <Text style={[styles.rowSubtitle, { color: mutedColor }]}>Keep this book&apos;s appearance separate from your defaults</Text>
+                </View>
+                <Ionicons name={bookOverrideEnabled ? 'toggle' : 'toggle-outline'} size={28} color={bookOverrideEnabled ? activeAccent : mutedColor} />
+              </TouchableOpacity>
+            )}
             {/* 1. THEME PALETTE */}
             <Text style={[styles.sectionTitle, { color: mutedColor }]}>Theme Palette</Text>
             <View style={styles.themeGrid}>
@@ -620,6 +638,67 @@ export function SettingsSheet({
               </View>
             </View>
 
+            <View style={[styles.controlRow, { marginTop: 12 }]}>
+              <Text style={[styles.controlLabel, { color: textColor }]}>Word spacing</Text>
+              <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor, borderWidth: 1 }]}>
+                <TouchableOpacity style={styles.stepBtn} onPress={() => onUpdateSettings({ wordSpacing: Number(Math.max(-0.1, (settings.wordSpacing ?? 0) - 0.05).toFixed(2)) })} accessibilityLabel="Decrease word spacing"><Ionicons name="remove" size={16} color={textColor} /></TouchableOpacity>
+                <Text style={[styles.stepValue, { color: textColor }]}>{(settings.wordSpacing ?? 0).toFixed(2)} em</Text>
+                <TouchableOpacity style={styles.stepBtn} onPress={() => onUpdateSettings({ wordSpacing: Number(Math.min(0.5, (settings.wordSpacing ?? 0) + 0.05).toFixed(2)) })} accessibilityLabel="Increase word spacing"><Ionicons name="add" size={16} color={textColor} /></TouchableOpacity>
+              </View>
+            </View>
+            <View style={[styles.controlRow, { marginTop: 12 }]}>
+              <Text style={[styles.controlLabel, { color: textColor }]}>Letter spacing</Text>
+              <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor, borderWidth: 1 }]}>
+                <TouchableOpacity style={styles.stepBtn} onPress={() => onUpdateSettings({ letterSpacing: Number(Math.max(-0.05, (settings.letterSpacing ?? 0) - 0.02).toFixed(2)) })} accessibilityLabel="Decrease letter spacing"><Ionicons name="remove" size={16} color={textColor} /></TouchableOpacity>
+                <Text style={[styles.stepValue, { color: textColor }]}>{(settings.letterSpacing ?? 0).toFixed(2)} em</Text>
+                <TouchableOpacity style={styles.stepBtn} onPress={() => onUpdateSettings({ letterSpacing: Number(Math.min(0.3, (settings.letterSpacing ?? 0) + 0.02).toFixed(2)) })} accessibilityLabel="Increase letter spacing"><Ionicons name="add" size={16} color={textColor} /></TouchableOpacity>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={[styles.controlRow, { marginTop: 12, minHeight: 40 }]}
+              onPress={() => onUpdateSettings({ hyphenation: !settings.hyphenation })}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: Boolean(settings.hyphenation) }}
+            >
+              <Text style={[styles.controlLabel, { color: textColor }]}>Automatic hyphenation</Text>
+              <Ionicons name={settings.hyphenation ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={settings.hyphenation ? activeAccent : mutedColor} />
+            </TouchableOpacity>
+
+            <View style={[styles.controlRow, { marginTop: 12 }]}>
+              <Text style={[styles.controlLabel, { color: textColor }]}>Auto-Scroll speed</Text>
+              <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor, borderWidth: 1 }]}>
+                <TouchableOpacity
+                  style={styles.stepBtn}
+                  onPress={() => onUpdateSettings({ autoScrollSpeed: Math.max(10, Math.round((settings.autoScrollSpeed ?? 55) - 10)) })}
+                  accessibilityLabel="Decrease default auto-scroll speed"
+                >
+                  <Ionicons name="remove" size={16} color={textColor} />
+                </TouchableOpacity>
+                <Text style={[styles.stepValue, { color: textColor }]}>{Math.round(settings.autoScrollSpeed ?? 55)} px/s</Text>
+                <TouchableOpacity
+                  style={styles.stepBtn}
+                  onPress={() => onUpdateSettings({ autoScrollSpeed: Math.min(300, Math.round((settings.autoScrollSpeed ?? 55) + 10)) })}
+                  accessibilityLabel="Increase default auto-scroll speed"
+                >
+                  <Ionicons name="add" size={16} color={textColor} />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.controlRow, { marginTop: 12, minHeight: 40 }]}
+              onPress={() => onUpdateSettings({ autoScrollRememberSpeed: settings.autoScrollRememberSpeed === false })}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: settings.autoScrollRememberSpeed !== false }}
+            >
+              <Text style={[styles.controlLabel, { color: textColor }]}>Remember auto-scroll speed</Text>
+              <Ionicons
+                name={settings.autoScrollRememberSpeed !== false ? 'checkmark-circle' : 'ellipse-outline'}
+                size={20}
+                color={settings.autoScrollRememberSpeed !== false ? activeAccent : mutedColor}
+              />
+            </TouchableOpacity>
+
             {/* Text Alignment */}
             <View style={[styles.controlRow, { marginTop: 12 }]}>
               <Text style={[styles.controlLabel, { color: textColor }]}>Alignment</Text>
@@ -918,6 +997,30 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 16,
     paddingTop: 8,
+  },
+  bookOverride: {
+    minHeight: 62,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderWidth: 1,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  bookOverrideText: {
+    flex: 1,
+    gap: 3,
+  },
+  rowLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  rowSubtitle: {
+    fontSize: 11,
+    lineHeight: 15,
   },
   sectionTitle: {
     fontSize: 11,

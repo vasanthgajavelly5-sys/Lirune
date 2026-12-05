@@ -20,8 +20,10 @@ import { useStableInsets } from '@/hooks/useStableInsets';
 import { useWebViewRecovery } from '@/hooks/useWebViewRecovery';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
-import { READER_WEBVIEW_PROPS } from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, withReaderCsp } from '@/services/security/webviewPolicy';
 import { parseSelectionMessage, type SelectionPayload } from '@/services/reader/selectionBridge';
+import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
+import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
 import { bookLocationService } from '@/services/reader/BookLocationService';
 import { perf, scheduleAfterPaint } from '@/utils/perf';
 import { packageCache, getPackageCacheKey } from '@/services/epub/packageCache';
@@ -54,7 +56,7 @@ import { logger } from '@/utils/logger';
 import { validateArchiveBudget } from '@/services/security/archiveBudget';
 import { computeReaderLayout } from '@/services/reader/readerLayout';
 import { computeReaderGeometry, decideNavigation, type ReaderGeometry } from '@/services/epub/readerGeometry';
-import { Book, ReaderSettings, TOCItem, SearchResult } from '@/models/Book';
+import { Book, ReaderSettings, TOCItem, SearchResult, type Highlight } from '@/models/Book';
 
 const TAG = 'EpubReaderView';
 
@@ -77,6 +79,61 @@ const PAINT_REVEAL_FALLBACK_MS = 400;
  * report.
  */
 const HYDRATION_WATCHDOG_MS = 2500;
+
+function buildHighlightPainterScript(highlights: Highlight[], currentChapterIndex: number): string {
+  const entries = highlights.flatMap((highlight) => {
+    const match = /^text:v1:(\d+|body):(\d+):(\d+)$/.exec(highlight.cfiRange);
+    if (!match || !/^#[\da-f]{6}$/i.test(highlight.color)) return [];
+    const chapter = match[1] === 'body' ? currentChapterIndex : Number(match[1]);
+    const start = Number(match[2]);
+    const end = Number(match[3]);
+    if (!Number.isSafeInteger(chapter) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end <= start) return [];
+    return [{ id: highlight.id, chapter, start, end, color: highlight.color }];
+  });
+  return `
+    (function (items, activeChapter) {
+      document.querySelectorAll('mark[data-lirune-highlight]').forEach(function (mark) {
+        mark.replaceWith(document.createTextNode(mark.textContent || ''));
+      });
+      document.body.normalize();
+      items.forEach(function (item) {
+        var section = document.querySelector('[data-chapter-index="' + item.chapter + '"]');
+        var root = section || (item.chapter === activeChapter ? document.body : null);
+        if (!root) return;
+        var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        var nodes = [], total = 0, node;
+        while ((node = walker.nextNode())) {
+          var length = (node.nodeValue || '').length;
+          nodes.push({ node: node, start: total, end: total + length });
+          total += length;
+        }
+        if (item.end > total) return;
+        var startNode = null, endNode = null, startOffset = 0, endOffset = 0;
+        for (var i = 0; i < nodes.length; i++) {
+          var entry = nodes[i];
+          if (!startNode && item.start >= entry.start && item.start < entry.end) {
+            startNode = entry.node; startOffset = item.start - entry.start;
+          }
+          if (item.end > entry.start && item.end <= entry.end) {
+            endNode = entry.node; endOffset = item.end - entry.start; break;
+          }
+        }
+        if (!startNode || !endNode) return;
+        try {
+          var range = document.createRange();
+          range.setStart(startNode, startOffset);
+          range.setEnd(endNode, endOffset);
+          var mark = document.createElement('mark');
+          mark.setAttribute('data-lirune-highlight', item.id);
+          mark.style.backgroundColor = item.color;
+          mark.style.color = 'inherit';
+          mark.appendChild(range.extractContents());
+          range.insertNode(mark);
+        } catch (e) {}
+      });
+    })(${JSON.stringify(entries)}, ${currentChapterIndex}); true;
+  `;
+}
 
 /**
  * Chapters that outlive a reader session, keyed by resolved source path.
@@ -210,8 +267,11 @@ interface EpubReaderViewProps {
   searchQuery?: string;
   onSearchResults?: (results: SearchResult[]) => void;
   onSelectionChange?: (selection: SelectionPayload) => void;
+  highlights?: Highlight[];
   onContentTextChange?: (html: string) => void;
   isControlsVisible?: boolean;
+  autoScroll?: AutoScrollCommand | null;
+  onAutoScrollEvent?: (event: AutoScrollWebViewEvent) => void;
 }
 
 interface ChapterItem {
@@ -319,7 +379,10 @@ export function EpubReaderView({
   searchQuery,
   onSearchResults,
   onSelectionChange,
+  highlights = [],
   onContentTextChange,
+  autoScroll,
+  onAutoScrollEvent,
 }: EpubReaderViewProps) {
   const insets = useStableInsets();
   const { width: windowWidth, height: windowHeight, fontScale: osFontScale } = useWindowDimensions();
@@ -556,6 +619,8 @@ export function EpubReaderView({
   /* ---------------------------------------------------------------------- */
   /* WebView hydration                                                        */
   const inFlightHydrationRef = useRef<Set<number>>(new Set());
+  const highlightsRef = useRef(highlights);
+  highlightsRef.current = highlights;
   const chapterFailuresRef = useRef<Map<number, number>>(new Map());
   const chapterSizesRef = useRef<number[]>([]);
   const initialPositionRef = useRef<EpubNavigationTarget | null>(null);
@@ -603,6 +668,9 @@ export function EpubReaderView({
             }
             true;
           `);
+          setTimeout(() => {
+            webViewRef.current?.injectJavaScript(buildHighlightPainterScript(highlightsRef.current, currentIndexRef.current));
+          }, 0);
         }
       } finally {
         for (const idx of targetIndices) {
@@ -976,6 +1044,9 @@ export function EpubReaderView({
         lineHeight: settings.lineHeight,
         alignment: settings.alignment,
         paragraphSpacing: settings.paragraphSpacing || 1.0,
+        letterSpacing: settings.letterSpacing,
+        wordSpacing: settings.wordSpacing,
+        hyphenation: settings.hyphenation,
         layout: appliedGeometry.layout,
         twoColumn: appliedGeometry.twoColumn,
       });
@@ -1018,6 +1089,9 @@ export function EpubReaderView({
     settings.lineHeight,
     settings.alignment,
     settings.paragraphSpacing,
+    settings.letterSpacing,
+    settings.wordSpacing,
+    settings.hyphenation,
   ]);
 
   useEffect(() => {
@@ -1304,6 +1378,9 @@ export function EpubReaderView({
     }
     webViewRef.current?.injectJavaScript(STYLE_INJECTOR_JS);
     applyThemeToWebView();
+    setTimeout(() => {
+      webViewRef.current?.injectJavaScript(buildHighlightPainterScript(highlights, currentIndexRef.current));
+    }, 0);
 
     if (continuousDocumentRef.current) {
       const seedIndex = continuousSeedRef.current?.index ?? currentIndexRef.current;
@@ -1334,7 +1411,12 @@ export function EpubReaderView({
       positionToRestoreRef.current = null;
       webViewRef.current?.injectJavaScript(restorePositionScript('paginated', position, 140));
     }
-  }, [applyThemeToWebView, finishContinuousHydration, hydrateChapters]);
+  }, [applyThemeToWebView, finishContinuousHydration, hydrateChapters, highlights]);
+
+  useEffect(() => {
+    if (!webViewPainted) return;
+    webViewRef.current?.injectJavaScript(buildHighlightPainterScript(highlights, currentChapterIndex));
+  }, [webViewPainted, highlights, currentChapterIndex, appliedGeometry.mode]);
 
   /* ---------------------------------------------------------------------- */
   /* Messages                                                                 */
@@ -1616,6 +1698,9 @@ export function EpubReaderView({
       lineHeight: renderSettings.lineHeight,
       alignment: renderSettings.alignment,
       paragraphSpacing: renderSettings.paragraphSpacing || 1.0,
+      letterSpacing: renderSettings.letterSpacing,
+      wordSpacing: renderSettings.wordSpacing,
+      hyphenation: renderSettings.hyphenation,
       layout: geometry.layout,
       twoColumn: geometry.twoColumn,
       startAtEnd,
@@ -1632,12 +1717,22 @@ export function EpubReaderView({
     renderSettings.lineHeight,
     renderSettings.alignment,
     renderSettings.paragraphSpacing,
+    renderSettings.letterSpacing,
+    renderSettings.wordSpacing,
+    renderSettings.hyphenation,
     startAtEnd,
     initialScrollY,
     initialPalette,
   ]);
 
-  const webViewSource = useMemo(() => ({ html: renderedHtml }), [renderedHtml]);
+  const webViewSource = useMemo(() => ({ html: withReaderCsp(renderedHtml) }), [renderedHtml]);
+
+  const { onMessage: handleAutoScrollMessage, syncAutoScrollOnLoad } = useWebViewAutoScroll(
+    webViewRef,
+    geometry.mode === 'continuous' ? autoScroll : null,
+    onAutoScrollEvent,
+    handleMessage
+  );
 
   // Safety fallback: ensure the WebView reveals promptly whenever a new book or document is active
   useEffect(() => {
@@ -1768,8 +1863,11 @@ export function EpubReaderView({
         {...recovery.recoveryProps}
         source={webViewSource}
         style={[{ flex: 1, opacity: webViewPainted ? 1 : 0 }, { backgroundColor: palette.bg }]}
-        onMessage={handleMessage}
-        onLoadEnd={handleLoadEnd}
+        onMessage={handleAutoScrollMessage}
+        onLoadEnd={() => {
+          handleLoadEnd();
+          if (geometry.mode === 'continuous') syncAutoScrollOnLoad();
+        }}
         scrollEnabled={geometry.mode === 'continuous'}
         showsVerticalScrollIndicator={false}
       />

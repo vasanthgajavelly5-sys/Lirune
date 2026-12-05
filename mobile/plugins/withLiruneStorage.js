@@ -430,9 +430,29 @@ function withMainActivityIntentNormalization(config) {
   });
 }
 
+function withOfflineManifest(config) {
+  return withAndroidManifest(config, (cfg) => {
+    const application = cfg.modResults.manifest.application?.[0];
+    if (application) {
+      application.$['android:allowBackup'] = 'false';
+      application['meta-data'] = (application['meta-data'] || []).filter(({ $ }) =>
+        !String($?.['android:name'] || '').startsWith('expo.modules.updates.')
+      );
+    }
+    const queries = cfg.modResults.manifest.queries || [];
+    cfg.modResults.manifest.queries = queries.map((query) => ({
+      ...query,
+      intent: (query.intent || []).filter((intent) =>
+        !(intent.data || []).some(({ $ }) => $?.['android:scheme'] === 'https')
+      ),
+    })).filter((query) => (query.intent || []).length > 0 || (query.package || []).length > 0);
+    return cfg;
+  });
+}
+
 module.exports = function withLiruneStorage(config, options = {}) {
   return withStorageManifest(
-    withPackageRegistration(withMainActivityIntentNormalization(copyKotlinSources(config))),
+    withOfflineManifest(withPackageRegistration(withMainActivityIntentNormalization(copyKotlinSources(config)))),
     options
   );
 };

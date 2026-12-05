@@ -12,7 +12,9 @@ import { fileStorage } from '@/services/storage/FileStorage';
 import { READER_THEMES } from '@/theme/Colors';
 import { getCssFontFamily } from '@/theme/Typography';
 import { SELECTION_WATCHER_JS, parseSelectionMessage, type SelectionPayload } from '@/services/reader/selectionBridge';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation } from '@/services/security/webviewPolicy';
+import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
+import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp } from '@/services/security/webviewPolicy';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 import { logger } from '@/utils/logger';
 
@@ -30,6 +32,8 @@ interface MdReaderViewProps {
   onSelectionChange?: (payload: SelectionPayload) => void;
   onContentTextChange?: (html: string) => void;
   searchQuery?: string;
+  autoScroll?: AutoScrollCommand | null;
+  onAutoScrollEvent?: (event: AutoScrollWebViewEvent) => void;
 }
 
 function escapeHtml(text: string): string {
@@ -220,6 +224,8 @@ export function MdReaderView({
   onSelectionChange,
   onContentTextChange,
   searchQuery,
+  autoScroll,
+  onAutoScrollEvent,
 }: MdReaderViewProps) {
   const [htmlContent, setHtmlContent] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -529,6 +535,13 @@ export function MdReaderView({
 </body>
 </html>`;
 
+  const { onMessage: handleAutoScrollMessage, syncAutoScrollOnLoad } = useWebViewAutoScroll(
+    webViewRef,
+    autoScroll,
+    onAutoScrollEvent,
+    handleMessage
+  );
+
   if (isLoading) {
     return (
       <View style={[styles.center, { backgroundColor: palette.bg }]}>
@@ -550,9 +563,10 @@ export function MdReaderView({
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: fullHtml }}
+        source={{ html: withReaderCsp(fullHtml) }}
         style={[styles.webview, { backgroundColor: palette.bg }]}
-        onMessage={handleMessage}
+        onMessage={handleAutoScrollMessage}
+        onLoadEnd={syncAutoScrollOnLoad}
         onShouldStartLoadWithRequest={allowReaderNavigation}
       />
     </View>

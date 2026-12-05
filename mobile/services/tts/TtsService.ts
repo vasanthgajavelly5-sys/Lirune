@@ -8,19 +8,28 @@ import * as Speech from 'expo-speech';
 import { getBookRepository } from '@/repositories';
 import { logger } from '@/utils/logger';
 import { sanitizeHtml } from '../security/sanitizeHtml';
+import { nativeStorage } from '@/services/storage/NativeStorageBridge';
 
 const TAG = 'TtsService';
 const VOICE_PREFERENCE_KEY = 'ttsVoiceIdentifier';
+const AUTO_ADVANCE_PREFERENCE_KEY = 'ttsAutoAdvance';
+const HIGHLIGHT_PREFERENCE_KEY = 'ttsHighlightSpeech';
 
 export interface TtsState {
   isPlaying: boolean;
   isPaused: boolean;
   rate: number; // 0.5 - 2.0
   pitch: number; // 0.5 - 1.5
+  volume: number; // 0.0 - 1.0
+  autoAdvance: boolean;
+  highlightSpeech: boolean;
   currentSentenceIndex: number;
+  currentCharIndex: number;
+  currentCharLength: number;
   totalSentences: number;
   currentText: string;
   availableVoices: Speech.Voice[];
+  networkRequiredByVoice: Record<string, boolean>;
   selectedVoiceIdentifier?: string;
 }
 
@@ -31,11 +40,19 @@ export class TtsService {
 
   private sentences: string[] = [];
   private currentIndex = 0;
+  private currentCharIndex = 0;
+  private currentCharLength = 0;
+  private utteranceVersion = 0;
   private isPlaying = false;
   private isPaused = false;
   private rate = 1.0;
   private pitch = 1.0;
+  private volume = 1.0;
+  private autoAdvance = true;
+  private highlightSpeech = true;
+  private autoAdvanceHandler?: () => boolean;
   private availableVoices: Speech.Voice[] = [];
+  private networkRequiredByVoice: Record<string, boolean> = {};
   private selectedVoiceIdentifier?: string;
   private voiceSaveChain: Promise<void> = Promise.resolve();
   private listeners: Set<TtsListener> = new Set();
@@ -53,9 +70,13 @@ export class TtsService {
 
   async queryAvailableVoices(): Promise<Speech.Voice[]> {
     try {
-      const voices = await Speech.getAvailableVoicesAsync();
+      const [voices, networkStatuses] = await Promise.all([
+        Speech.getAvailableVoicesAsync(),
+        nativeStorage.getTtsVoiceNetworkStatuses(),
+      ]);
       if (voices && Array.isArray(voices)) {
         this.availableVoices = voices;
+        this.networkRequiredByVoice = Object.fromEntries(networkStatuses.map((status) => [status.name, status.networkRequired]));
         this.notify();
       }
     } catch (err) {
@@ -76,6 +97,8 @@ export class TtsService {
         null
       );
       this.selectedVoiceIdentifier = voiceIdentifier || undefined;
+      this.autoAdvance = await getBookRepository().getPreference<boolean>(AUTO_ADVANCE_PREFERENCE_KEY, true);
+      this.highlightSpeech = await getBookRepository().getPreference<boolean>(HIGHLIGHT_PREFERENCE_KEY, true);
       this.notify();
     } catch (err) {
       logger.warn(TAG, 'Unable to hydrate offline TTS voice selection', err);
@@ -118,10 +141,16 @@ export class TtsService {
       isPaused: this.isPaused,
       rate: this.rate,
       pitch: this.pitch,
+      volume: this.volume,
+      autoAdvance: this.autoAdvance,
+      highlightSpeech: this.highlightSpeech,
       currentSentenceIndex: this.currentIndex,
+      currentCharIndex: this.currentCharIndex,
+      currentCharLength: this.currentCharLength,
       totalSentences: this.sentences.length,
       currentText: this.sentences[this.currentIndex] || '',
       availableVoices: this.availableVoices,
+      networkRequiredByVoice: this.networkRequiredByVoice,
       selectedVoiceIdentifier: this.selectedVoiceIdentifier,
     };
   }
@@ -154,6 +183,8 @@ export class TtsService {
     const rawSentences = cleanText.split(/(?<=[.?!])\s+/);
     this.sentences = rawSentences.filter((s) => s.trim().length > 0);
     this.currentIndex = Math.min(Math.max(0, startIndex), this.sentences.length - 1);
+    this.currentCharIndex = 0;
+    this.currentCharLength = 0;
     this.notify();
   }
 
@@ -184,17 +215,32 @@ export class TtsService {
       return;
     }
 
+    this.currentCharIndex = 0;
+    this.currentCharLength = 0;
+    const version = ++this.utteranceVersion;
     this.notify();
 
     Speech.speak(textToSpeak, {
       rate: this.rate,
       pitch: this.pitch,
+      volume: this.volume,
       voice: this.selectedVoiceIdentifier,
+      onBoundary: (event: { charIndex: number; charLength: number }) => {
+        if (version !== this.utteranceVersion || !this.isPlaying || this.isPaused) return;
+        this.currentCharIndex = Math.max(0, event.charIndex);
+        this.currentCharLength = Math.max(0, event.charLength);
+        this.notify();
+      },
       onDone: () => {
+        if (version !== this.utteranceVersion) return;
         if (this.isPlaying && !this.isPaused) {
           if (this.currentIndex < this.sentences.length - 1) {
             this.currentIndex++;
             this.speakCurrent();
+          } else if (this.autoAdvance && this.autoAdvanceHandler?.()) {
+            this.currentCharIndex = 0;
+            this.currentCharLength = 0;
+            this.notify();
           } else {
             this.stop();
           }
@@ -204,6 +250,7 @@ export class TtsService {
         // Paused or stopped
       },
       onError: (err) => {
+        if (version !== this.utteranceVersion) return;
         logger.warn(TAG, 'TTS speak error', err);
         if (this.isPlaying && !this.isPaused) {
           this.next();
@@ -216,11 +263,13 @@ export class TtsService {
     if (!this.isPlaying) return;
     this.isPlaying = false;
     this.isPaused = true;
+    this.utteranceVersion++;
     Speech.stop();
     this.notify();
   }
 
   stop() {
+    this.utteranceVersion++;
     this.isPlaying = false;
     this.isPaused = false;
     Speech.stop();
@@ -228,6 +277,7 @@ export class TtsService {
   }
 
   next() {
+    this.utteranceVersion++;
     if (this.currentIndex < this.sentences.length - 1) {
       Speech.stop();
       this.currentIndex++;
@@ -242,6 +292,7 @@ export class TtsService {
   }
 
   previous() {
+    this.utteranceVersion++;
     if (this.currentIndex > 0) {
       Speech.stop();
       this.currentIndex--;
@@ -263,6 +314,46 @@ export class TtsService {
     }
   }
 
+  setPitch(newPitch: number) {
+    this.pitch = Math.max(0.5, Math.min(2.0, newPitch));
+    if (this.isPlaying) {
+      Speech.stop();
+      this.speakCurrent();
+    } else {
+      this.notify();
+    }
+  }
+
+  setVolume(newVolume: number) {
+    this.volume = Math.max(0, Math.min(1, newVolume));
+    if (this.isPlaying) {
+      Speech.stop();
+      this.speakCurrent();
+    } else {
+      this.notify();
+    }
+  }
+
+  setAutoAdvance(enabled: boolean) {
+    this.autoAdvance = Boolean(enabled);
+    this.notify();
+    void getBookRepository().setPreference(AUTO_ADVANCE_PREFERENCE_KEY, this.autoAdvance).catch((err) => {
+      logger.warn(TAG, 'Could not save auto-advance preference', err);
+    });
+  }
+
+  setAutoAdvanceHandler(handler?: () => boolean) {
+    this.autoAdvanceHandler = handler;
+  }
+
+  setHighlightSpeech(enabled: boolean) {
+    this.highlightSpeech = Boolean(enabled);
+    this.notify();
+    void getBookRepository().setPreference(HIGHLIGHT_PREFERENCE_KEY, this.highlightSpeech).catch((err) => {
+      logger.warn(TAG, 'Could not save speech highlighting preference', err);
+    });
+  }
+
   setVoice(voiceId?: string) {
     this.selectedVoiceIdentifier = voiceId;
     void this.saveVoiceSelection();
@@ -275,6 +366,7 @@ export class TtsService {
   }
 
   jumpToSentence(index: number) {
+    this.utteranceVersion++;
     Speech.stop();
     this.currentIndex = Math.max(0, Math.min(index, this.sentences.length - 1));
     if (this.isPlaying) {

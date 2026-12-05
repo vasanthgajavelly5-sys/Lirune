@@ -51,7 +51,7 @@ interface LibraryState {
   setFilter: (filter: FilterType) => void;
   setSelectedCollectionId: (collectionId: string | 'all') => void;
   setSearchQuery: (query: string) => void;
-  updateBook: (book: Book) => void;
+  updateBook: (book: Book) => Promise<void>;
   clearError: () => void;
 
   // Per-book overrides
@@ -339,10 +339,16 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     set({ searchQuery });
   },
 
-  updateBook: (updated) => {
-    set((state) => ({
-      books: state.books.map((b) => (b.id === updated.id ? updated : b)),
-    }));
+  updateBook: async (updated) => {
+    try {
+      await getBookRepository().updateBook(updated);
+      set((state) => ({
+        books: state.books.map((b) => (b.id === updated.id ? updated : b)),
+      }));
+    } catch (err) {
+      logger.error(TAG, `Failed to update book metadata for ${updated.id}`, err);
+      throw err;
+    }
   },
 
   clearError: () => set({ error: null }),

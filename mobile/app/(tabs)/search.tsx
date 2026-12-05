@@ -38,7 +38,7 @@ import {
   RarInspectionService,
 } from '@/services/import/RarInspectionService';
 import { ZipInspectionModal } from '@/components/ZipInspectionModal';
-import { getFormatFromExtension, BookFormat, SUPPORTED_DOCUMENT_MIMES } from '@/models/Book';
+import { getFormatFromExtension, BookFormat, SUPPORTED_DOCUMENT_MIMES, SUPPORTED_FORMATS } from '@/models/Book';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
 import { LiruneToast } from '@/components/LiruneToast';
 import { LiruneDialog } from '@/components/LiruneDialog';
@@ -57,29 +57,6 @@ const TAG = 'FilesDiscovery';
 
 /** Upper bound on what one scan returns; a phone can hold hundreds of thousands of files. */
 const SCAN_RESULT_CAP = 5000;
-
-/** Extensions the full-storage walk looks for when "Include archives" is on. */
-const SCAN_EXTENSIONS = [
-  '.epub',
-  '.pdf',
-  '.txt',
-  '.html',
-  '.htm',
-  '.fb2',
-  '.cbz',
-  '.mobi',
-  '.azw',
-  '.azw3',
-  '.djvu',
-  '.doc',
-  '.docx',
-  '.rtf',
-  '.odt',
-  '.chm',
-  '.cbr',
-  '.zip',
-  '.rar',
-];
 
 /**
  * Paths owned by this app.
@@ -129,41 +106,43 @@ interface DiscoveredFile {
   path?: string;
 }
 
-const SUPPORTED_EXTENSIONS = [
-  '.epub',
-  '.pdf',
-  '.txt',
-  '.html',
-  '.htm',
-  '.fb2',
-  '.cbz',
-  '.mobi',
-  '.azw',
-  '.azw3',
-  '.djvu',
-  '.doc',
-  '.docx',
-  '.rtf',
-  '.odt',
-  '.chm',
-  '.cbr',
-  '.zip',
-  '.rar',
-];
+const SUPPORTED_EXTENSIONS = Array.from(new Set(
+  Object.values(SUPPORTED_FORMATS).flatMap(({ extensions }) =>
+    extensions.map((extension) => `.${extension.toLowerCase()}`)
+  )
+)).sort((left, right) => right.length - left.length);
+
+/** Extensions the native storage scan should discover from the shared registry. */
+const SCAN_EXTENSIONS = SUPPORTED_EXTENSIONS;
 
 const FORMAT_FILTERS: { id: string; label: string }[] = [
   { id: 'all', label: 'All Formats' },
   { id: 'epub', label: 'EPUB' },
   { id: 'pdf', label: 'PDF' },
   { id: 'mobi', label: 'Kindle (MOBI/AZW)' },
-  { id: 'fb2', label: 'FB2' },
-  { id: 'cbz', label: 'Comics (CBZ/CBR)' },
-  { id: 'docx', label: 'Word/ODT' },
+  { id: 'comics', label: 'Comics' },
+  { id: 'word', label: 'Word & text' },
+  { id: 'spreadsheets', label: 'Spreadsheets' },
+  { id: 'presentations', label: 'Presentations' },
+  { id: 'email', label: 'Email & contacts' },
+  { id: 'structured', label: 'Data & logs' },
+  { id: 'images', label: 'Images' },
   { id: 'txt', label: 'TXT' },
-  { id: 'html', label: 'HTML' },
-  { id: 'djvu', label: 'DjVu' },
-  { id: 'archives', label: 'Archives (ZIP/RAR)' },
+  { id: 'archives', label: 'Archives' },
 ];
+
+const FORMAT_GROUPS: Record<string, BookFormat[]> = {
+  epub: ['epub', 'kepub'],
+  mobi: ['mobi', 'azw', 'azw3'],
+  comics: ['cbz', 'cbr', 'cbt', 'cb7'],
+  word: ['fb2', 'fbz', 'html', 'md', 'doc', 'docx', 'odt', 'rtf', 'wps', 'chm'],
+  spreadsheets: ['csv', 'tsv', 'xlsx', 'xls', 'xlsm', 'xlsb', 'xltx', 'xltm', 'ods', 'numbers'],
+  presentations: ['ppt', 'pps', 'pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'odp', 'key'],
+  email: ['eml', 'msg', 'mbox', 'mht', 'mhtml', 'pst', 'ost', 'vcf', 'ics'],
+  structured: ['xml', 'json', 'yaml', 'yml', 'log'],
+  images: ['jpg', 'png', 'webp', 'tiff', 'bmp', 'gif', 'avif', 'svg', 'heic', 'heif'],
+  archives: ['zip', 'rar'],
+};
 
 export default function FilesScreen() {
   const router = useRouter();
@@ -904,11 +883,8 @@ export default function FilesScreen() {
   const q = searchFilter.toLowerCase().trim();
   const displayedFiles = discoveredFiles.filter((f) => {
     if (selectedFormat !== 'all') {
-      if (selectedFormat === 'mobi' && !['mobi', 'azw', 'azw3'].includes(f.format)) return false;
-      else if (selectedFormat === 'cbz' && !['cbz', 'cbr'].includes(f.format)) return false;
-      else if (selectedFormat === 'docx' && !['docx', 'doc', 'odt', 'rtf'].includes(f.format)) return false;
-      else if (selectedFormat === 'archives' && !['zip', 'rar'].includes(f.format)) return false;
-      else if (!['mobi', 'cbz', 'docx', 'archives'].includes(selectedFormat) && f.format !== selectedFormat) return false;
+      const formats = FORMAT_GROUPS[selectedFormat];
+      if (formats ? !formats.includes(f.format) : f.format !== selectedFormat) return false;
     }
     if (
       q &&

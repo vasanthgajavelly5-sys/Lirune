@@ -42,9 +42,24 @@ function escapeHtml(s: string): string {
 }
 
 function decodeQuotedPrintable(str: string): string {
-  return str
-    .replace(/=\r?\n/g, '') // Soft line breaks
-    .replace(/=([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+  const cleaned = str.replace(/=\r?\n/g, '');
+  const bytes: number[] = [];
+  for (let i = 0; i < cleaned.length; i++) {
+    if (cleaned[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(cleaned.slice(i + 1, i + 3))) {
+      bytes.push(parseInt(cleaned.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else {
+      bytes.push(cleaned.charCodeAt(i) & 0xff);
+    }
+  }
+  return new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(bytes));
+}
+
+function decodeBase64Utf8(raw: string): string {
+  const bin = atob(raw.replace(/\s+/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
 }
 
 export class EmailParser {
@@ -93,12 +108,15 @@ export class EmailParser {
 
     const contentType = headersMap['content-type'] || 'text/plain';
     const contentTransferEncoding = (headersMap['content-transfer-encoding'] || '').toLowerCase();
+    const contentDisposition = headersMap['content-disposition'] || '';
+    const contentId = (headersMap['content-id'] || '').replace(/[<>]/g, '').trim();
 
     // Check for multipart boundary
     const boundaryMatch = contentType.match(/boundary="?([^";\s]+)"?/i);
     let textBody: string | undefined;
     let htmlBody: string | undefined;
     const attachments: { filename: string; contentType: string; size?: number }[] = [];
+    const cidMap = new Map<string, string>();
 
     if (boundaryMatch) {
       const boundary = boundaryMatch[1];
@@ -106,31 +124,57 @@ export class EmailParser {
 
       for (const part of parts) {
         if (!part.trim() || part.trim() === '--') continue;
-        const subMsg = EmailParser.parseMime(part.trim());
+        const subMsg = EmailParser.parseMime(part.trim()) as EmailMessage & { _cidMap?: Map<string, string> };
         if (subMsg.htmlBody && !htmlBody) htmlBody = subMsg.htmlBody;
         if (subMsg.textBody && !textBody) textBody = subMsg.textBody;
         if (subMsg.attachments.length) attachments.push(...subMsg.attachments);
-      }
-    } else {
-      let decoded = bodyText;
-      if (contentTransferEncoding === 'quoted-printable') {
-        decoded = decodeQuotedPrintable(decoded);
-      } else if (contentTransferEncoding === 'base64') {
-        try {
-          decoded = atob(decoded.replace(/\s+/g, ''));
-        } catch {
-          // keep as is if decode fails
+        if (subMsg._cidMap) {
+          for (const [k, v] of subMsg._cidMap) cidMap.set(k, v);
         }
       }
+      if (htmlBody && cidMap.size) {
+        for (const [cid, uri] of cidMap) {
+          htmlBody = htmlBody.split(`cid:${cid}`).join(uri).split(cid).join(uri);
+        }
+      }
+    } else {
+      const mimeMatch = contentType.match(/^([^;\s]+)/i);
+      const mime = (mimeMatch?.[1] || 'text/plain').toLowerCase();
+      const fileMatch = contentDisposition.match(/filename="?([^";\r\n]+)"?/i) || contentType.match(/name="?([^";\r\n]+)"?/i);
 
-      if (contentType.toLowerCase().includes('text/html')) {
-        htmlBody = decoded;
+      if (/^image\/(jpeg|jpg|png|gif|webp|bmp)$/i.test(mime) && contentTransferEncoding === 'base64') {
+        const cleanB64 = bodyText.replace(/\s+/g, '');
+        if (cleanB64.length <= 4 * 1024 * 1024) {
+          const uri = `data:${mime === 'image/jpg' ? 'image/jpeg' : mime};base64,${cleanB64}`;
+          if (contentId) cidMap.set(contentId, uri);
+          if (headersMap['content-location']) cidMap.set(headersMap['content-location'].trim(), uri);
+        }
+        if (fileMatch) attachments.push({ filename: fileMatch[1], contentType: mime, size: cleanB64.length });
+      } else if (/attachment/i.test(contentDisposition) && fileMatch) {
+        attachments.push({ filename: fileMatch[1], contentType: mime });
       } else {
-        textBody = decoded;
+        let decoded = bodyText;
+        if (contentTransferEncoding === 'quoted-printable') {
+          decoded = decodeQuotedPrintable(decoded);
+        } else if (contentTransferEncoding === 'base64') {
+          try {
+            decoded = decodeBase64Utf8(decoded);
+          } catch {
+            // keep as is if decode fails
+          }
+        }
+
+        if (contentType.toLowerCase().includes('text/html')) {
+          htmlBody = decoded;
+        } else {
+          textBody = decoded;
+        }
       }
     }
 
-    return { headers, textBody, htmlBody, attachments };
+    const msg: EmailMessage & { _cidMap?: Map<string, string> } = { headers, textBody, htmlBody, attachments };
+    if (cidMap.size) msg._cidMap = cidMap;
+    return msg;
   }
 
   /**

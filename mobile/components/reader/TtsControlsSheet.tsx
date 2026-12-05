@@ -68,7 +68,7 @@ export function TtsControlsSheet({
         <View style={styles.titleArea}>
           <View style={styles.speakingBadge}>
             <Ionicons name="volume-high" size={14} color={palette.link} style={{ marginRight: 4 }} />
-            <Text style={[styles.speakingText, { color: palette.link }]}>Offline TTS</Text>
+            <Text style={[styles.speakingText, { color: palette.link }]}>Device TTS</Text>
           </View>
           <Text style={[styles.bookTitle, { color: palette.text }]} numberOfLines={1}>
             {bookTitle}
@@ -90,8 +90,20 @@ export function TtsControlsSheet({
 
       {/* Current Sentence Excerpt */}
       <View style={[styles.excerptBox, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' }]}>
-        <Text style={[styles.excerptText, { color: palette.text }]} numberOfLines={3}>
-          {ttsState.currentText || 'No readable text loaded.'}
+        <Text
+          style={[styles.excerptText, { color: palette.text }]}
+          numberOfLines={3}
+          accessibilityLabel={ttsState.currentText || 'No readable text loaded.'}
+        >
+          {ttsState.currentText && ttsState.highlightSpeech
+            ? <>
+                {ttsState.currentText.slice(0, ttsState.currentCharIndex)}
+                <Text style={{ backgroundColor: palette.link, color: isDark ? colors.background : '#FFFFFF', fontWeight: '800' }}>
+                  {ttsState.currentText.slice(ttsState.currentCharIndex, ttsState.currentCharIndex + ttsState.currentCharLength)}
+                </Text>
+                {ttsState.currentText.slice(ttsState.currentCharIndex + ttsState.currentCharLength)}
+              </>
+            : ttsState.currentText || 'No readable text loaded.'}
         </Text>
         <Text style={[styles.counterText, { color: palette.muted }]}>
           {ttsState.totalSentences > 0
@@ -191,6 +203,61 @@ export function TtsControlsSheet({
         </TouchableOpacity>
       </View>
 
+      <View style={styles.voiceTuningRow}>
+        <Text style={[styles.optionLabel, { color: palette.muted }]}>Pitch</Text>
+        <TouchableOpacity
+          style={[styles.tuningButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+          onPress={() => ttsService.setPitch(ttsState.pitch - 0.1)}
+          accessibilityLabel="Decrease voice pitch"
+        >
+          <Ionicons name="remove" size={16} color={palette.text} />
+        </TouchableOpacity>
+        <Text style={[styles.tuningValue, { color: palette.text }]}>{ttsState.pitch.toFixed(1)}</Text>
+        <TouchableOpacity
+          style={[styles.tuningButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+          onPress={() => ttsService.setPitch(ttsState.pitch + 0.1)}
+          accessibilityLabel="Increase voice pitch"
+        >
+          <Ionicons name="add" size={16} color={palette.text} />
+        </TouchableOpacity>
+        <Text style={[styles.optionLabel, { color: palette.muted, marginLeft: 12 }]}>Volume</Text>
+        <TouchableOpacity
+          style={[styles.tuningButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+          onPress={() => ttsService.setVolume(ttsState.volume - 0.1)}
+          accessibilityLabel="Decrease speech volume"
+        >
+          <Ionicons name="remove" size={16} color={palette.text} />
+        </TouchableOpacity>
+        <Text style={[styles.tuningValue, { color: palette.text }]}>{Math.round(ttsState.volume * 100)}%</Text>
+        <TouchableOpacity
+          style={[styles.tuningButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+          onPress={() => ttsService.setVolume(ttsState.volume + 0.1)}
+          accessibilityLabel="Increase speech volume"
+        >
+          <Ionicons name="add" size={16} color={palette.text} />
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingTop: 10 }}
+        onPress={() => ttsService.setHighlightSpeech(!ttsState.highlightSpeech)}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: ttsState.highlightSpeech }}
+      >
+        <Ionicons name={ttsState.highlightSpeech ? 'checkbox' : 'square-outline'} size={18} color={ttsState.highlightSpeech ? palette.link : palette.muted} />
+        <Text style={{ color: palette.text, fontSize: 12 }}>Highlight the spoken word</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingTop: 8 }}
+        onPress={() => ttsService.setAutoAdvance(!ttsState.autoAdvance)}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: ttsState.autoAdvance }}
+      >
+        <Ionicons name={ttsState.autoAdvance ? 'checkbox' : 'square-outline'} size={18} color={ttsState.autoAdvance ? palette.link : palette.muted} />
+        <Text style={{ color: palette.text, fontSize: 12 }}>Continue into the next EPUB chapter</Text>
+      </TouchableOpacity>
+
       {/* Voice Selection Modal */}
       <Modal visible={showVoicePicker} transparent animationType="slide">
         <View style={styles.modalOverlay}>
@@ -245,7 +312,13 @@ export function TtsControlsSheet({
                   >
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.voiceName, { color: palette.text }]}>{voice.name}</Text>
-                      <Text style={[styles.voiceLang, { color: palette.muted }]}>{voice.language}</Text>
+                      <Text style={[styles.voiceLang, { color: palette.muted }]}>
+                        {voice.language} · {ttsState.networkRequiredByVoice[voice.identifier] === false
+                          ? 'On-device'
+                          : ttsState.networkRequiredByVoice[voice.identifier] === true
+                          ? 'Requires network'
+                          : 'Network status unavailable'}
+                      </Text>
                     </View>
                     {isSelected && (
                       <Ionicons name="checkmark" size={18} color={palette.link} />
@@ -352,6 +425,26 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: 'rgba(128,128,128,0.2)',
+  },
+  voiceTuningRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    marginTop: 10,
+  },
+  tuningButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tuningValue: {
+    minWidth: 32,
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '600',
   },
   speedGroup: {
     flexDirection: 'row',

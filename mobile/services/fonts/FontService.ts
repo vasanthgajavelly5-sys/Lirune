@@ -7,10 +7,12 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import { getDatabase } from '@/services/database/Database';
+import { registerCustomFontCss, removeCustomFontCss } from '@/services/fonts/customFontCss';
 import { logger } from '@/utils/logger';
 
 const TAG = 'FontService';
 const FONTS_DIR = `${FileSystem.documentDirectory || ''}fonts/`;
+const MAX_READER_FONT_BYTES = 20 * 1024 * 1024;
 
 export interface CustomFont {
   id: string;
@@ -76,6 +78,23 @@ export class FontService {
     }
   }
 
+  async prepareFontForReader(idOrFamily: string): Promise<boolean> {
+    const id = idOrFamily.startsWith('custom-font:') ? idOrFamily.slice('custom-font:'.length) : idOrFamily;
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) return false;
+    const font = (await this.getCustomFonts()).find((item) => item.id === id);
+    if (!font) return false;
+    const info = await FileSystem.getInfoAsync(font.fontUri);
+    if (!info.exists || !info.size || info.size > MAX_READER_FONT_BYTES) {
+      throw new Error('Custom fonts must be available locally and no larger than 20 MB.');
+    }
+    const base64 = await FileSystem.readAsStringAsync(font.fontUri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    const extension = font.fontUri.toLowerCase().endsWith('.otf') ? '.otf' : '.ttf';
+    registerCustomFontCss(`LiruneCustom_${font.id}`, extension, base64);
+    return true;
+  }
+
   /**
    * Prompts user to pick a .ttf or .otf file and copies it to local fonts storage.
    */
@@ -95,6 +114,9 @@ export class FontService {
       if (!lowerName.endsWith('.ttf') && !lowerName.endsWith('.otf')) {
         throw new Error('Please select a valid .ttf or .otf font file.');
       }
+      if (typeof asset.size === 'number' && asset.size > MAX_READER_FONT_BYTES) {
+        throw new Error('Custom fonts must be no larger than 20 MB.');
+      }
 
       await this.ensureDirectory();
 
@@ -107,29 +129,52 @@ export class FontService {
         from: asset.uri,
         to: destPath,
       });
-
-      const customFont: CustomFont = {
-        id: fontId,
-        name: cleanName,
-        fontUri: destPath,
-        dateAdded: Date.now(),
-      };
-
-      const db = await getDatabase();
-      if (db) {
-        await db.runAsync(
-          'INSERT OR REPLACE INTO custom_fonts (id, name, fontUri, dateAdded) VALUES (?, ?, ?, ?)',
-          [customFont.id, customFont.name, customFont.fontUri, customFont.dateAdded]
-        );
-      }
-
-      this.fonts = [customFont, ...this.fonts];
-      logger.info(TAG, `Successfully imported font "${cleanName}"`);
-      return customFont;
+      return await this.finalizeImportedFont(fontId, cleanName, destPath);
     } catch (err) {
       logger.error(TAG, 'Failed importing custom font', err);
       throw err;
     }
+  }
+
+  /**
+   * Restores a local font file from base64 bytes (e.g. from a portable ZIP backup).
+   */
+  async importFontFromBase64(id: string, name: string, extension: string, base64: string): Promise<CustomFont> {
+    const safeExt = extension.toLowerCase().endsWith('otf') ? '.otf' : '.ttf';
+    const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || `font_${Date.now()}`;
+    await this.ensureDirectory();
+    const destPath = `${FONTS_DIR}${safeId}${safeExt}`;
+    await FileSystem.writeAsStringAsync(destPath, base64, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    return this.finalizeImportedFont(safeId, (name || 'Imported font').slice(0, 60), destPath);
+  }
+
+  private async finalizeImportedFont(fontId: string, cleanName: string, destPath: string): Promise<CustomFont> {
+    const copied = await FileSystem.getInfoAsync(destPath);
+    if (!copied.exists || !copied.size || copied.size > MAX_READER_FONT_BYTES) {
+      await FileSystem.deleteAsync(destPath, { idempotent: true });
+      throw new Error('Custom fonts must be available locally and no larger than 20 MB.');
+    }
+
+    const customFont: CustomFont = {
+      id: fontId,
+      name: cleanName,
+      fontUri: destPath,
+      dateAdded: Date.now(),
+    };
+
+    const db = await getDatabase();
+    if (db) {
+      await db.runAsync(
+        'INSERT OR REPLACE INTO custom_fonts (id, name, fontUri, dateAdded) VALUES (?, ?, ?, ?)',
+        [customFont.id, customFont.name, customFont.fontUri, customFont.dateAdded]
+      );
+    }
+
+    this.fonts = [customFont, ...this.fonts.filter((item) => item.id !== fontId)];
+    logger.info(TAG, `Successfully imported font "${cleanName}"`);
+    return customFont;
   }
 
   /**
@@ -151,6 +196,7 @@ export class FontService {
       }
 
       this.fonts = this.fonts.filter((f) => f.id !== id);
+      removeCustomFontCss(`LiruneCustom_${id}`);
     } catch (err) {
       logger.error(TAG, `Error removing font ${id}`, err);
     }

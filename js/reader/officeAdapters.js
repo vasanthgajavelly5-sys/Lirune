@@ -381,6 +381,36 @@ const DocxAdapter = (() => {
 
 // ─────────────────────────────────────────────────── ODT ──────────
 const OdtAdapter = (() => {
+  const esc = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const mimeFromExt = p => ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' }[p.split('.').pop()?.toLowerCase()] || 'image/png');
+
+  function renderInline(node, imageMap) {
+    let out = '';
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) {
+        out += esc(child.textContent);
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      const local = child.localName;
+      if (local === 's') out += ' ';
+      else if (local === 'tab') out += '&emsp;';
+      else if (local === 'line-break') out += '<br>';
+      else if (local === 'a') {
+        const href = child.getAttribute('xlink:href') || child.getAttribute('href') || '';
+        const inner = renderInline(child, imageMap);
+        out += /^https?:|^mailto:/i.test(href) ? `<a href="${Utils.escapeAttr(href)}">${inner}</a>` : inner;
+      } else if (local === 'frame' || local === 'image') {
+        const href = local === 'image' ? child.getAttribute('xlink:href') : child.querySelector('image')?.getAttribute('xlink:href');
+        const resolved = href ? imageMap.get(href.replace(/^\.\//, '')) : null;
+        if (resolved) out += `<img src="${resolved}" alt="">`;
+      } else {
+        out += renderInline(child, imageMap);
+      }
+    }
+    return out;
+  }
+
   class Adapter extends DocumentAdapter.Adapter {
     constructor(host, record) {
       super(host, record);
@@ -397,27 +427,44 @@ const OdtAdapter = (() => {
       }
       const xmlFile = zip.file('content.xml');
       if (!xmlFile) throw new Error('This ODT file is missing content.xml.');
+      const imageMap = new Map();
+      for (const pic of Object.keys(zip.files).filter(name => /^Pictures\//i.test(name) && !zip.files[name].dir)) {
+        imageMap.set(pic, `data:${mimeFromExt(pic)};base64,${await zip.files[pic].async('base64')}`);
+      }
       const xml = await xmlFile.async('text');
       const doc = new DOMParser().parseFromString(xml, 'application/xml');
       const body = doc.querySelector('body');
-      if (!body) throw new Error('This ODT file has no readable body.');
+      const textRoot = body?.querySelector('text') || body;
+      if (!textRoot) throw new Error('This ODT file has no readable body.');
 
       const sections = [];
       let currentSection = null;
+      const appendHtml = chunk => {
+        if (!currentSection) currentSection = { id: 'sec-1', label: this.record.title || 'Document', depth: 0, html: '' };
+        currentSection.html += chunk;
+      };
 
-      for (const node of [...body.querySelectorAll('h, p')]) {
-        const tagLocal = node.localName;
-        const text = node.textContent.trim();
-        if (!text) continue;
-        const esc = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-
-        if (tagLocal === 'h') {
+      for (const node of [...textRoot.children]) {
+        const local = node.localName;
+        if (local === 'h') {
+          const text = node.textContent.trim();
+          const inline = renderInline(node, imageMap);
+          if (!text && !inline) continue;
           const level = Math.min(6, Number(node.getAttribute('text:outline-level') || node.getAttribute('outline-level') || 1));
           if (currentSection) sections.push(currentSection);
-          currentSection = { id: `sec-${sections.length + 1}`, label: text, depth: level - 1, html: `<h${level}>${esc}</h${level}>` };
-        } else {
-          if (!currentSection) currentSection = { id: 'sec-1', label: this.record.title || 'Document', depth: 0, html: '' };
-          currentSection.html += `<p>${esc}</p>`;
+          currentSection = { id: `sec-${sections.length + 1}`, label: text || `Section ${sections.length + 1}`, depth: level - 1, html: `<h${level}>${inline}</h${level}>` };
+        } else if (local === 'p') {
+          const inline = renderInline(node, imageMap).trim();
+          if (inline) appendHtml(`<p>${inline}</p>`);
+        } else if (local === 'list') {
+          const items = [...node.querySelectorAll('list-item')].map(li => `<li>${renderInline(li, imageMap)}</li>`).join('');
+          if (items) appendHtml(`<ul>${items}</ul>`);
+        } else if (local === 'table') {
+          const rows = [...node.querySelectorAll('table-row')].map(tr => {
+            const cells = [...tr.children].filter(el => el.localName === 'table-cell').map(td => `<td>${renderInline(td, imageMap)}</td>`).join('');
+            return cells ? `<tr>${cells}</tr>` : '';
+          }).filter(Boolean).join('');
+          if (rows) appendHtml(`<div class="expansion-table-wrap"><table class="expansion-table"><tbody>${rows}</tbody></table></div>`);
         }
       }
 
@@ -432,17 +479,54 @@ const OdtAdapter = (() => {
 
 // ─────────────────────────────────────────────────── RTF ──────────
 const RtfAdapter = (() => {
-  function extractText(rtf) {
-    let text = rtf.replace(/\{\\\*[^{}]*(?:\{[^{}]*\})*[^{}]*\}/g, ' ');
-    while (/\{[^{}]*\}/.test(text)) {
-      text = text.replace(/\{([^{}]*)\}/g, (m, g1) => g1);
+  function hexToBase64(hex) {
+    const clean = hex.replace(/[^0-9a-f]/gi, '');
+    const bytes = new Uint8Array(Math.floor(clean.length / 2));
+    for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function rtfToHtml(rtf) {
+    const images = [];
+    let body = String(rtf || '').replace(/\{\\pict[\s\S]*?\}/gi, block => {
+      const mime = /\\pngblip/i.test(block) ? 'image/png' : /\\jpegblip/i.test(block) ? 'image/jpeg' : '';
+      const hex = mime ? block.match(/[0-9a-f\s]{64,}/i)?.[0] : '';
+      if (mime && hex) {
+        const token = `\u0001IMG${images.length}\u0001`;
+        images.push(`<img src="data:${mime};base64,${hexToBase64(hex)}" alt="Embedded image">`);
+        return token;
+      }
+      return '';
+    });
+
+    body = body.replace(/\{\\\*[^{}]*(?:\{[^{}]*\})*[^{}]*\}/g, ' ')
+      .replace(/\{\\(?:fonttbl|colortbl|stylesheet|info|header|footer|pict|object)[^{}]*(?:\{[^{}]*\})*[^{}]*\}/gi, ' ')
+      .replace(/\\([\\{}])/g, (_m, ch) => `\u0003${ch.charCodeAt(0)}\u0003`)
+      .replace(/\\u(-?\d+)\s*\??/gi, (_m, n) => {
+        const code = Number(n);
+        return String.fromCodePoint(code < 0 ? code + 65536 : code);
+      })
+      .replace(/\\'([0-9a-f]{2})/gi, (_m, hex) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/\\(b0?|i0?|ul0?|ulnone|par|line|tab)\b ?/gi, (_m, cmd) => `\u0002${cmd.toLowerCase()}\u0002`)
+      .replace(/\\[a-z]+[-\d]* ?/gi, '');
+    while (/\{[^{}]*\}/.test(body)) {
+      body = body.replace(/\{([^{}]*)\}/g, (_m, inner) => inner);
     }
-    text = text.replace(/\\par\b/gi, '\n');
-    text = text.replace(/\\[a-z]+[-\d]*/gi, ' ');
-    text = text.replace(/\\([\\{}])/g, '$1');
-    text = text.replace(/[ \t]+/g, ' ');
-    text = text.replace(/\n{3,}/g, '\n\n');
-    return text.trim();
+    body = body.replace(/\u0003(\d+)\u0003/g, (_m, code) => String.fromCharCode(Number(code)));
+
+    let escaped = body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    escaped = escaped
+      .replace(/\u0002b\u0002/g, '<strong>').replace(/\u0002b0\u0002/g, '</strong>')
+      .replace(/\u0002i\u0002/g, '<em>').replace(/\u0002i0\u0002/g, '</em>')
+      .replace(/\u0002ul\u0002/g, '<u>').replace(/\u0002(?:ul0|ulnone)\u0002/g, '</u>')
+      .replace(/\u0002tab\u0002/g, ' &emsp; ')
+      .replace(/\u0002(?:par|line)\u0002/g, '\n');
+
+    const paragraphs = escaped.split(/\n{1,}/).map(line => line.trim()).filter(Boolean)
+      .map(line => `<p>${line.replace(/\u0001IMG(\d+)\u0001/g, (_m, i) => images[Number(i)] || '')}</p>`);
+    return paragraphs.join('\n');
   }
 
   class Adapter extends DocumentAdapter.Adapter {
@@ -455,16 +539,10 @@ const RtfAdapter = (() => {
     async buildSections() {
       const bytes = await this.loadBytes();
       const raw = new TextDecoder('windows-1252', { fatal: false }).decode(bytes);
-      const text = extractText(raw);
-      if (!text.trim()) {
+      const html = rtfToHtml(raw);
+      if (!html.trim()) {
         return [{ id: 'sec-1', label: this.record.title || 'Document', depth: 0, html: '<p class="empty-document-notice"><em>(Empty document)</em></p>' }];
       }
-
-      const blocks = text.split(/\n{2,}/).map(b => b.trim()).filter(Boolean);
-      const html = blocks.map(b =>
-        `<p>${b.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>')}</p>`
-      ).join('\n');
-
       return [{ id: 'sec-1', label: this.record.title || 'Document', depth: 0, html }];
     }
   }

@@ -70,9 +70,52 @@ interface ReaderState {
   setSearchVisible: (visible: boolean) => void;
   setSettingsVisible: (visible: boolean) => void;
   setAnnotationsVisible: (visible: boolean) => void;
+  setReadingSessionActive: (active: boolean) => Promise<void>;
 }
 
 let activeOpenSession = 0;
+let sessionStartedAt = 0;
+let sessionBaseTimeSpent = 0;
+let sessionInitialTimeSpent = 0;
+let sessionRecordedMs = 0;
+let lastTrackedProgress = 0;
+let lastTrackedCfi = '';
+
+function getSessionTimeSpent(): number {
+  return sessionBaseTimeSpent + (sessionStartedAt ? Math.max(0, Date.now() - sessionStartedAt) : 0);
+}
+
+function localDayKey(timestamp: number): string {
+  const date = new Date(timestamp);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+async function recordSessionTime(): Promise<void> {
+  const elapsed = Math.floor(getSessionTimeSpent() - sessionInitialTimeSpent - sessionRecordedMs);
+  if (elapsed <= 0) return;
+  const repo = getBookRepository();
+  const dailyTotals = await repo.getPreference<Record<string, number>>('readingDailyTotals', {});
+  const today = localDayKey(Date.now());
+    const updated = { ...(dailyTotals || {}), [today]: Math.max(0, Number(dailyTotals?.[today]) || 0) + elapsed };
+    const cutoff = localDayKey(Date.now() - 366 * 24 * 60 * 60 * 1000);
+    for (const day of Object.keys(updated)) if (day < cutoff) delete updated[day];
+    await repo.setPreference('readingDailyTotals', updated);
+    sessionRecordedMs += elapsed;
+  }
+
+async function recordReadingActivity(pagesDelta: number): Promise<void> {
+  if (pagesDelta <= 0) return;
+  const repo = getBookRepository();
+  const existing = await repo.getPreference<Record<string, { pages: number; words: number }>>('readingDailyProgress', {});
+  const today = localDayKey(Date.now());
+  const current = existing?.[today] || { pages: 0, words: 0 };
+  const pages = Math.max(0, Number(current.pages) || 0) + pagesDelta;
+  const words = Math.max(0, Number(current.words) || 0) + pagesDelta * 250;
+  const updated = { ...(existing || {}), [today]: { pages, words } };
+  const cutoff = localDayKey(Date.now() - 366 * 24 * 60 * 60 * 1000);
+  for (const day of Object.keys(updated)) if (day < cutoff) delete updated[day];
+  await repo.setPreference('readingDailyProgress', updated);
+}
 
 export function getActiveOpenSession(): number {
   return activeOpenSession;
@@ -107,7 +150,8 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
     const repo = getBookRepository();
 
     const prevBook = get().currentBook;
-    if (prevBook && prevBook.id !== book.id) {
+    if (prevBook) {
+      await get().setReadingSessionActive(false);
       await get().flushPendingProgress();
     }
 
@@ -147,12 +191,19 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
       isSettingsVisible: false,
       isAnnotationsVisible: false,
     });
+    sessionBaseTimeSpent = savedProgress?.timeSpent ?? 0;
+    sessionInitialTimeSpent = sessionBaseTimeSpent;
+    sessionRecordedMs = 0;
+    sessionStartedAt = Date.now();
+    lastTrackedProgress = savedProgress?.progressPercent ?? book.progress ?? 0;
+    lastTrackedCfi = savedProgress?.cfi ?? book.currentCfi ?? '';
   },
 
   closeBook: async () => {
     activeOpenSession++;
     const { currentBook } = get();
     if (currentBook) {
+      await get().setReadingSessionActive(false);
       await get().flushPendingProgress();
     }
 
@@ -166,6 +217,10 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
       highlights: [],
       notes: [],
     });
+    sessionStartedAt = 0;
+    sessionBaseTimeSpent = 0;
+    sessionInitialTimeSpent = 0;
+    sessionRecordedMs = 0;
   },
 
   /**
@@ -183,7 +238,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
       cfi: currentCfi || '',
       chapter: currentChapter,
       progressPercent,
-      timeSpent: 0,
+      timeSpent: getSessionTimeSpent(),
       lastRead: Date.now(),
     });
     await progressQueue.flush(currentBook.id);
@@ -194,6 +249,14 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
     if (!currentBook) return;
 
     const clampedPercent = Math.min(100, Math.max(0, Math.round(progressPercent)));
+    const nextCfi = cfi !== undefined ? cfi : get().currentCfi || '';
+    if (nextCfi !== lastTrackedCfi || clampedPercent > lastTrackedProgress) {
+      const pctGain = Math.max(0, clampedPercent - lastTrackedProgress);
+      const estimatedPages = Math.max(1, Math.min(50, Math.round((pctGain / 100) * Math.max(20, (currentBook.chapterCount || 1) * 12))));
+      lastTrackedCfi = nextCfi;
+      if (clampedPercent > lastTrackedProgress) lastTrackedProgress = clampedPercent;
+      void recordReadingActivity(pctGain > 0 ? estimatedPages : 1);
+    }
     set({
       progressPercent: clampedPercent,
       currentCfi: cfi !== undefined ? cfi : get().currentCfi,
@@ -205,7 +268,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
       cfi: cfi || get().currentCfi || '',
       chapter: chapter || get().currentChapter,
       progressPercent: clampedPercent,
-      timeSpent: 0,
+      timeSpent: getSessionTimeSpent(),
       lastRead: Date.now(),
     });
   },
@@ -335,6 +398,17 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
       isSearchVisible: false,
       isSettingsVisible: false,
     }),
+
+  setReadingSessionActive: async (active) => {
+    if (!get().currentBook) return;
+    if (active) {
+      if (!sessionStartedAt) sessionStartedAt = Date.now();
+    } else if (sessionStartedAt) {
+      await recordSessionTime();
+      sessionBaseTimeSpent = getSessionTimeSpent();
+      sessionStartedAt = 0;
+    }
+  },
 }));
 
 /**

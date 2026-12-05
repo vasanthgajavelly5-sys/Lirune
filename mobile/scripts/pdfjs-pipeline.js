@@ -18,7 +18,7 @@ const babelPlugins = [
 ];
 
 const sources = [
-  ['PDFJS_SOURCE', 'pdf.min.mjs', 'pdfjsLib', ['getDocument', 'GlobalWorkerOptions', 'PDFWorker']],
+  ['PDFJS_SOURCE', 'pdf.min.mjs', 'pdfjsLib', ['getDocument', 'GlobalWorkerOptions', 'PDFWorker', 'TextLayer']],
   ['PDFJS_WORKER', 'pdf.worker.min.mjs', 'pdfjsWorker', ['WorkerMessageHandler']],
 ];
 

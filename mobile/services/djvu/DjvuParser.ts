@@ -35,36 +35,29 @@ export class DjvuParser {
 
     const pages: DjvuPage[] = [];
     const decoder = new TextDecoder('utf-8', { fatal: false });
-
-    // Scan for TXTa chunks or text streams in the DjVu byte stream
-    let offset = 4;
     let pageCount = 0;
-
-    while (offset + 8 < bytes.length) {
-      const chunkId = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
-      const chunkSize =
-        (bytes[offset + 4] << 24) |
-        (bytes[offset + 5] << 16) |
-        (bytes[offset + 6] << 8) |
-        bytes[offset + 7];
-
-      if (chunkId === 'FORM') {
-        pageCount++;
-      } else if (chunkId === 'TXTa' && chunkSize > 0 && offset + 8 + chunkSize <= bytes.length) {
-        const textData = bytes.subarray(offset + 8, offset + 8 + chunkSize);
-        const text = decoder.decode(textData).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ' ');
-        pages.push({
-          pageNumber: pages.length + 1,
-          width: 800,
-          height: 1200,
-          text: text.trim(),
-        });
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const scanChunks = (start: number, end: number, depth = 0): void => {
+      if (depth > 8) return;
+      for (let offset = start; offset + 8 <= end;) {
+        const id = String.fromCharCode(...bytes.subarray(offset, offset + 4));
+        const size = view.getUint32(offset + 4, false);
+        const dataStart = offset + 8;
+        const chunkEnd = dataStart + size;
+        if (chunkEnd > end || chunkEnd < dataStart) break;
+        if (id === 'FORM' && size >= 4) {
+          const formType = String.fromCharCode(...bytes.subarray(dataStart, dataStart + 4));
+          if (formType === 'DJVU') pageCount++;
+          scanChunks(dataStart + 4, chunkEnd, depth + 1);
+        } else if (id === 'TXTa' && size > 0) {
+          const text = decoder.decode(bytes.subarray(dataStart, chunkEnd))
+            .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ' ').trim();
+          if (text) pages.push({ pageNumber: pages.length + 1, width: 800, height: 1200, text });
+        }
+        offset = chunkEnd + (size & 1);
       }
-
-      const advance = Math.max(8, (chunkSize > 0 && chunkSize < bytes.length ? chunkSize + 8 : 8));
-      // Pad to 2-byte boundary in IFF
-      offset += advance + (advance % 2);
-    }
+    };
+    scanChunks(4, bytes.length);
 
     // If no TXTa chunk found, extract text from printable ASCII/UTF-8 runs
     if (pages.length === 0) {

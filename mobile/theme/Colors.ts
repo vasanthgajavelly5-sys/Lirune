@@ -255,3 +255,6 @@ export function isDarkReaderTheme(themeName?: string | null): boolean {
   }
   return false;
 }
+
+export const ACCENT_PRESET_SWATCHES = ['#EEECF8', '#7C5CFC', '#168B83', '#3478D4', '#D94F70', '#C47716'] as const;
+export const DEFAULT_HIGHLIGHT_COLOR = '#FFEB3B';

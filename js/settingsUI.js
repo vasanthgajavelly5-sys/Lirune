@@ -119,6 +119,7 @@ const SettingsUI = (() => {
     'fs-progress-chapter': () => typeof ReaderSettings !== 'undefined' && ReaderSettings.setSetting('progressShowChapter', ReaderSettings.getSettings().progressShowChapter === false),
     'fs-progress-page': () => typeof ReaderSettings !== 'undefined' && ReaderSettings.setSetting('progressShowPage', ReaderSettings.getSettings().progressShowPage === false),
     'fs-progress-percent': () => typeof ReaderSettings !== 'undefined' && ReaderSettings.setSetting('progressShowPercent', ReaderSettings.getSettings().progressShowPercent === false),
+    'fs-autoscroll-remember': () => typeof ReaderSettings !== 'undefined' && ReaderSettings.setSetting('autoScrollRememberSpeed', ReaderSettings.getSettings().autoScrollRememberSpeed === false),
     'fs-per-book-override': () => typeof ReaderSettings !== 'undefined' && ReaderSettings.setPerBookOverride(!ReaderSettings.getSettings().perBookOverride),
     'qs-per-book': () => typeof ReaderSettings !== 'undefined' && ReaderSettings.setPerBookOverride(!ReaderSettings.getSettings().perBookOverride),
     // Read Aloud (TTS)
@@ -451,6 +452,41 @@ const SettingsUI = (() => {
       renderStorageStats();
     }
     if (found === 'about') renderAbout();
+    if (found === 'general') renderReadingStatistics();
+  }
+
+  async function renderReadingStatistics() {
+    const host = document.getElementById('reading-statistics');
+    if (!host) return;
+    const [totals, progressTotals, books] = await Promise.all([
+      NoveraDB.getPref('readingDailyTotals', {}),
+      NoveraDB.getPref('readingDailyProgress', {}),
+      NoveraDB.getAllBooks().catch(() => []),
+    ]);
+    const daily = totals && typeof totals === 'object' && !Array.isArray(totals) ? totals : {};
+    const activity = progressTotals && typeof progressTotals === 'object' && !Array.isArray(progressTotals) ? progressTotals : {};
+    const dayKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const todayKey = dayKey(new Date());
+    const currentYear = new Date().getFullYear();
+    const finishedThisYear = Array.isArray(books)
+      ? books.filter(book => Number(book.progressPercent) >= 100 && book.lastReadDate && new Date(book.lastReadDate).getFullYear() === currentYear).length
+      : 0;
+    const todayPages = Number(activity[todayKey]?.pages) || 0;
+    const todayWords = Number(activity[todayKey]?.words) || 0;
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date();
+      date.setDate(date.getDate() - (6 - index));
+      const key = dayKey(date);
+      return { label: date.toLocaleDateString(undefined, { weekday: 'short' }), ms: Math.max(0, Number(daily[key]) || 0), pages: Number(activity[key]?.pages) || 0 };
+    });
+    const total = Object.values(daily).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0);
+    const formatDuration = ms => {
+      const minutes = Math.floor(ms / 60_000);
+      const hours = Math.floor(minutes / 60);
+      return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+    };
+    const maxDay = Math.max(1, ...days.map(day => day.ms));
+    host.innerHTML = `<div class="reading-stat-total"><strong>${Utils.escapeHTML(formatDuration(total))}</strong><span>Total time · ${finishedThisYear} finished this year · ${todayPages} pages (${todayWords.toLocaleString()} words) today</span></div><div class="reading-stat-days">${days.map(day => `<div class="reading-stat-day"><span>${Utils.escapeHTML(day.label)}</span><div><i style="width:${Math.min(100, day.ms / maxDay * 100)}%"></i></div><small>${Utils.escapeHTML(formatDuration(day.ms))}${day.pages ? ` · ${day.pages}p` : ''}</small></div>`).join('')}</div>`;
   }
 
   let activeShortcutCategory = 'all';
@@ -485,7 +521,7 @@ const SettingsUI = (() => {
     host.innerHTML = `
       <div class="settings-group-header">
         <div class="setting-section-title">Voice &amp; speech synthesis</div>
-        <p class="setting-hint">Choose your preferred voice, speed, and pitch. All voices run locally on your device with no data sent online.</p>
+        <p class="setting-hint">Choose your preferred voice, speed, pitch, and volume. Voices marked offline are reported as local by Windows and are preferred by default.</p>
       </div>
       ${selectRow('fs-tts-voice', 'Voice', voiceOptions, ttsPrefs.voiceURI)}
       ${sliderRow('fs-tts-rate', 'Speed', ttsPrefs.rate, 0.5, 2.5, 0.1, `${ttsPrefs.rate}x`, 'x')}
@@ -540,6 +576,8 @@ const SettingsUI = (() => {
     const host = document.getElementById('reading-advanced-controls');
     if (!host) return;
     const prefs = AppPrefs.getAll();
+    const reader = typeof ReaderSettings !== 'undefined' ? ReaderSettings.getSettings() : { autoScrollSpeed: 55, autoScrollRememberSpeed: true };
+    const speed = Math.min(300, Math.max(10, Number(reader.autoScrollSpeed) || 55));
     host.innerHTML = `
       <div class="settings-group-header">
         <div class="setting-section-title">Reading interaction &amp; comfort</div>
@@ -549,6 +587,8 @@ const SettingsUI = (() => {
       ${switchRow('fs-reading-bar', 'Reading progress bar', 'Show the progress strip at the top of the reader', prefs.readingFooterBar)}
       ${switchRow('fs-smooth-scroll', 'Smooth momentum scrolling', 'Enable fluid continuous motion when scrolling through chapters', prefs.smoothScroll)}
       ${switchRow('fs-auto-hyphenation', 'Automatic text hyphenation', 'Balance text margins with automatic word breaking at line ends', prefs.autoHyphenation)}
+      ${sliderRow('fs-autoscroll-speed', 'Default auto-scroll speed', speed, 10, 300, 5, `${speed} px/s`, ' px/s')}
+      ${switchRow('fs-autoscroll-remember', 'Remember auto-scroll speed', 'Save speed changes made in the Auto-Scroll bar across reading sessions', reader.autoScrollRememberSpeed !== false)}
     `;
   }
 
@@ -575,7 +615,46 @@ const SettingsUI = (() => {
       ${switchRow('fs-esc-to-library', 'Press Escape to return to library', 'Close the active book and return to shelf using the Esc key', prefs.escToLibrary)}
       ${switchRow('fs-title-progress', 'Show progress in window title', 'Display active book title and percentage completion in title bar', prefs.windowTitleProgress)}
       ${switchRow('fs-open-shelf', 'Open library shelf after import', 'Immediately return to the shelf view whenever new books are imported', prefs.openShelfAfterImport)}
+      <div class="settings-group-header" style="margin-top:var(--sp-4);">
+        <div class="setting-section-title">Reading statistics</div>
+        <p class="setting-hint">Time is counted while Lirune is visible and focused. Totals stay on this device.</p>
+      </div>
+      <div id="reading-statistics" class="reading-statistics" aria-live="polite"><p class="setting-hint">Loading activity…</p></div>
+      <div class="setting-row" style="margin-top:var(--sp-3);">
+        <div class="setting-text">
+          <div class="setting-label">Custom offline dictionaries</div>
+          <div class="setting-sublabel" id="custom-dictionary-summary">Import JSON or StarDict (.zip) word packs for offline lookup</div>
+        </div>
+        <button type="button" class="btn btn-secondary" id="fs-import-dictionary-btn" style="white-space:nowrap;">Import Pack</button>
+      </div>
+      <div id="custom-dictionary-list"></div>
     `;
+    renderReadingStatistics();
+    renderCustomDictionaries();
+  }
+
+  async function renderCustomDictionaries() {
+    const list = document.getElementById('custom-dictionary-list');
+    if (!list) return;
+    const packs = await window.noveraDesktop?.listDictionaryPacks?.().catch(() => []) || [];
+    list.replaceChildren();
+    packs.forEach(pack => {
+      const row = document.createElement('div');
+      row.className = 'setting-row';
+      const label = document.createElement('span');
+      label.className = 'setting-sublabel';
+      label.textContent = `${pack.name} (${Number(pack.entryCount || 0).toLocaleString()} words)`;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-ghost';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', async () => {
+        await window.noveraDesktop?.removeDictionaryPack?.(pack.id);
+        renderCustomDictionaries();
+      });
+      row.append(label, remove);
+      list.appendChild(row);
+    });
   }
 
   function buildLibraryControls() {
@@ -971,13 +1050,14 @@ const SettingsUI = (() => {
         <ul class="integrity-list">
           <li><span class="integrity-book">${s.books} book${s.books === 1 ? '' : 's'}</span>
             <span class="integrity-detail">${s.newBooks} new, ${s.alreadyPresent} already in your library</span></li>
+          ${inspection.offlineBundle ? `<li><span class="integrity-book">${inspection.offlineBundle.bundle.bookFiles.length} book file${inspection.offlineBundle.bundle.bookFiles.length === 1 ? '' : 's'} and ${inspection.offlineBundle.bundle.fontFiles.length} imported font${inspection.offlineBundle.bundle.fontFiles.length === 1 ? '' : 's'}</span><span class="integrity-detail">Offline files included in this archive</span></li>` : ''}
           <li><span class="integrity-book">${s.newAnnotations} new highlight${s.newAnnotations === 1 ? '' : 's'} or note${s.newAnnotations === 1 ? '' : 's'}</span></li>
           <li><span class="integrity-book">${s.newCollections} new collection${s.newCollections === 1 ? '' : 's'}</span></li>
           <li><span class="integrity-book">${s.preferences} setting${s.preferences === 1 ? '' : 's'}</span></li>
         </ul>
         <p class="setting-hint">
           Restoring only adds things. Books already in your library, and everything currently in it, are left exactly as they are.
-          Restored books arrive as details only, because a backup does not contain book files — re-import a book to read it again.
+          ${inspection.offlineBundle ? 'Available book files and imported fonts in this ZIP are restored locally.' : 'This JSON backup contains book details only; you will need to re-import source files to read restored books.'}
         </p>
         <div class="storage-actions">
           <button class="btn btn-glow" id="restore-confirm-btn" type="button">Restore backup</button>
@@ -993,7 +1073,7 @@ const SettingsUI = (() => {
     document.getElementById('restore-confirm-btn')?.addEventListener('click', async event => {
       const button = event.currentTarget;
       button.disabled = true;
-      const result = await Library.applyBackup(restoreInspection, { includePreferences: true });
+      const result = await Library.restoreBackupInspection(restoreInspection);
       button.disabled = false;
       restoreInspection = null;
       if (result?.ok) {
@@ -1110,6 +1190,12 @@ const SettingsUI = (() => {
       // Typography displays & sliders
       const fontDisp = document.getElementById('font-size-display');
       if (fontDisp) fontDisp.textContent = `${reader.fontSize}px`;
+      const scrollSpeed = Math.min(300, Math.max(10, Number(reader.autoScrollSpeed) || 55));
+      const speedRange = document.getElementById('fs-autoscroll-speed-range');
+      const speedValue = document.getElementById('fs-autoscroll-speed-value');
+      if (speedRange) speedRange.value = String(scrollSpeed);
+      if (speedValue) speedValue.textContent = `${scrollSpeed} px/s`;
+      setSwitch('fs-autoscroll-remember', reader.autoScrollRememberSpeed !== false);
 
       const spacingSlider = document.getElementById('spacing-slider');
       const spacingVal = document.getElementById('spacing-val');
@@ -1245,6 +1331,7 @@ const SettingsUI = (() => {
   function bindEvents() {
     const panel = document.getElementById('settings-panel');
     if (!panel) return;
+    document.addEventListener('lirune:reading-stats-updated', renderReadingStatistics);
 
     panel.addEventListener('click', async event => {
       const segment = event.target.closest('.segment-opt');
@@ -1322,7 +1409,7 @@ const SettingsUI = (() => {
       }
 
       if (event.target.closest('#general-export-backup-btn, #modal-export-backup-btn')) {
-        Library.backupMetadata();
+        Library.backupArchive();
         return;
       }
 
@@ -1352,7 +1439,7 @@ const SettingsUI = (() => {
         return;
       }
       if (event.target.closest('#backup-library-btn')) {
-        Library.backupMetadata();
+        Library.backupArchive();
         return;
       }
       if (event.target.closest('#export-annotations-btn')) {
@@ -1362,6 +1449,17 @@ const SettingsUI = (() => {
       if (event.target.closest('#fs-tts-preview-btn')) {
         const p = typeof ReadAloud !== 'undefined' ? ReadAloud.getPrefs() : {};
         ReadAloud?.previewVoice?.(p.voiceURI, p.rate, p.pitch, p.volume);
+        return;
+      }
+      if (event.target.closest('#fs-import-dictionary-btn')) {
+        window.noveraDesktop?.importDictionaryPack?.()
+          .then(pack => {
+            if (pack) {
+              Utils.toast(`Imported "${pack.name}" (${pack.entryCount} words)`, 'success');
+              renderCustomDictionaries();
+            }
+          })
+          .catch(error => Utils.toast(error?.message || 'Could not import dictionary pack', 'error'));
         return;
       }
     });
@@ -1434,6 +1532,10 @@ const SettingsUI = (() => {
       if (id === 'qs-word-spacing') ReaderSettings.setSetting('wordSpacing', value);
       if (id === 'qs-letter-spacing') ReaderSettings.setSetting('letterSpacing', value);
       if (id === 'qs-margin') ReaderSettings.setSetting('margin', value);
+      if (id === 'fs-autoscroll-speed') {
+        ReaderSettings.setSetting('autoScrollSpeed', value);
+        if (typeof AutoScroll !== 'undefined') AutoScroll.setSpeed?.(value, { persist: false });
+      }
       if (id === 'fs-tts-rate' && typeof ReadAloud !== 'undefined') ReadAloud.updatePrefs({ rate: value });
       if (id === 'fs-tts-pitch' && typeof ReadAloud !== 'undefined') ReadAloud.updatePrefs({ pitch: value });
       if (id === 'fs-tts-volume' && typeof ReadAloud !== 'undefined') ReadAloud.updatePrefs({ volume: value / 100 });

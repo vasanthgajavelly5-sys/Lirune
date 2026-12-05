@@ -64,10 +64,10 @@ const Reader = (() => {
     fb2: () => Fb2Adapter,
     cbz: () => CbzAdapter,
     cbr: () => (typeof CbrAdapter !== 'undefined' ? CbrAdapter : ArchiveComicAdapter),
-    cbt: () => (typeof CbrAdapter !== 'undefined' ? CbrAdapter : ArchiveComicAdapter),
-    cb7: () => (typeof CbrAdapter !== 'undefined' ? CbrAdapter : ArchiveComicAdapter),
-    zip: () => (typeof CbrAdapter !== 'undefined' ? CbrAdapter : ArchiveComicAdapter),
-    rar: () => (typeof CbrAdapter !== 'undefined' ? CbrAdapter : ArchiveComicAdapter),
+    cbt: () => ArchiveComicAdapter,
+    cb7: () => ArchiveComicAdapter,
+    zip: () => ArchiveComicAdapter,
+    rar: () => ArchiveComicAdapter,
     docx: () => DocxAdapter,
     odt: () => OdtAdapter,
     rtf: () => RtfAdapter,
@@ -94,10 +94,15 @@ const Reader = (() => {
   let searchIndex = -1;
   let searchGeneration = 0;
   let progressTimer = null;
+  let readingStatsTimer = null;
   let currentSessionToken = 0;
   let userInteracted = false;
   let initialLocation = '';
+  let lastStatsLocation = '';
+  let lastStatsPercent = 0;
   let initialProgressPercent = 0;
+  let adapterAnnotations = [];
+  let sessionFlowDefaultActive = false;
 
   // ---------------------------------------------------------------- hosts
   function epubHost() { return document.getElementById('epub-container'); }
@@ -166,7 +171,8 @@ const Reader = (() => {
 
     const settings = ReaderSettings.getSettings();
     const isScrollByDefault = ['pdf', 'docx', 'doc', 'txt', 'md', 'html', 'htm'].includes(format.id);
-    if (isScrollByDefault && !bookRecord.flowOverride) {
+    sessionFlowDefaultActive = isScrollByDefault && !bookRecord.flowOverride;
+    if (sessionFlowDefaultActive) {
       settings.flow = 'scrolled';
     }
     const AdapterClass = ADAPTERS[format.id]().Adapter;
@@ -190,6 +196,9 @@ const Reader = (() => {
       }
 
       adapter = instance;
+      adapterAnnotations = currentFormat?.id === 'epub'
+        ? []
+        : await NoveraDB.getAnnotations(bookRecord.id).catch(() => []);
       applyAdapterSettings(settings);
       applyZoomToAdapter(zoomControl ? zoomControl.get() : 100);
       renderNavigation();
@@ -197,6 +206,8 @@ const Reader = (() => {
       updateFormatUI(format);
       showLoading(false);
       startProgressLoop();
+      startReadingStatsLoop();
+      if (typeof AutoScroll !== 'undefined') AutoScroll.onBookOpened?.();
       return true;
     } catch (error) {
       console.error(`Could not open ${format.id}: ${error?.name || 'Error'}: ${error?.message || error}`);
@@ -223,7 +234,9 @@ const Reader = (() => {
 
   async function close() {
     currentSessionToken++;
+    if (typeof AutoScroll !== 'undefined') AutoScroll.stop?.({ notify: false });
     stopProgressLoop();
+    stopReadingStatsLoop();
     if (adapter && currentRecord?.id) {
       try { await persistProgress(); } catch (error) { console.warn('Progress save on close failed:', error); }
     }
@@ -236,10 +249,34 @@ const Reader = (() => {
     adapter = null;
     currentFormat = null;
     currentRecord = null;
+    adapterAnnotations = [];
+    sessionFlowDefaultActive = false;
     userInteracted = false;
     initialLocation = '';
     initialProgressPercent = 0;
     clearSearchUi();
+  }
+
+  function stopReadingStatsLoop() {
+    if (readingStatsTimer) clearInterval(readingStatsTimer);
+    readingStatsTimer = null;
+  }
+
+  function startReadingStatsLoop() {
+    stopReadingStatsLoop();
+    readingStatsTimer = setInterval(async () => {
+      if (!currentRecord?.id || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      const now = new Date();
+      const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const totals = await NoveraDB.getPref('readingDailyTotals', {});
+      const updated = totals && typeof totals === 'object' && !Array.isArray(totals) ? totals : {};
+      updated[key] = Math.max(0, Number(updated[key]) || 0) + 30_000;
+      const oldKeys = Object.keys(updated).sort();
+      for (const oldKey of oldKeys.slice(0, Math.max(0, oldKeys.length - 400))) delete updated[oldKey];
+      if (await NoveraDB.setPref('readingDailyTotals', updated)) {
+        document.dispatchEvent(new CustomEvent('lirune:reading-stats-updated'));
+      }
+    }, 30_000);
   }
 
   // ---------------------------------------------------------------- guards
@@ -264,7 +301,7 @@ const Reader = (() => {
   }
 
   function scrollMode() {
-    return ReaderSettings.getSettings().flow === 'scrolled';
+    return (adapter?.flow || ReaderSettings.getSettings().flow) === 'scrolled';
   }
 
   // ---------------------------------------------------------------- settings / zoom
@@ -279,13 +316,15 @@ const Reader = (() => {
 
   function applySettings(settings) {
     if (!adapter) return;
-    if (adapter.capabilities?.typography !== false) {
-      adapter.applySettings?.(settings);
-    } else {
-      // Fixed-layout and image formats ignore typography but still need a
-      // repaint when flow/fit-related settings change.
-      adapter.applySettings?.(settings);
+    let effective = settings;
+    if (settings && settings._explicitFlow) {
+      sessionFlowDefaultActive = false;
+      if (currentRecord && settings.flow) currentRecord.flowOverride = settings.flow;
+    } else if (sessionFlowDefaultActive && settings && adapter.flow) {
+      effective = { ...settings, flow: adapter.flow };
     }
+    adapter.applySettings?.(effective);
+    if (typeof AutoScroll !== 'undefined') AutoScroll.syncAvailability?.();
   }
 
   function getZoom() { return zoomControl ? zoomControl.get() : 100; }
@@ -383,6 +422,11 @@ const Reader = (() => {
       statusPage.textContent = locationLabel;
       statusPage.style.display = showPage ? '' : 'none';
     }
+    const bookmarkButton = document.getElementById('bookmark-btn');
+    if (bookmarkButton && currentFormat && currentFormat.id !== 'epub') {
+      const locator = String(getLocation() || chapter || 'start');
+      bookmarkButton.classList.toggle('bookmarked', adapterAnnotations.some(ann => ann.type === 'bookmark' && ann.cfiRange === locator));
+    }
     const appPrefs = typeof AppPrefs !== 'undefined' ? AppPrefs.getAll() : {};
     if (appPrefs.windowTitleProgress && currentRecord?.title) {
       document.title = `${currentRecord.title} — ${Math.round(percent)}% — Lirune Reader`;
@@ -405,6 +449,21 @@ const Reader = (() => {
         currentChapter: progress.chapter || 'Reading',
         updateLastRead: shouldUpdateLastRead
       });
+      if (userInteracted && (location !== lastStatsLocation || currentPercent > lastStatsPercent)) {
+        const pctDelta = Math.max(0, currentPercent - lastStatsPercent);
+        const pagesDelta = pctDelta > 0
+          ? Math.max(1, Math.min(50, Math.round((pctDelta / 100) * Math.max(20, (currentRecord.chapterCount || 1) * 12))))
+          : 1;
+        lastStatsLocation = location || '';
+        if (currentPercent > lastStatsPercent) lastStatsPercent = currentPercent;
+        const now = new Date();
+        const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const existing = await NoveraDB.getPref('readingDailyProgress', {});
+        const updated = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
+        const prevDay = updated[key] || { pages: 0, words: 0 };
+        updated[key] = { pages: (Number(prevDay.pages) || 0) + pagesDelta, words: (Number(prevDay.words) || 0) + pagesDelta * 250 };
+        await NoveraDB.setPref('readingDailyProgress', updated);
+      }
     } catch (error) {
       console.warn('Progress save failed:', error);
     }
@@ -434,7 +493,7 @@ const Reader = (() => {
 
     // Layout controls are format-specific: flowing text has flow/spread,
     // fixed-layout and image formats have fit mode instead.
-    const flowing = capabilities.typography === true || format.id === 'pdf';
+    const flowing = capabilities.typography === true;
     const flowRow = document.getElementById('flow-control-row');
     const spreadRow = document.getElementById('spread-control-row');
     const spreadHeading = document.getElementById('spread-subheading');
@@ -559,6 +618,7 @@ const Reader = (() => {
   // ---------------------------------------------------------------- search
   async function search(query) {
     if (!adapter) return;
+    if (typeof AutoScroll !== 'undefined') AutoScroll.pause?.('Paused for search');
     const capabilities = adapter.capabilities || {};
     const countEl = document.getElementById('search-count');
     const resultsEl = document.getElementById('search-results');
@@ -697,6 +757,70 @@ const Reader = (() => {
     return entry ? entry.target : null;
   }
 
+  async function toggleBookmark() {
+    if (!currentRecord || !adapter) return;
+    if (currentFormat?.id === 'epub') return EpubLoader.toggleBookmark();
+    const locator = String(getLocation() || getProgress().chapter || 'start');
+    const existing = adapterAnnotations.find(item => item.type === 'bookmark' && item.cfiRange === locator);
+    if (existing) {
+      await NoveraDB.deleteAnnotation(existing.id);
+      adapterAnnotations = adapterAnnotations.filter(item => item.id !== existing.id);
+      Utils.toast('Bookmark removed');
+    } else {
+      const progress = getProgress();
+      const bm = {
+        id: Utils.generateId(),
+        bookId: currentRecord.id,
+        type: 'bookmark',
+        cfiRange: locator,
+        text: progress.label || `Bookmark at ${progress.chapter || locator}`,
+        note: '',
+        color: 'purple',
+        chapter: progress.chapter || 'Bookmark',
+        dateAdded: Date.now()
+      };
+      await NoveraDB.saveAnnotation(bm);
+      adapterAnnotations.push(bm);
+      Utils.toast('Page bookmarked', 'success');
+    }
+    updateProgressUI();
+    refreshAnnotationsPanel();
+  }
+
+  function refreshAnnotationsPanel() {
+    if (!currentRecord) return;
+    if (currentFormat?.id === 'epub') return EpubLoader.refreshAnnotationsPanel();
+    const listEl = document.getElementById('ann-list-content');
+    if (!listEl) return;
+    const activeTab = document.querySelector('.ann-tab.active')?.dataset.tab || 'highlights';
+    const type = activeTab === 'bookmarks' ? 'bookmark' : (activeTab === 'notes' ? 'note' : 'highlight');
+    const filtered = adapterAnnotations.filter(item => item.type === type);
+    listEl.innerHTML = '';
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-state" style="padding:var(--sp-8);"><p>No ${Utils.escapeHTML(activeTab)} yet.</p></div>`;
+      return;
+    }
+    filtered.forEach(item => {
+      const card = document.createElement('div');
+      card.className = item.type === 'bookmark' ? 'bookmark-item' : 'ann-item';
+      card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start;"><div><div class="bookmark-label">${Utils.escapeHTML(item.chapter || item.text || 'Bookmark')}</div><div class="bookmark-date">${Utils.formatDate(item.dateAdded)}</div></div><button class="btn btn-ghost icon-btn btn-sm delete-ann-btn" title="Delete">✕</button></div>`;
+      card.addEventListener('click', event => {
+        if (event.target.closest('.delete-ann-btn')) return;
+        if (item.cfiRange) void goTo(item.cfiRange);
+        document.getElementById('annotations-panel')?.classList.remove('open');
+        document.getElementById('panel-overlay')?.classList.remove('visible');
+      });
+      card.querySelector('.delete-ann-btn')?.addEventListener('click', async event => {
+        event.stopPropagation();
+        await NoveraDB.deleteAnnotation(item.id);
+        adapterAnnotations = adapterAnnotations.filter(ann => ann.id !== item.id);
+        updateProgressUI();
+        refreshAnnotationsPanel();
+      });
+      listEl.appendChild(card);
+    });
+  }
+
   return {
     init,
     open,
@@ -725,6 +849,8 @@ const Reader = (() => {
     nextSearchResult,
     prevSearchResult,
     updateProgressUI,
+    toggleBookmark,
+    refreshAnnotationsPanel,
     setFit,
     getFit
   };

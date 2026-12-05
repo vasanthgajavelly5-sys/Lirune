@@ -12,12 +12,57 @@ import {
   Note,
   ReadingProgress,
   BookFormat,
+  SUPPORTED_FORMATS,
 } from '@/models/Book';
 import { BookRepository } from './BookRepository';
 import { getDatabase, WebStorage } from '@/services/database/Database';
 import { logger } from '@/utils/logger';
 
 const TAG = 'SQLiteBookRepository';
+const BACKUP_VERSION = 1;
+const BACKUP_PREFERENCE_KEYS = new Set([
+  'appTheme', 'readerTheme', 'accentColor', 'readerSettings', 'libraryView',
+  'appPrefs', 'readingProfiles', 'accessibility', 'bookOverrides', 'savedVocabulary',
+]);
+
+function sanitizeBackupBook(raw: any): Book | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.id !== 'string' ||
+      typeof raw.title !== 'string' || typeof raw.format !== 'string' ||
+      !raw.id.trim() || !Object.prototype.hasOwnProperty.call(SUPPORTED_FORMATS, raw.format)) return null;
+  const metadata: Record<string, unknown> = {};
+  const rawMetadata = raw.metadata && typeof raw.metadata === 'object' && !Array.isArray(raw.metadata) ? raw.metadata : {};
+  for (const key of ['series', 'publisher', 'language', 'isbn']) {
+    const value = rawMetadata[key] ?? raw[key];
+    if (typeof value === 'string') metadata[key] = value.slice(0, 500);
+  }
+  const seriesIndex = rawMetadata.seriesIndex ?? raw.seriesIndex;
+  if (seriesIndex !== null && seriesIndex !== '' && Number.isFinite(Number(seriesIndex))) metadata.seriesIndex = Number(seriesIndex);
+  const tags = rawMetadata.tags ?? raw.tags;
+  if (Array.isArray(tags)) metadata.tags = tags.filter((tag: unknown) => typeof tag === 'string').slice(0, 100).map((tag: string) => tag.slice(0, 100));
+  const fileName = typeof raw.originalName === 'string' ? raw.originalName.replace(/[\\/].*[\\/]/, '').replace(/[\u0000-\u001f]/g, '').slice(0, 255) : undefined;
+  const progress = Number.isFinite(raw.progress) ? raw.progress : raw.progressPercent;
+  return {
+    id: raw.id.slice(0, 128),
+    title: raw.title.slice(0, 1000),
+    author: typeof raw.author === 'string' ? raw.author.slice(0, 1000) : '',
+    description: typeof raw.description === 'string' ? raw.description.slice(0, 20000) : undefined,
+    format: raw.format as BookFormat,
+    uri: '',
+    originalName: fileName,
+    fileSize: Number.isFinite(raw.fileSize) ? Math.max(0, raw.fileSize) : 0,
+    coverColor: typeof raw.coverColor === 'string' && /^#[\da-f]{6}$/i.test(raw.coverColor) ? raw.coverColor : '#2C2D35',
+    progress: Math.max(0, Math.min(100, Number(progress) || 0)),
+    currentCfi: typeof raw.currentCfi === 'string' ? raw.currentCfi.slice(0, 2000) : undefined,
+    currentChapter: typeof raw.currentChapter === 'string' ? raw.currentChapter.slice(0, 1000) : undefined,
+    chapterCount: Number.isFinite(raw.chapterCount) ? Math.max(0, raw.chapterCount) : undefined,
+    isFavorite: Boolean(raw.isFavorite ?? raw.favorite),
+    collectionIds: [],
+    dateAdded: Number.isFinite(raw.dateAdded) ? raw.dateAdded : Date.now(),
+    lastReadDate: Number.isFinite(raw.lastReadDate) ? raw.lastReadDate : undefined,
+    availability: 'missing',
+    metadata,
+  };
+}
 
 interface BookRow {
   id: string;
@@ -901,10 +946,13 @@ export class SQLiteBookRepository implements BookRepository {
   async exportData(): Promise<string> {
     const books = await this.getBooks();
     const collections = await this.getCollections();
+    const readingProgress = await Promise.all(books.map((book) => this.getReadingProgress(book.id)));
     const db = await getDatabase();
     let bookmarks: Bookmark[] = [];
     let highlights: Highlight[] = [];
     let notes: Note[] = [];
+    let savedWords: Record<string, unknown>[] = [];
+    let settings: Record<string, unknown> = {};
     if (db && Platform.OS !== 'web') {
       const bRows = await db.getAllAsync<BookmarkRow>('SELECT * FROM bookmarks');
       bookmarks = bRows.map((r) => ({
@@ -935,40 +983,143 @@ export class SQLiteBookRepository implements BookRepository {
         dateCreated: r.dateCreated,
         dateModified: r.dateModified,
       }));
+      savedWords = await db.getAllAsync<Record<string, unknown>>(
+        'SELECT id, word, definition, bookId, bookTitle, context, dateCreated FROM saved_words'
+      );
+      const preferences = await db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM preferences');
+      settings = Object.fromEntries(preferences.filter((item) => BACKUP_PREFERENCE_KEYS.has(item.key)).map((item) => {
+        try { return [item.key, JSON.parse(item.value)]; }
+        catch { return [item.key, null]; }
+      }));
     }
-    return JSON.stringify(
-      { books, collections, bookmarks, highlights, notes, exportedAt: Date.now() },
-      null,
-      2
-    );
+    const annotations = [
+      ...bookmarks.map((item) => ({ id: item.id, bookId: item.bookId, type: 'bookmark', text: item.previewText || '', note: '', chapter: item.chapter, cfi: item.cfi, dateAdded: item.dateCreated })),
+      ...highlights.map((item) => ({ id: item.id, bookId: item.bookId, type: 'highlight', text: item.text, note: item.note || '', chapter: item.chapter || '', cfi: item.cfiRange, color: item.color, dateAdded: item.dateCreated })),
+      ...notes.map((item) => ({ id: item.id, bookId: item.bookId, type: 'note', text: item.text, note: item.text, chapter: item.chapter || '', cfi: item.cfi, dateAdded: item.dateCreated })),
+    ];
+    const backupBooks = books.map((book) => ({
+      ...book,
+      description: book.description || '',
+      favorite: book.isFavorite,
+      progressPercent: book.progress,
+      availability: book.availability || 'available',
+    }));
+    const backupCollections = collections.map((collection) => ({
+      ...collection,
+      bookIds: collection.bookIds || [],
+    }));
+    const preferences = { ...settings };
+    return JSON.stringify({
+      format: 'LIRUNE_METADATA_BACKUP',
+      version: BACKUP_VERSION,
+      createdAt: new Date().toISOString(),
+      generator: 'Lirune Reader',
+      contents: ['books', 'annotations', 'collections', 'preferences'],
+      books: backupBooks,
+      annotations,
+      collections: backupCollections,
+      preferences,
+      // Keep the original Android sections so existing restore tools can still read it.
+      bookmarks,
+      highlights,
+      notes,
+      readingProgress: readingProgress.filter(Boolean),
+      savedWords,
+    }, null, 2);
   }
 
   async importData(json: string): Promise<void> {
     try {
       const parsed = JSON.parse(json);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Array.isArray(parsed.books)) {
+        throw new Error('Invalid Lirune backup data.');
+      }
+      if ((parsed.format && parsed.format !== 'LIRUNE_METADATA_BACKUP') ||
+          (parsed.version !== undefined && (!Number.isInteger(parsed.version) || parsed.version < 1 || parsed.version > BACKUP_VERSION))) {
+        throw new Error('Unsupported Lirune backup format or version.');
+      }
+      const existingBooks = new Set((await this.getBooks()).map((book) => book.id));
+      const existingCollections = new Set((await this.getCollections()).map((collection) => collection.id));
       if (Array.isArray(parsed.books)) {
-        for (const b of parsed.books) {
-          await this.addBook(b);
+        for (const rawBook of parsed.books) {
+          const book = sanitizeBackupBook(rawBook);
+          if (!book || existingBooks.has(book.id)) continue;
+          await this.addBook(book);
+          existingBooks.add(book.id);
         }
       }
       if (Array.isArray(parsed.collections)) {
         for (const c of parsed.collections) {
-          await this.addCollection(c);
+          if (!c || typeof c.id !== 'string' || typeof c.name !== 'string') continue;
+          if (!existingCollections.has(c.id)) {
+            await this.addCollection({
+              ...c,
+              color: typeof c.color === 'string' && /^#[\da-f]{6}$/i.test(c.color) ? c.color : '#7B88A8',
+              bookIds: [],
+            });
+            existingCollections.add(c.id);
+          }
+          const memberIds = Array.isArray(c.bookIds) ? c.bookIds :
+            parsed.books.filter((book: any) => Array.isArray(book?.collectionIds) && book.collectionIds.includes(c.id)).map((book: any) => book.id);
+          for (const bookId of memberIds) {
+            if (typeof bookId === 'string' && existingBooks.has(bookId)) await this.addBookToCollection(bookId, c.id);
+          }
         }
       }
-      if (Array.isArray(parsed.bookmarks)) {
+      if (Array.isArray(parsed.annotations)) {
+        for (const ann of parsed.annotations) {
+          if (!ann || typeof ann.id !== 'string' || !existingBooks.has(ann.bookId)) continue;
+          const dateCreated = Number(ann.dateCreated ?? ann.dateAdded) || Date.now();
+          if (ann.type === 'bookmark' && typeof ann.cfi === 'string') {
+            await this.addBookmark({ id: ann.id, bookId: ann.bookId, cfi: ann.cfi, chapter: ann.chapter || 'Reading', previewText: ann.text || undefined, dateCreated });
+          } else if (ann.type === 'highlight' && typeof (ann.cfiRange || ann.cfi) === 'string') {
+            await this.addHighlight({ id: ann.id, bookId: ann.bookId, cfiRange: ann.cfiRange || ann.cfi, text: ann.text || '', color: ann.color || '#FFEB3B', note: ann.note || undefined, chapter: ann.chapter || undefined, dateCreated });
+          } else if (ann.type === 'note' && typeof ann.cfi === 'string') {
+            await this.addNote({ id: ann.id, bookId: ann.bookId, cfi: ann.cfi, text: ann.note || ann.text || '', chapter: ann.chapter || undefined, dateCreated, dateModified: Number(ann.dateModified) || dateCreated });
+          }
+        }
+      } else if (Array.isArray(parsed.bookmarks)) {
         for (const bm of parsed.bookmarks) {
-          await this.addBookmark(bm);
+          if (bm && existingBooks.has(bm.bookId) && typeof bm.id === 'string' && typeof bm.cfi === 'string') await this.addBookmark(bm);
         }
       }
       if (Array.isArray(parsed.highlights)) {
         for (const hl of parsed.highlights) {
-          await this.addHighlight(hl);
+          if (hl && existingBooks.has(hl.bookId) && typeof hl.id === 'string' && typeof hl.cfiRange === 'string' && typeof hl.text === 'string') await this.addHighlight(hl);
         }
       }
       if (Array.isArray(parsed.notes)) {
         for (const n of parsed.notes) {
-          await this.addNote(n);
+          if (n && existingBooks.has(n.bookId) && typeof n.id === 'string' && typeof n.cfi === 'string' && typeof n.text === 'string') await this.addNote(n);
+        }
+      }
+      if (Array.isArray(parsed.readingProgress)) {
+        for (const progress of parsed.readingProgress) {
+          if (!progress || !existingBooks.has(progress.bookId) || typeof progress.cfi !== 'string') continue;
+          await this.updateReadingProgress({
+            bookId: progress.bookId,
+            cfi: progress.cfi,
+            chapter: typeof progress.chapter === 'string' ? progress.chapter : 'Reading',
+            progressPercent: Math.max(0, Math.min(100, Number(progress.progressPercent) || 0)),
+            timeSpent: Math.max(0, Number(progress.timeSpent) || 0),
+            lastRead: Number(progress.lastRead) || Date.now(),
+          });
+        }
+      }
+      const importedSettings = parsed.settings || parsed.preferences;
+      if (importedSettings && typeof importedSettings === 'object' && !Array.isArray(importedSettings)) {
+        for (const [key, value] of Object.entries(importedSettings)) {
+          if (BACKUP_PREFERENCE_KEYS.has(key)) await this.setPreference(key, value);
+        }
+      }
+      if (Array.isArray(parsed.savedWords)) {
+        const db = await getDatabase();
+        for (const item of parsed.savedWords) {
+          if (!item || typeof item.id !== 'string' || typeof item.word !== 'string' || typeof item.definition !== 'string') continue;
+          await db?.runAsync(
+            `INSERT OR IGNORE INTO saved_words (id, word, definition, bookId, bookTitle, context, dateCreated) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [item.id, item.word, item.definition, item.bookId || null, item.bookTitle || null, item.context || null, Number(item.dateCreated) || Date.now()]
+          );
         }
       }
     } catch (err) {

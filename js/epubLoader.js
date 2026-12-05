@@ -594,7 +594,11 @@ const EpubLoader = (() => {
       doc.head.appendChild(styleEl);
     }
 
+    const customFontFaceCss = (typeof ReaderSettings !== 'undefined' && typeof ReaderSettings.getCustomFontFaceCss === 'function')
+      ? ReaderSettings.getCustomFontFaceCss()
+      : '';
     styleEl.textContent = `
+      ${customFontFaceCss}
       html, body {
         background-color: ${colors.bg} !important;
         color: ${colors.text} !important;
@@ -1726,6 +1730,24 @@ const EpubLoader = (() => {
     return activeSelection;
   }
 
+  function getScrollContainer() {
+    if (!isBookLoaded) return null;
+    const settings = typeof ReaderSettings !== 'undefined' ? ReaderSettings.getSettings() : {};
+    if (settings.flow !== 'scrolled') return null;
+    const scroller = rendition?.manager?.container || document.querySelector('#epub-container .epub-container');
+    if (scroller && scroller.scrollHeight > scroller.clientHeight + 1) return scroller;
+    const iframe = document.querySelector('#epub-container iframe');
+    const doc = iframe?.contentDocument;
+    const win = iframe?.contentWindow;
+    if (doc && win) {
+      const el = doc.scrollingElement || doc.documentElement || doc.body;
+      if (el && el.scrollHeight > (win.innerHeight || el.clientHeight || 0) + 1) {
+        return { window: win, documentElement: doc.documentElement, body: doc.body, ownerDocument: doc };
+      }
+    }
+    return scroller || null;
+  }
+
   return {
     openBook,
     applyTheme,
@@ -1736,6 +1758,7 @@ const EpubLoader = (() => {
     prev,
     goTo,
     scrollBy,
+    getScrollContainer,
     addHighlight,
     toggleBookmark,
     refreshAnnotationsPanel,

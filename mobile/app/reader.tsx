@@ -12,6 +12,9 @@ import {
   ActivityIndicator,
   Text,
   TouchableOpacity,
+  AccessibilityInfo,
+  Alert,
+  AppState,
 } from 'react-native';
 import { useStableInsets } from '@/hooks/useStableInsets';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +24,7 @@ import { useReaderStore } from '@/state/readerStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useSettingsStore } from '@/state/settingsStore';
 import { SourceResolver } from '@/services/storage/SourceResolver';
+import { fontService } from '@/services/fonts/FontService';
 import { ReaderErrorBoundary } from '@/components/reader/ReaderErrorBoundary';
 import { EpubReaderView } from '@/components/reader/EpubReaderView';
 import { PdfReaderView } from '@/components/reader/PdfReaderView';
@@ -46,6 +50,7 @@ import { IWorkReaderView } from '@/components/reader/IWorkReaderView';
 import { VCardCalendarReaderView } from '@/components/reader/VCardCalendarReaderView';
 import { XpsReaderView } from '@/components/reader/XpsReaderView';
 import { ReaderControls } from '@/components/reader/ReaderControls';
+import { AutoScrollBar } from '@/components/reader/AutoScrollBar';
 import { BrightnessEdgeOverlay } from '@/components/reader/BrightnessEdgeOverlay';
 import { ChapterSheet } from '@/components/reader/ChapterSheet';
 import { SearchSheet } from '@/components/reader/SearchSheet';
@@ -60,6 +65,13 @@ import { parseSpineTarget, classifyReadingUnitType, extractExplicitChapterNumber
 import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { useThemeContext } from '@/theme/ThemeContext';
 import { Bookmark, TOCItem, SearchResult, Book, clampReaderBrightness } from '@/models/Book';
+import {
+  type AutoScrollCommand,
+  type AutoScrollStatus,
+  type AutoScrollWebViewEvent,
+  clampAutoScrollSpeed,
+  getAndroidAutoScrollCapability,
+} from '@/services/reader/autoScroll';
 import type { SelectionPayload } from '@/services/reader/selectionBridge';
 import { SourceUnavailableError, UnsupportedFormatError } from '@/utils/errors';
 import { getBookRepository } from '@/repositories';
@@ -78,15 +90,8 @@ export default function ReaderScreen() {
   const insets = useStableInsets();
   const isExitingRef = useRef(false);
 
-  const { books } = useLibraryStore();
+  const { books, bookOverrides, setBookOverride, clearBookOverride } = useLibraryStore();
   const { readerSettings, updateReaderSettings, resetReaderSettings, accessibility } = useSettingsStore();
-  const effectiveSettings = useMemo(
-    () => ({
-      ...readerSettings,
-      fontSize: Math.round(readerSettings.fontSize * (accessibility.readerFontScaling || 1.0)),
-    }),
-    [readerSettings, accessibility.readerFontScaling]
-  );
 
   const {
     currentBook,
@@ -125,6 +130,31 @@ export default function ReaderScreen() {
     addHighlight,
   } = useReaderStore();
 
+  const currentBookId = currentBook?.id;
+  const hasBookOverride = Boolean(currentBookId && bookOverrides[currentBookId]);
+  const baseReaderSettings = useMemo(() => {
+    const override = currentBookId ? bookOverrides[currentBookId] : undefined;
+    return override ? { ...readerSettings, ...override } : readerSettings;
+  }, [currentBookId, bookOverrides, readerSettings]);
+  const effectiveSettings = useMemo(
+    () => ({
+      ...baseReaderSettings,
+      fontSize: Math.round(baseReaderSettings.fontSize * (accessibility.readerFontScaling || 1.0)),
+    }),
+    [baseReaderSettings, accessibility.readerFontScaling]
+  );
+  const handleReaderSettingsChange = useCallback((patch: Partial<typeof readerSettings>) => {
+    if (currentBookId && hasBookOverride) {
+      void setBookOverride(currentBookId, { ...baseReaderSettings, ...patch });
+    } else {
+      void updateReaderSettings(patch);
+    }
+  }, [currentBookId, hasBookOverride, setBookOverride, baseReaderSettings, updateReaderSettings]);
+  const handleResetReaderSettings = useCallback(() => {
+    if (currentBookId && hasBookOverride) void clearBookOverride(currentBookId);
+    else void resetReaderSettings();
+  }, [currentBookId, hasBookOverride, clearBookOverride, resetReaderSettings]);
+
   const [resolutionStatus, setResolutionStatus] = useState<ReaderResolutionStatus>('resolving');
   // The resolved path is bound to the book it was resolved for. Without this binding a
   // book switch can render the new book's engine with the previous book's file path,
@@ -133,31 +163,230 @@ export default function ReaderScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selection, setSelection] = useState<SelectionPayload>({ text: '', top: 0 });
   const [readerContentText, setReaderContentText] = useState('');
+  const [readerContentRevision, setReaderContentRevision] = useState(0);
+  const ttsAutoAdvancePendingRef = useRef(false);
   const [isTtsVisible, setIsTtsVisible] = useState(false);
   const [isDictionaryVisible, setIsDictionaryVisible] = useState(false);
   const [isThumbnailsVisible, setIsThumbnailsVisible] = useState(false);
   const [isTabsVisible, setIsTabsVisible] = useState(false);
+  const [fontCssVersion, setFontCssVersion] = useState(0);
+  const [autoScrollStatus, setAutoScrollStatus] = useState<AutoScrollStatus>('inactive');
+  const [isAutoScrollBarVisible, setIsAutoScrollBarVisible] = useState(false);
+  const [autoScrollPauseReason, setAutoScrollPauseReason] = useState('');
+  const [autoScrollRevision, setAutoScrollRevision] = useState(0);
+  const [autoScrollSpeed, setAutoScrollSpeed] = useState(() =>
+    clampAutoScrollSpeed(baseReaderSettings.autoScrollSpeed)
+  );
+  const defaultAutoScrollSpeedRef = useRef(clampAutoScrollSpeed(baseReaderSettings.autoScrollSpeed));
+  defaultAutoScrollSpeedRef.current = clampAutoScrollSpeed(baseReaderSettings.autoScrollSpeed);
+  const [systemReduceMotion, setSystemReduceMotion] = useState(false);
+
+  const reducedMotion = Boolean(accessibility.reduceMotion || systemReduceMotion);
+  const autoScrollCapability = useMemo(
+    () => getAndroidAutoScrollCapability(currentBook?.format, effectiveSettings.flow),
+    [currentBook?.format, effectiveSettings.flow]
+  );
+
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (active) setSystemReduceMotion(Boolean(enabled));
+      })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
+      setSystemReduceMotion(Boolean(enabled));
+    });
+    return () => {
+      active = false;
+      sub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (autoScrollStatus === 'inactive') {
+      setAutoScrollSpeed(clampAutoScrollSpeed(baseReaderSettings.autoScrollSpeed));
+    }
+  }, [baseReaderSettings.autoScrollSpeed, autoScrollStatus]);
+
+  useEffect(() => {
+    setAutoScrollStatus('inactive');
+    setIsAutoScrollBarVisible(false);
+    setAutoScrollPauseReason('');
+    setAutoScrollSpeed(defaultAutoScrollSpeedRef.current);
+  }, [currentBook?.id]);
+
+  useEffect(() => {
+    if (!autoScrollCapability.supported && autoScrollStatus !== 'inactive') {
+      setAutoScrollStatus('inactive');
+      setIsAutoScrollBarVisible(false);
+      setAutoScrollPauseReason('');
+      setAutoScrollRevision((r) => r + 1);
+    }
+  }, [autoScrollCapability.supported, autoScrollStatus]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active' && autoScrollStatus === 'running') {
+        setAutoScrollStatus('paused');
+        setAutoScrollPauseReason('Paused in background');
+        setAutoScrollRevision((r) => r + 1);
+      }
+    });
+    return () => sub.remove();
+  }, [autoScrollStatus]);
+
+  useEffect(() => {
+    const hasOverlay =
+      isTOCVisible ||
+      isSearchVisible ||
+      isSettingsVisible ||
+      isAnnotationsVisible ||
+      isTtsVisible ||
+      isDictionaryVisible ||
+      isThumbnailsVisible ||
+      isTabsVisible ||
+      selection.text.trim().length > 0;
+    if (hasOverlay && autoScrollStatus === 'running') {
+      setAutoScrollStatus('paused');
+      setAutoScrollPauseReason('Paused while panel is open');
+      setAutoScrollRevision((r) => r + 1);
+    }
+  }, [
+    isTOCVisible,
+    isSearchVisible,
+    isSettingsVisible,
+    isAnnotationsVisible,
+    isTtsVisible,
+    isDictionaryVisible,
+    isThumbnailsVisible,
+    isTabsVisible,
+    selection.text,
+    autoScrollStatus,
+  ]);
+
+  const handleAutoScrollEvent = useCallback((event: AutoScrollWebViewEvent) => {
+    if (event.status === 'paused') {
+      setAutoScrollStatus('paused');
+      setAutoScrollPauseReason(event.reason || 'Paused');
+    } else if (event.status === 'ended') {
+      setAutoScrollStatus('inactive');
+      setIsAutoScrollBarVisible(false);
+      setAutoScrollPauseReason('');
+      Alert.alert('Auto-Scroll', event.reason || 'Reached the end of the document.');
+    }
+  }, []);
+
+  const handleToggleAutoScrollToolbar = useCallback(() => {
+    if (!autoScrollCapability.supported) {
+      Alert.alert(
+        'Auto-Scroll Unavailable',
+        autoScrollCapability.reason || 'Auto-Scroll is not available for this format.'
+      );
+      return;
+    }
+    if (autoScrollStatus === 'inactive') {
+      ttsService.stop();
+      setAutoScrollPauseReason('');
+      setAutoScrollStatus('running');
+      setIsAutoScrollBarVisible(true);
+      setAutoScrollRevision((r) => r + 1);
+      return;
+    }
+    setIsAutoScrollBarVisible((visible) => !visible);
+  }, [autoScrollCapability, autoScrollStatus]);
+
+  const handleToggleAutoScrollPlayPause = useCallback(() => {
+    if (!autoScrollCapability.supported) return;
+    if (autoScrollStatus === 'running') {
+      setAutoScrollStatus('paused');
+      setAutoScrollPauseReason('Paused');
+    } else {
+      ttsService.stop();
+      setAutoScrollPauseReason('');
+      setAutoScrollStatus('running');
+    }
+    setAutoScrollRevision((r) => r + 1);
+  }, [autoScrollCapability.supported, autoScrollStatus]);
+
+  const handleStopAutoScroll = useCallback(() => {
+    setAutoScrollStatus('inactive');
+    setIsAutoScrollBarVisible(false);
+    setAutoScrollPauseReason('');
+    if (baseReaderSettings.autoScrollRememberSpeed === false) {
+      setAutoScrollSpeed(clampAutoScrollSpeed(baseReaderSettings.autoScrollSpeed));
+    }
+    setAutoScrollRevision((r) => r + 1);
+  }, [baseReaderSettings.autoScrollRememberSpeed, baseReaderSettings.autoScrollSpeed]);
+
+  const handleAutoScrollSpeedChange = useCallback(
+    (nextSpeed: number) => {
+      const clamped = clampAutoScrollSpeed(nextSpeed);
+      setAutoScrollSpeed(clamped);
+      setAutoScrollRevision((r) => r + 1);
+      if (baseReaderSettings.autoScrollRememberSpeed !== false) {
+        handleReaderSettingsChange({ autoScrollSpeed: clamped });
+      }
+    },
+    [baseReaderSettings.autoScrollRememberSpeed, handleReaderSettingsChange]
+  );
+
+  const autoScrollCommand: AutoScrollCommand = useMemo(
+    () => ({
+      status: autoScrollStatus,
+      speed: autoScrollSpeed,
+      reducedMotion,
+      revision: autoScrollRevision,
+    }),
+    [autoScrollStatus, autoScrollSpeed, reducedMotion, autoScrollRevision]
+  );
+
+  useEffect(() => {
+    if (!effectiveSettings.fontFamily.startsWith('custom-font:')) return;
+    let active = true;
+    void fontService.prepareFontForReader(effectiveSettings.fontFamily).then((ready) => {
+      if (active && ready) setFontCssVersion((version) => version + 1);
+    }).catch((err) => {
+      logger.warn(TAG, 'Could not load selected custom font', err);
+    });
+    return () => { active = false; };
+  }, [effectiveSettings.fontFamily, currentBook?.id]);
 
   const handleSelectionChange = useCallback((next: SelectionPayload) => {
-    setSelection((prev) => (prev.text === next.text ? prev : next));
+    setSelection((prev) => (prev.text === next.text && prev.locator === next.locator ? prev : next));
+  }, []);
+
+  const handleReaderContentTextChange = useCallback((content: string) => {
+    setReaderContentText(content);
+    setReaderContentRevision((revision) => revision + 1);
   }, []);
 
   const handleOpenTTS = useCallback(() => {
     if (!currentBook) return;
+    if (autoScrollStatus === 'running') {
+      setAutoScrollStatus('paused');
+      setAutoScrollPauseReason('Paused for Read Aloud');
+      setAutoScrollRevision((r) => r + 1);
+    }
     const textToSpeak = selection.text.trim() || readerContentText.trim();
 
     ttsService.loadText(textToSpeak || `${currentBook.title}. By ${currentBook.author || 'Unknown'}.`);
     setIsTtsVisible(true);
-  }, [currentBook, readerContentText, selection.text]);
+  }, [autoScrollStatus, currentBook, readerContentText, selection.text]);
 
   const handleCreateHighlight = useCallback(
     async (color: string) => {
       const text = selection.text.trim();
       if (!text) return;
-      await addHighlight(text, color, currentCfi || '', undefined);
+      const locator = selection.locator || '';
+      const chapterMatch = /^spine:(\d+)/.exec(currentCfi || '');
+      const stableLocator = locator.startsWith('text:v1:body:') && chapterMatch
+        ? locator.replace('text:v1:body:', `text:v1:${chapterMatch[1]}:`)
+        : locator || currentCfi || '';
+      await addHighlight(text, color, stableLocator, undefined);
       setSelection({ text: '', top: 0 });
     },
-    [selection.text, currentCfi, addHighlight]
+    [selection.text, selection.locator, currentCfi, addHighlight]
   );
 
   // 1. Initialize book from ID if not already loaded in store
@@ -260,8 +489,7 @@ export default function ReaderScreen() {
       // numbers" report this ordering removes.
       useReaderStore.setState({ currentBook: updatedBook, chapterCount: count });
       try {
-        await getBookRepository().updateBook(updatedBook);
-        useLibraryStore.getState().updateBook(updatedBook);
+        await useLibraryStore.getState().updateBook(updatedBook);
       } catch (err) {
         logger.warn(TAG, 'Failed to persist document chapter/page count', err);
       }
@@ -323,7 +551,13 @@ export default function ReaderScreen() {
         isExitingRef.current = false;
         return true;
       }
+      if (isAutoScrollBarVisible) {
+        setIsAutoScrollBarVisible(false);
+        isExitingRef.current = false;
+        return true;
+      }
 
+      setAutoScrollStatus('inactive');
       ttsService.stop();
       try {
         await closeBook();
@@ -351,6 +585,7 @@ export default function ReaderScreen() {
     isDictionaryVisible,
     isThumbnailsVisible,
     isTabsVisible,
+    isAutoScrollBarVisible,
     closeBook,
     router,
     setTOCVisible,
@@ -391,8 +626,8 @@ export default function ReaderScreen() {
     }
   }, [currentBook, openBook, resolveCurrentBook]);
 
-  const palette = READER_THEMES[readerSettings.theme] || READER_THEMES.sepia;
-  const isThemeDark = isDarkReaderTheme(readerSettings.theme);
+  const palette = READER_THEMES[effectiveSettings.theme] || READER_THEMES.sepia;
+  const isThemeDark = isDarkReaderTheme(effectiveSettings.theme);
 
   // Declared with the other hooks: this screen returns early for every
   // resolution state, so a hook below those returns would run only sometimes.
@@ -459,6 +694,33 @@ export default function ReaderScreen() {
       filePath: resolvedPath || currentBook.filePath || currentBook.uri,
     };
   }, [currentBook, resolvedPath]);
+
+  const ttsAdvanceContextRef = useRef({ activeBook, currentCfi, updateProgress });
+  ttsAdvanceContextRef.current = { activeBook, currentCfi, updateProgress };
+
+  useEffect(() => {
+    ttsService.setAutoAdvanceHandler(() => {
+      const { activeBook: book, currentCfi: cfi, updateProgress: saveProgress } = ttsAdvanceContextRef.current;
+      if (!book || (book.format !== 'epub' && book.format !== 'kepub')) return false;
+      const currentSpine = cfi ? parseSpineTarget(cfi) : null;
+      const chapterCount = book.chapterCount || 0;
+      const nextChapter = (currentSpine?.spineIndex ?? -1) + 1;
+      if (nextChapter < 0 || nextChapter >= chapterCount) return false;
+
+      ttsAutoAdvancePendingRef.current = true;
+      const progress = Math.min(100, Math.round(((nextChapter + 1) / chapterCount) * 100));
+      void saveProgress(progress, `spine:${nextChapter}`, `Chapter ${nextChapter + 1}`);
+      return true;
+    });
+    return () => ttsService.setAutoAdvanceHandler(undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!ttsAutoAdvancePendingRef.current || !readerContentText.trim()) return;
+    ttsAutoAdvancePendingRef.current = false;
+    ttsService.loadText(readerContentText);
+    void ttsService.play();
+  }, [readerContentRevision, readerContentText]);
 
   // Status Screen: Resolving / Loading (lightweight themed first frame)
   // Only display full-screen status if there is no book or the book has no local file path yet.
@@ -620,13 +882,14 @@ export default function ReaderScreen() {
   const hasChapterNumber = !isFrontOrBackMatter && chapterNumber > 0 && chapterCount > 0;
 
   const isBookmarked = bookmarks.some((b) => b.cfi === currentCfi);
-  const brightness = clampReaderBrightness(readerSettings.brightness);
+  const brightness = clampReaderBrightness(effectiveSettings.brightness);
   const isSheetOpen =
     isTOCVisible || isSearchVisible || isSettingsVisible || isAnnotationsVisible || isTabsVisible;
 
   return (
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       <ReaderErrorBoundary
+        key={`${activeBook.id}-${fontCssVersion}`}
         themeBg={palette.bg}
         textColor={palette.text}
         accentColor={palette.link}
@@ -646,8 +909,11 @@ export default function ReaderScreen() {
             targetCfi={currentCfi}
             onSearchResults={handleSearchResults}
             onSelectionChange={handleSelectionChange}
-            onContentTextChange={setReaderContentText}
+            highlights={highlights.filter((highlight) => highlight.bookId === activeBook.id)}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -661,6 +927,9 @@ export default function ReaderScreen() {
             onTOCLoaded={setTOC}
             targetCfi={currentCfi}
             onSearchResults={handleSearchResults}
+            onSelectionChange={handleSelectionChange}
+            onContentTextChange={handleReaderContentTextChange}
+            highlights={highlights.filter((highlight) => highlight.bookId === activeBook.id)}
             searchQuery={searchQuery}
           />
         )}
@@ -673,7 +942,10 @@ export default function ReaderScreen() {
             onProgressChange={updateProgress}
             targetCfi={currentCfi}
             onSearchResults={handleSearchResults}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -687,7 +959,10 @@ export default function ReaderScreen() {
             targetCfi={currentCfi}
             onSearchResults={handleSearchResults}
             onSelectionChange={handleSelectionChange}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -701,7 +976,10 @@ export default function ReaderScreen() {
             targetCfi={currentCfi}
             onSearchResults={handleSearchResults}
             onSelectionChange={handleSelectionChange}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -724,7 +1002,11 @@ export default function ReaderScreen() {
             onTOCLoaded={setTOC}
             targetCfi={currentCfi || undefined}
             onSearchResults={handleSearchResults}
+            onSelectionChange={handleSelectionChange}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -738,8 +1020,10 @@ export default function ReaderScreen() {
             targetCfi={currentCfi || undefined}
             onSearchResults={handleSearchResults}
             onSelectionChange={handleSelectionChange}
-            onContentTextChange={setReaderContentText}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -751,7 +1035,11 @@ export default function ReaderScreen() {
             onProgressChange={updateProgress}
             targetCfi={currentCfi || undefined}
             onSearchResults={handleSearchResults}
+            onSelectionChange={handleSelectionChange}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -763,7 +1051,11 @@ export default function ReaderScreen() {
             onProgressChange={updateProgress}
             targetCfi={currentCfi || undefined}
             onSearchResults={handleSearchResults}
+            onSelectionChange={handleSelectionChange}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -775,7 +1067,11 @@ export default function ReaderScreen() {
             onProgressChange={updateProgress}
             targetCfi={currentCfi || undefined}
             onSearchResults={handleSearchResults}
+            onSelectionChange={handleSelectionChange}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -787,7 +1083,11 @@ export default function ReaderScreen() {
             onProgressChange={updateProgress}
             targetCfi={currentCfi || undefined}
             onSearchResults={handleSearchResults}
+            onSelectionChange={handleSelectionChange}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -798,6 +1098,10 @@ export default function ReaderScreen() {
             onToggleControls={toggleControls}
             onProgressChange={updateProgress}
             targetCfi={currentCfi || undefined}
+            onSearchResults={handleSearchResults}
+            onSelectionChange={handleSelectionChange}
+            onContentTextChange={handleReaderContentTextChange}
+            searchQuery={searchQuery}
           />
         )}
 
@@ -813,7 +1117,10 @@ export default function ReaderScreen() {
             targetCfi={currentCfi}
             onSearchResults={handleSearchResults}
             onSelectionChange={handleSelectionChange}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
         {['cbr', 'cb7', 'zip', 'rar'].includes(activeBook.format) && (
@@ -842,7 +1149,11 @@ export default function ReaderScreen() {
             onToggleControls={toggleControls}
             onProgressChange={updateProgress}
             onSearchResults={handleSearchResults}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            targetCfi={currentCfi}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -853,7 +1164,10 @@ export default function ReaderScreen() {
             onToggleControls={toggleControls}
             onProgressChange={updateProgress}
             onSearchResults={handleSearchResults}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -864,7 +1178,10 @@ export default function ReaderScreen() {
             onToggleControls={toggleControls}
             onProgressChange={updateProgress}
             onSearchResults={handleSearchResults}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -875,7 +1192,10 @@ export default function ReaderScreen() {
             onToggleControls={toggleControls}
             onProgressChange={updateProgress}
             onSearchResults={handleSearchResults}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -886,7 +1206,10 @@ export default function ReaderScreen() {
             onToggleControls={toggleControls}
             onProgressChange={updateProgress}
             onSearchResults={handleSearchResults}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -897,7 +1220,10 @@ export default function ReaderScreen() {
             onToggleControls={toggleControls}
             onProgressChange={updateProgress}
             onSearchResults={handleSearchResults}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
 
@@ -908,7 +1234,10 @@ export default function ReaderScreen() {
             onToggleControls={toggleControls}
             onProgressChange={updateProgress}
             onSearchResults={handleSearchResults}
+            onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
+            autoScroll={autoScrollCommand}
+            onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
       </ReaderErrorBoundary>
@@ -957,16 +1286,32 @@ export default function ReaderScreen() {
         isReading={!isSheetOpen}
         brightness={brightness}
         onBrightnessChange={handleBrightnessChange}
-        keepAwake={readerSettings.keepScreenAwake !== false}
+        keepAwake={effectiveSettings.keepScreenAwake !== false}
         accentColor={palette.link || colors.accent}
         textColor={palette.text}
+      />
+
+      {/* Floating Auto-Scroll Controller */}
+      <AutoScrollBar
+        visible={isAutoScrollBarVisible && autoScrollCapability.supported && !isSheetOpen}
+        status={autoScrollStatus}
+        speed={autoScrollSpeed}
+        reducedMotion={reducedMotion}
+        pauseReason={autoScrollPauseReason}
+        themeName={effectiveSettings.theme}
+        controlsVisible={isControlsVisible}
+        largeTouchTargets={accessibility.largeTouchTargets}
+        onTogglePlayPause={handleToggleAutoScrollPlayPause}
+        onStop={handleStopAutoScroll}
+        onChangeSpeed={handleAutoScrollSpeedChange}
+        onDismiss={() => setIsAutoScrollBarVisible(false)}
       />
 
       {/* Overlay Navigation Controls */}
       {isControlsVisible && (
         <ReaderControls
           book={activeBook}
-          themeName={readerSettings.theme}
+          themeName={effectiveSettings.theme}
           progressPercent={progressPercent}
           currentChapter={currentChapter}
           chapterNumber={hasChapterNumber ? chapterNumber : 0}
@@ -979,8 +1324,11 @@ export default function ReaderScreen() {
           onOpenSettings={() => setSettingsVisible(true)}
           onOpenAnnotations={() => setAnnotationsVisible(true)}
           onOpenTabs={() => setIsTabsVisible(true)}
+          onToggleAutoScroll={handleToggleAutoScrollToolbar}
+          autoScrollStatus={autoScrollCapability.supported ? autoScrollStatus : 'disabled'}
+          autoScrollReason={autoScrollCapability.reason}
           onOpenTTS={
-            ['epub', 'kepub', 'txt', 'html', 'fb2', 'mobi', 'azw', 'azw3', 'docx', 'odt', 'rtf', 'doc', 'chm', 'csv', 'tsv', 'xlsx', 'xlsm', 'xltx', 'xltm', 'ods', 'pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'odp', 'xml', 'json', 'yaml', 'yml', 'log', 'eml', 'msg', 'mbox', 'mht', 'mhtml', 'vcf', 'ics'].includes(activeBook.format)
+            ['epub', 'kepub', 'txt', 'md', 'html', 'fb2', 'fbz', 'mobi', 'azw', 'azw3', 'docx', 'odt', 'rtf', 'doc', 'ppt', 'pps', 'wps', 'chm', 'djvu', 'csv', 'tsv', 'xlsx', 'xls', 'xlsb', 'xlsm', 'xltx', 'xltm', 'ods', 'pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'odp', 'xml', 'json', 'yaml', 'yml', 'log', 'eml', 'msg', 'mbox', 'mht', 'mhtml', 'pst', 'ost', 'vcf', 'ics', 'pages', 'numbers', 'key', 'xps', 'oxps'].includes(activeBook.format)
               ? handleOpenTTS
               : undefined
           }
@@ -1000,7 +1348,7 @@ export default function ReaderScreen() {
         currentCfi={currentCfi}
         currentChapter={currentChapter}
         onSelectChapter={handleSelectChapter}
-        themeName={readerSettings.theme}
+        themeName={effectiveSettings.theme}
       />
 
       {/* In-Book Search Sheet */}
@@ -1018,16 +1366,22 @@ export default function ReaderScreen() {
           setIsSearching(q.trim().length > 0);
         }}
         onSelectResult={handleSelectSearchResult}
-        themeName={readerSettings.theme}
+        themeName={effectiveSettings.theme}
       />
 
       {/* Reader Display Settings Sheet */}
       <SettingsSheet
         visible={isSettingsVisible}
         onClose={() => setSettingsVisible(false)}
-        settings={readerSettings}
-        onUpdateSettings={updateReaderSettings}
-        onResetSettings={resetReaderSettings}
+        settings={baseReaderSettings}
+        onUpdateSettings={handleReaderSettingsChange}
+        onResetSettings={handleResetReaderSettings}
+        bookOverrideEnabled={hasBookOverride}
+        onToggleBookOverride={() => {
+          if (!currentBook) return;
+          if (hasBookOverride) void clearBookOverride(currentBook.id);
+          else void setBookOverride(currentBook.id, baseReaderSettings);
+        }}
       />
 
       {/* Bookmarks, Highlights & Notes Sheet */}
@@ -1043,13 +1397,13 @@ export default function ReaderScreen() {
         onDeleteHighlight={deleteHighlight}
         onAddNote={(text) => addNote(text, currentCfi || '', currentChapter)}
         onDeleteNote={deleteNote}
-        themeName={readerSettings.theme}
+        themeName={effectiveSettings.theme}
       />
 
       {/* Offline TTS Controls Sheet */}
       <TtsControlsSheet
         visible={isTtsVisible}
-        themeName={readerSettings.theme}
+        themeName={effectiveSettings.theme}
         bookTitle={activeBook.title}
         onClose={() => setIsTtsVisible(false)}
       />
@@ -1061,7 +1415,7 @@ export default function ReaderScreen() {
         contextText={selection.text}
         bookId={activeBook.id}
         bookTitle={activeBook.title}
-        themeName={readerSettings.theme}
+        themeName={effectiveSettings.theme}
         onClose={() => setIsDictionaryVisible(false)}
       />
 
@@ -1070,7 +1424,7 @@ export default function ReaderScreen() {
         visible={isThumbnailsVisible}
         totalPages={activeBook.chapterCount || 1}
         currentPage={Math.max(1, Math.round((progressPercent / 100) * (activeBook.chapterCount || 1)))}
-        themeName={readerSettings.theme}
+        themeName={effectiveSettings.theme}
         bookTitle={activeBook.title}
         onSelectPage={(pageNum) => {
           const percent = Math.round(((pageNum - 1) / Math.max(1, activeBook.chapterCount || 1)) * 100);
@@ -1086,7 +1440,7 @@ export default function ReaderScreen() {
         currentBook={activeBook}
         onSelectBook={handleSwitchBook}
         onExitToLibrary={handleExitReader}
-        themeName={readerSettings.theme}
+        themeName={effectiveSettings.theme}
       />
     </View>
   );

@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, Feather } from '@expo/vector-icons';
 import { Book } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { useThemeContext } from '@/theme/ThemeContext';
@@ -39,6 +39,9 @@ interface ReaderControlsProps {
   onOpenTabs?: () => void;
   onOpenTTS?: () => void;
   onOpenThumbnails?: () => void;
+  onToggleAutoScroll?: () => void;
+  autoScrollStatus?: 'inactive' | 'running' | 'paused' | 'disabled';
+  autoScrollReason?: string;
 }
 
 export function ReaderControls({
@@ -58,6 +61,9 @@ export function ReaderControls({
   onOpenTabs,
   onOpenTTS,
   onOpenThumbnails,
+  onToggleAutoScroll,
+  autoScrollStatus = 'inactive',
+  autoScrollReason,
 }: ReaderControlsProps) {
   const activeTheme = READER_THEMES[themeName] || READER_THEMES.neutral;
   const { colors } = useThemeContext();
@@ -209,6 +215,51 @@ export function ReaderControls({
           >
             <Ionicons name="create-outline" size={22} color={iconColor} />
           </TouchableOpacity>
+
+          {onToggleAutoScroll && (
+            <TouchableOpacity
+              onPress={onToggleAutoScroll}
+              style={[
+                styles.iconButton,
+                autoScrollStatus === 'disabled' && { opacity: 0.38 },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                autoScrollStatus === 'disabled'
+                  ? 'Auto-Scroll unavailable'
+                  : autoScrollStatus === 'running'
+                    ? 'Auto-Scroll running'
+                    : autoScrollStatus === 'paused'
+                      ? 'Auto-Scroll paused'
+                      : 'Auto-Scroll'
+              }
+              accessibilityHint={autoScrollReason}
+              accessibilityState={{
+                disabled: autoScrollStatus === 'disabled',
+                selected: autoScrollStatus === 'running',
+              }}
+            >
+              <View
+                style={[
+                  styles.autoScrollBadge,
+                  autoScrollStatus === 'running' && {
+                    backgroundColor: `${accentColor}29`,
+                  },
+                  autoScrollStatus === 'paused' && {
+                    borderWidth: 1.5,
+                    borderColor: accentColor,
+                    opacity: 0.85,
+                  },
+                ]}
+              >
+                <Feather
+                  name="chevrons-down"
+                  size={21}
+                  color={autoScrollStatus === 'running' || autoScrollStatus === 'paused' ? accentColor : iconColor}
+                />
+              </View>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     </>
@@ -259,6 +310,13 @@ const styles = StyleSheet.create({
   iconButton: {
     width: 48,
     height: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  autoScrollBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
   },

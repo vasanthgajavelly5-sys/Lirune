@@ -35,6 +35,8 @@ import {
 } from '@/services/txt/chunkIndex';
 import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { getNativeFontFamily } from '@/theme/Typography';
+import { useScrollViewAutoScroll, type ScrollViewMetrics } from '@/hooks/useAutoScroll';
+import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
 import { logger } from '@/utils/logger';
 
 const TAG = 'TxtReaderView';
@@ -62,6 +64,9 @@ interface TxtReaderViewProps {
   targetCfi?: string | null;
   searchQuery?: string;
   onSearchResults?: (results: SearchResult[]) => void;
+  onContentTextChange?: (text: string) => void;
+  autoScroll?: AutoScrollCommand | null;
+  onAutoScrollEvent?: (event: AutoScrollWebViewEvent) => void;
 }
 
 export function TxtReaderView({
@@ -72,14 +77,21 @@ export function TxtReaderView({
   targetCfi,
   searchQuery,
   onSearchResults,
+  onContentTextChange,
+  autoScroll,
+  onAutoScrollEvent,
 }: TxtReaderViewProps) {
   const [chunkOffsets, setChunkOffsets] = useState<number[]>([]);
   const [currentChunkIndex, setCurrentChunkIndex] = useState<number>(0);
   const [chunkText, setChunkText] = useState<string>('');
+  useEffect(() => {
+    if (chunkText) onContentTextChange?.(chunkText);
+  }, [chunkText, onContentTextChange]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollMetricsRef = useRef<ScrollViewMetrics>({ scrollY: 0, contentHeight: 0, viewportHeight: 0 });
   const offsetsRef = useRef<number[]>([]);
   const fileSizeRef = useRef<number>(0);
   const isMountedRef = useRef(true);
@@ -374,6 +386,23 @@ export function TxtReaderView({
     [windowWidth]
   );
 
+  const handleReachChunkEnd = useCallback(() => {
+    if (currentChunkIndex + 1 < offsetsRef.current.length) {
+      goToChunk(currentChunkIndex + 1);
+      scrollMetricsRef.current.scrollY = 0;
+      return true;
+    }
+    return false;
+  }, [currentChunkIndex, goToChunk]);
+
+  useScrollViewAutoScroll(
+    scrollViewRef,
+    autoScroll,
+    scrollMetricsRef,
+    onAutoScrollEvent,
+    handleReachChunkEnd
+  );
+
   const panHandlers = useMemo(
     () =>
       PanResponder.create({
@@ -421,6 +450,21 @@ export function TxtReaderView({
       <View style={styles.scrollView} {...panHandlers}>
         <ScrollView
           ref={scrollViewRef}
+          onLayout={(e) => {
+            scrollMetricsRef.current.viewportHeight = e.nativeEvent.layout.height;
+          }}
+          onContentSizeChange={(_w, height) => {
+            scrollMetricsRef.current.contentHeight = height;
+          }}
+          onScroll={(e) => {
+            scrollMetricsRef.current.scrollY = e.nativeEvent.contentOffset.y;
+          }}
+          onScrollBeginDrag={() => {
+            if (autoScroll?.status === 'running') {
+              onAutoScrollEvent?.({ type: 'autoScrollState', status: 'paused', reason: 'Paused on manual scroll' });
+            }
+          }}
+          scrollEventThrottle={32}
           contentContainerStyle={[
             styles.scrollContent,
             { paddingHorizontal: Math.max(12, settings.margin) },

@@ -154,9 +154,29 @@
             <option value="title">Title (A–Z)</option>
             <option value="author">Author (A–Z)</option>
             <option value="type">Type (Format)</option>
+            <option value="series">Series reading order</option>
             <option value="progress">Reading Progress</option>
           </select>
+          <select id="group-select" class="glass-select" aria-label="Group books by">
+            <option value="none">No grouping</option>
+            <option value="format">Group by format</option>
+            <option value="series">Group by series</option>
+          </select>
+          <button id="library-select-btn" class="btn btn-glass" type="button">Select</button>
         </div>
+      </div>
+      <div id="library-batch-actions" class="library-batch-actions hidden" aria-live="polite">
+        <span id="library-batch-count">0 selected</span>
+        <button id="library-batch-select-all" class="btn btn-glass" type="button">Select all</button>
+        <select id="library-batch-collection" class="glass-select" aria-label="Choose collection for selected books">
+          <option value="">Add to collection…</option>
+        </select>
+        <button id="library-batch-add-collection" class="btn btn-glass" type="button">Add</button>
+        <input id="library-batch-tags" class="library-batch-tags" type="text" maxlength="2000" placeholder="Tags to add, comma separated" aria-label="Tags to add to selected books">
+        <button id="library-batch-add-tags" class="btn btn-glass" type="button">Add tags</button>
+        <button id="library-batch-finish" class="btn btn-glass" type="button">Mark finished</button>
+        <button id="library-batch-delete" class="btn btn-danger" type="button">Remove</button>
+        <button id="library-batch-exit" class="btn btn-glass" type="button">Done</button>
       </div>
 
       <div id="drop-zone" role="region" aria-labelledby="home-title">
@@ -293,6 +313,11 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
           </button>
 
+          <!-- Auto-Scroll -->
+          <button class="btn btn-glass icon-btn" id="auto-scroll-btn" title="Auto-Scroll" aria-label="Auto-Scroll" aria-pressed="false" data-autoscroll-state="inactive">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 13 12 18 17 13"/><polyline points="7 6 12 11 17 6"/></svg>
+          </button>
+
           <!-- Settings Drawer -->
           <button class="btn btn-glass icon-btn" id="settings-btn" title="Reading Settings (S)" aria-label="Open reading settings">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -359,6 +384,34 @@
       </div>
       <div class="tts-bar-divider" aria-hidden="true"></div>
       <button class="tts-bar-btn tts-close-btn" id="tts-close-btn" title="Close Read Aloud" aria-label="Close read aloud">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <!-- Floating Auto-Scroll Controller -->
+    <div id="auto-scroll-bar" class="auto-scroll-bar hidden" role="region" aria-label="Auto-Scroll controls" data-autoscroll-state="inactive">
+      <span class="autoscroll-status" aria-live="polite">
+        <span class="autoscroll-status-dot" aria-hidden="true"></span>
+        <span id="autoscroll-status-label">Ready</span>
+      </span>
+      <button class="tts-bar-btn tts-play-btn" id="autoscroll-play-btn" type="button" title="Start / Pause Auto-Scroll" aria-label="Start or pause Auto-Scroll" aria-pressed="false">
+        <svg id="autoscroll-play-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        <svg id="autoscroll-pause-icon" class="hidden" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+      </button>
+      <button class="tts-bar-btn" id="autoscroll-stop-btn" type="button" title="Stop Auto-Scroll" aria-label="Stop Auto-Scroll">
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+      </button>
+      <div class="tts-bar-divider" aria-hidden="true"></div>
+      <button class="tts-bar-btn" id="autoscroll-slower-btn" type="button" title="Slower ([)" aria-label="Decrease auto-scroll speed">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <input type="range" id="autoscroll-speed-slider" class="autoscroll-slider" min="10" max="300" step="5" value="55" aria-label="Auto-Scroll speed in pixels per second">
+      <span id="autoscroll-speed-value" class="autoscroll-speed-value" aria-live="polite">55 px/s</span>
+      <button class="tts-bar-btn" id="autoscroll-faster-btn" type="button" title="Faster (])" aria-label="Increase auto-scroll speed">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <div class="tts-bar-divider" aria-hidden="true"></div>
+      <button class="tts-bar-btn tts-close-btn" id="autoscroll-close-btn" type="button" title="Dismiss panel (keeps session)" aria-label="Dismiss Auto-Scroll panel">
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
@@ -433,7 +486,22 @@
       <button class="sel-action" id="sel-copy" title="Copy text" aria-label="Copy text">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
       </button>
+      <button class="sel-action sel-define-action" id="sel-define" title="Define selected word offline" aria-label="Define selected word offline">Define</button>
     </div>
+
+    <section id="dictionary-modal" role="dialog" aria-modal="true" aria-labelledby="dictionary-word" aria-hidden="true">
+      <button id="dictionary-close" type="button" aria-label="Close definition">×</button>
+      <h2 id="dictionary-word"></h2>
+      <p id="dictionary-part-of-speech"></p>
+      <p id="dictionary-definition"></p>
+      <p id="dictionary-synonyms"></p>
+      <div class="dictionary-actions">
+        <button class="btn btn-glass" id="dictionary-save-word" type="button">Save word</button>
+        <button class="btn btn-ghost" id="dictionary-review" type="button">Review saved words</button>
+        <button class="btn btn-ghost hidden" id="dictionary-back" type="button">Back to definition</button>
+      </div>
+      <div id="dictionary-vocabulary-list" class="dictionary-vocabulary-list hidden" aria-live="polite"></div>
+    </section>
 
     <!-- In-Book Search Overlay Modal -->
     <div id="search-overlay" role="dialog" aria-modal="true" aria-label="Search within book">
@@ -633,7 +701,7 @@
             <button class="stepper-btn" id="font-increase" type="button" aria-label="Increase font size">+</button>
           </div>
         </div>
-        <div class="font-grid" aria-label="Font family">
+        <div class="font-grid" id="font-grid" aria-label="Font family">
           <button class="font-opt active" data-font="Cormorant Garamond" style="font-family:'Cormorant Garamond',serif">
             Cormorant
             <span class="font-opt-name">Refined Book Serif</span>
@@ -662,6 +730,11 @@
             Publisher
             <span class="font-opt-name">Original EPUB</span>
           </button>
+        </div>
+        <div class="font-import-row">
+          <button class="secondary-btn" id="import-custom-font" type="button">Import font</button>
+          <input id="custom-font-input" type="file" accept=".ttf,.otf,.woff2,font/ttf,font/otf,font/woff2" hidden>
+          <span class="setting-hint">Stored locally on this device; TTF, OTF, or WOFF2, up to 8 MB.</span>
         </div>
         <div class="setting-subheading">Text alignment</div>
         <div class="alignment-grid" role="group" aria-label="Text alignment">
@@ -874,15 +947,15 @@
 
             <div class="settings-group">
               <div class="setting-section-title">Backup &amp; Export</div>
-              <p class="setting-hint">A backup holds your book details, collections, favourites, reading positions, highlights and notes. It does not contain the book files themselves, and nothing is uploaded anywhere.</p>
+              <p class="setting-hint">A portable backup packages available book files with your library details, collections, reading positions, annotations, settings, and imported fonts. It stays on your device until you choose where to save it.</p>
               <div class="storage-actions">
-                <button class="btn btn-ghost reset-settings-btn" id="backup-library-btn" type="button">Back up library</button>
+                <button class="btn btn-ghost reset-settings-btn" id="backup-library-btn" type="button">Export full backup (.zip)</button>
                 <button class="btn btn-ghost reset-settings-btn" id="export-annotations-btn" type="button">Export annotations</button>
                 <button class="btn btn-ghost reset-settings-btn" id="export-catalog-btn" type="button">Export catalog (JSON)</button>
               </div>
               <div class="storage-actions">
-                <label class="btn btn-ghost reset-settings-btn" for="restore-library-input">Restore from a backup</label>
-                <input id="restore-library-input" type="file" accept="application/json,.json" hidden>
+                <label class="btn btn-ghost reset-settings-btn" for="restore-library-input">Restore from a backup (.zip or .json)</label>
+                <input id="restore-library-input" type="file" accept="application/zip,.zip,application/json,.json" hidden>
               </div>
               <div id="restore-preview"></div>
             </div>
@@ -1018,9 +1091,13 @@
     <div class="modal-box">
       <div class="modal-header">
         <h2 id="details-title">Book Details</h2>
-        <button class="btn btn-glass icon-btn" id="close-details-btn" aria-label="Close details">
+        <div class="modal-header-actions">
+          <button class="btn btn-glass" id="details-edit-btn" type="button">Edit details</button>
+          <button class="btn btn-glass hidden" id="details-cancel-btn" type="button">Cancel</button>
+          <button class="btn btn-glass icon-btn" id="close-details-btn" aria-label="Close details">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
+          </button>
+        </div>
       </div>
       <div class="book-details-layout">
         <div class="book-details-cover-col">
@@ -1033,6 +1110,17 @@
           <div class="book-details-title" id="details-book-title">Title</div>
           <div class="book-details-author" id="details-book-author">Author</div>
           <p class="book-details-desc" id="details-book-desc">No description available for this volume.</p>
+          <div id="details-book-extras" class="book-details-extras"></div>
+          <div id="details-metadata-edit" class="book-details-edit hidden">
+            <label>Title<input id="details-edit-title" type="text" maxlength="500"></label>
+            <label>Author<input id="details-edit-author" type="text" maxlength="500"></label>
+            <label>Publisher<input id="details-edit-publisher" type="text" maxlength="500"></label>
+            <label>Series<input id="details-edit-series" type="text" maxlength="500"></label>
+            <label>Series number<input id="details-edit-series-index" type="number" min="0" step="any"></label>
+            <label>Custom tags<input id="details-edit-tags" type="text" maxlength="2000" placeholder="Separate tags with commas"></label>
+            <label>Description<textarea id="details-edit-description" maxlength="5000" rows="4"></textarea></label>
+            <label>Cover image<input id="details-edit-cover" type="file" accept="image/*"></label>
+          </div>
           <div class="book-details-meta">
             <div class="detail-kv">
               <span class="detail-key">Progress</span>
@@ -1048,6 +1136,7 @@
             </div>
           </div>
           <div class="modal-footer" style="padding:0; margin-top:auto; gap:10px;">
+            <button class="btn btn-accent hidden" id="details-save-btn" type="button">Save details</button>
             <button class="btn btn-danger" id="details-delete-btn">Remove Book</button>
             <button class="btn btn-accent" id="details-read-btn">Read Now</button>
           </div>
@@ -1299,6 +1388,10 @@
           <div class="shortcut-keys"><kbd class="kbd">F</kbd></div>
         </div>
         <div class="shortcut-row">
+          <span class="shortcut-desc">Toggle Auto-Scroll</span>
+          <div class="shortcut-keys"><kbd class="kbd">G</kbd></div>
+        </div>
+        <div class="shortcut-row">
           <span class="shortcut-desc">Library Search</span>
           <div class="shortcut-keys"><kbd class="kbd">Ctrl</kbd>+<kbd class="kbd">K</kbd></div>
         </div>
@@ -1372,6 +1465,7 @@
   <script src="js/reader/zoomControl.js"></script>
   <script src="js/reader/readerController.js"></script>
   <script src="js/readAloud.js"></script>
+  <script src="js/autoScroll.js"></script>
 <script src="js/library/backgroundQueue.js"></script>
 <script src="js/library.js"></script>
 <script src="js/settingsUI.js"></script>

@@ -18,7 +18,7 @@ jobs:
   validate-desktop:
     name: Desktop Validation (Node 22 / Windows)
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     if: github.ref_name != 'android'
     steps:
       - name: Checkout repository
@@ -33,6 +33,9 @@ jobs:
       - name: Clean install dependencies
         run: npm ci
 
+      - name: Install TypeScript compiler for desktop check
+        run: npm --prefix mobile ci --ignore-scripts
+
       - name: Lint and syntax checks
         run: npm run lint
 
@@ -42,6 +45,9 @@ jobs:
       - name: Modernization and deprecated API gate
         run: npm run check:modernization
 
+      - name: Auto-Scroll desktop unit tests
+        run: node --test test/unit/auto-scroll.test.js
+
       - name: Desktop test suite
         run: npm test
 
@@ -50,6 +56,9 @@ jobs:
 
       - name: Production dependency security audit
         run: node scripts/audit-prod.js
+
+      - name: Electron Desktop E2E tests (includes Auto-Scroll live CDP)
+        run: npm run test:e2e
 
       - name: Upload E2E failure screenshots
         if: failure()
@@ -102,14 +111,82 @@ jobs:
       - name: Verify PDF.js integrity
         run: npm --prefix mobile run check:pdfjs
 
+      - name: Auto-Scroll mobile unit and WebView script tests
+        working-directory: mobile
+        run: node --test tests/autoScroll.test.ts
+
       - name: Mobile test suite
         run: npm --prefix mobile test
 
       - name: Validate Windows/Android format catalogue
         run: npm run validate:formats
 
-      - name: Android native build
-        run: echo "NOT TESTED - native Android build is intentionally deferred; TypeScript validation is required."
-
       - name: Mobile production dependency audit
-        run: npm --prefix mobile audit --omit=dev --audit-level=critical
+        run: npm --prefix mobile audit --omit=dev --audit-level=high
+
+  build-android-debug:
+    name: Android Debug APK Build (JDK 17 / CMake / Gradle)
+    needs: [validate-mobile]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    if: github.ref_name != 'lirune-store-home'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: 'mobile/package-lock.json'
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cache Gradle packages and wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ runner.os }}-${{ hashFiles('mobile/package-lock.json', 'mobile/app.json', 'mobile/plugins/**') }}
+          restore-keys: |
+            gradle-android-${{ runner.os }}-
+
+      - name: Clean install mobile dependencies
+        run: npm --prefix mobile ci
+
+      - name: Generate PDF.js assets
+        run: npm --prefix mobile run gen:pdfjs
+
+      - name: Prebuild native Android project
+        working-directory: mobile
+        run: npx expo prebuild --no-install --platform android
+
+      - name: Verify Android SDK and Ninja toolchain on runner
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          which ninja cmake || true
+
+      - name: Run Android Gradle unit tests and assemble Debug APK
+        working-directory: mobile/android
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Verify Debug APK artifact and native ABIs
+        run: |
+          APK="mobile/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
+          unzip -l "$APK" | grep -E "lib/(arm64-v8a|x86_64)/libreanimated\.so"
+
+      - name: Upload Android Debug APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error

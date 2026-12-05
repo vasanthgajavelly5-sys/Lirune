@@ -101,7 +101,16 @@ const LegacySpreadsheetAdapter = (() => {
         else if (record.type === 0x0203 && data.length >= 14) value = new DataView(data.buffer, data.byteOffset + 6, 8).getFloat64(0, true);
         else if (record.type === 0x027E && data.length >= 10) {
           const raw = u32(data, 6);
-          value = raw & 1 ? raw >> 2 : `0x${(raw >>> 2).toString(16)}`;
+          let num;
+          if (raw & 2) {
+            num = raw >> 2;
+          } else {
+            const buf = new ArrayBuffer(8);
+            const dv = new DataView(buf);
+            dv.setUint32(4, raw & ~3, true);
+            num = dv.getFloat64(0, true);
+          }
+          value = raw & 1 ? num / 100 : num;
         } else if (record.type === 0x0205 && data.length >= 8) value = data[6] ? 'TRUE' : 'FALSE';
         else if (record.type === 0x0006 && data.length >= 14) value = new DataView(data.buffer, data.byteOffset + 6, 8).getFloat64(0, true);
         else continue;

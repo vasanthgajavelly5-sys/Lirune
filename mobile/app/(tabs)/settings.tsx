@@ -12,6 +12,8 @@ import {
   ScrollView,
   TouchableOpacity,
   Switch,
+  TextInput,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,16 +26,19 @@ import {
 } from '@/state/settingsStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useThemeContext } from '@/theme/ThemeContext';
-import { READER_THEMES } from '@/theme/Colors';
+import { ACCENT_PRESET_SWATCHES, READER_THEMES } from '@/theme/Colors';
 import { READER_FONTS, getNativeFontFamily } from '@/theme/Typography';
 import { ReaderThemeName } from '@/models/Book';
-import { fileStorage } from '@/services/storage/FileStorage';
+import { fileStorage, type StorageIntegrityReport } from '@/services/storage/FileStorage';
+import { BackupService } from '@/services/storage/BackupService';
 import { getBookRepository } from '@/repositories';
 import { logger } from '@/utils/logger';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
 import { LiruneDialog } from '@/components/LiruneDialog';
 import { LiruneToast } from '@/components/LiruneToast';
 import { WelcomeGuideModal } from '@/components/WelcomeGuideModal';
+import { fontService, type CustomFont } from '@/services/fonts/FontService';
+import { DictionaryService } from '@/services/dictionary/DictionaryService';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -42,9 +47,11 @@ export default function SettingsScreen() {
 
   const {
     appTheme,
+    accentColor,
     readerSettings,
     accessibility,
     setAppTheme,
+    setAccentColor,
     updateReaderSettings,
     resetReaderSettings,
     updateAccessibility,
@@ -72,14 +79,88 @@ export default function SettingsScreen() {
     message: '',
   });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [accentDraft, setAccentDraft] = useState(accentColor);
+  const [customFonts, setCustomFonts] = useState<CustomFont[]>([]);
+  const [userDictionaries, setUserDictionaries] = useState<{ id: string; name: string; entryCount: number }[]>([]);
+  const [integrityReport, setIntegrityReport] = useState<StorageIntegrityReport | null>(null);
+
+  useEffect(() => setAccentDraft(accentColor), [accentColor]);
 
   useEffect(() => {
     async function fetchStorage() {
       const stats = await fileStorage.getStorageUsage();
       setStorageStats(stats);
+      const fonts = await fontService.getCustomFonts();
+      setCustomFonts(fonts);
+      await DictionaryService.hydrateUserDictionaries();
+      setUserDictionaries(DictionaryService.getUserDictionaries());
     }
     fetchStorage();
   }, []);
+
+  const handleImportDictionary = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/json', 'application/zip', '*/*'],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const bytes = new Uint8Array(await fileStorage.readAsArrayBuffer(asset.uri));
+      const pack = await DictionaryService.importDictionaryPack(asset.name || 'dictionary.json', bytes);
+      setUserDictionaries(DictionaryService.getUserDictionaries());
+      setToastMessage(`Imported dictionary "${pack.name}" (${pack.entryCount} entries).`);
+    } catch (err) {
+      logger.error('SettingsScreen', 'Dictionary import failed', err);
+      setToastMessage(err instanceof Error ? err.message : 'Could not import dictionary pack.');
+    }
+  };
+
+  const handleRemoveDictionary = async (id: string) => {
+    await DictionaryService.removeUserDictionary(id);
+    setUserDictionaries(DictionaryService.getUserDictionaries());
+  };
+
+  const handleImportFont = async () => {
+    try {
+      const font = await fontService.importFont();
+      if (!font) return;
+      setCustomFonts(await fontService.getCustomFonts());
+      await fontService.prepareFontForReader(font.id);
+      await updateReaderSettings({ fontFamily: `custom-font:${font.id}` });
+      setToastMessage(`“${font.name}” is now the reader typeface.`);
+    } catch (err) {
+      logger.error('SettingsScreen', 'Custom font import failed', err);
+      setToastMessage(err instanceof Error ? err.message : 'Could not import that font.');
+    }
+  };
+
+  const handleRemoveFont = (font: CustomFont) => {
+    Alert.alert('Remove custom font?', `Remove “${font.name}” from this device?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => {
+        void (async () => {
+          await fontService.removeFont(font.id);
+          const fonts = await fontService.getCustomFonts();
+          setCustomFonts(fonts);
+          if (readerSettings.fontFamily === `custom-font:${font.id}`) await updateReaderSettings({ fontFamily: 'Serif' });
+        })().catch((err) => {
+          logger.error('SettingsScreen', 'Custom font removal failed', err);
+          setToastMessage('Could not remove that font.');
+        });
+      } },
+    ]);
+  };
+
+  const handleSelectFont = async (font: CustomFont) => {
+    try {
+      await fontService.prepareFontForReader(font.id);
+      await updateReaderSettings({ fontFamily: `custom-font:${font.id}` });
+    } catch (err) {
+      logger.error('SettingsScreen', 'Custom font could not be loaded', err);
+      setToastMessage(err instanceof Error ? err.message : 'Could not load that font.');
+    }
+  };
 
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return '0 B';
@@ -110,17 +191,59 @@ export default function SettingsScreen() {
     }
   };
 
+  const handleExportZipBackup = async () => {
+    try {
+      const fonts = await fontService.getCustomFonts();
+      const { zipBase64, bundle } = await BackupService.exportOfflineBundleZip({
+        readBookBytes: async (book) => {
+          const source = book.filePath || book.uri;
+          if (!source) return null;
+          return new Uint8Array(await fileStorage.readAsArrayBuffer(source));
+        },
+        listCustomFonts: async () => fonts,
+        readFontBase64: async (fontUri) => fileStorage.readAsBase64(fontUri),
+      });
+      const stamp = new Date().toISOString().slice(0, 10);
+      const path = await fileStorage.writeBase64ExportFile(`lirune-full-backup-${stamp}.zip`, zipBase64);
+      const size = await fileStorage.getFileSize(path);
+      setDialogInfo({
+        visible: true,
+        title: 'Full Backup Exported',
+        message: `Saved ${formatBytes(size)} (${bundle.bookFiles.length} books, ${bundle.fontFiles.length} fonts) to:\n\n${path}`,
+        confirmText: 'Done',
+      });
+    } catch (err) {
+      logger.error('SettingsScreen', 'Full ZIP backup failed', err);
+      setToastMessage(err instanceof Error ? err.message : 'Failed to create full ZIP backup.');
+    }
+  };
+
   const handleImportData = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/json', 'text/plain', '*/*'],
+        type: ['application/json', 'application/zip', 'text/plain', '*/*'],
         copyToCacheDirectory: true,
         base64: false,
       });
       if (result.canceled || !result.assets || result.assets.length === 0) {
         return;
       }
-      const json = await fileStorage.readAsString(result.assets[0].uri);
+      const asset = result.assets[0];
+      if (/\.zip$/i.test(asset.name || '')) {
+        const bytes = new Uint8Array(await fileStorage.readAsArrayBuffer(asset.uri));
+        const restored = await BackupService.importOfflineBundleZip(bytes, {
+          saveBookBase64: (bookId, ext, base64) => fileStorage.saveRestoredBookBase64(bookId, ext, base64),
+          deleteBookFile: (destPath) => fileStorage.deleteBookFiles(destPath),
+          saveCustomFont: async (id, name, ext, base64) => {
+            await fontService.importFontFromBase64(id, name, ext, base64);
+          },
+        });
+        setCustomFonts(await fontService.getCustomFonts());
+        await loadLibrary();
+        setToastMessage(`Restored ${restored.filesRestored} books, ${restored.fontsRestored} fonts.`);
+        return;
+      }
+      const json = await fileStorage.readAsString(asset.uri);
       const repo = getBookRepository();
       await repo.importData?.(json);
       await loadLibrary();
@@ -129,6 +252,44 @@ export default function SettingsScreen() {
       logger.error('SettingsScreen', 'Import failed', err);
       setToastMessage('That file could not be restored as library data.');
     }
+  };
+
+  const handleScanStorage = async () => {
+    try {
+      const report = await fileStorage.scanStorageIntegrity();
+      setIntegrityReport(report);
+      const orphanCount = report.orphanBookFiles.length + report.orphanCoverFiles.length;
+      Alert.alert(
+        'Storage check complete',
+        `${report.missingBookIds.length} missing book files and ${orphanCount} orphaned files found.`
+      );
+    } catch (err) {
+      logger.error('SettingsScreen', 'Storage integrity scan failed', err);
+      setToastMessage('Could not scan managed storage.');
+    }
+  };
+
+  const handleCleanupStorage = () => {
+    if (!integrityReport) return;
+    const candidateCount = integrityReport.orphanBookFiles.length + integrityReport.orphanCoverFiles.length;
+    if (candidateCount === 0) {
+      setToastMessage('No orphaned files to remove.');
+      return;
+    }
+    Alert.alert('Remove orphaned files?', `Delete ${candidateCount} unreferenced book and cover files?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => {
+        void (async () => {
+          const removed = await fileStorage.cleanupStorageOrphans(integrityReport);
+          setIntegrityReport(null);
+          setStorageStats(await fileStorage.getStorageUsage());
+          setToastMessage(`Removed ${removed} orphaned files.`);
+        })().catch((err) => {
+          logger.error('SettingsScreen', 'Storage cleanup failed', err);
+          setToastMessage('Could not clean up orphaned files.');
+        });
+      } },
+    ]);
   };
 
   const handleClearDataConfirmed = async () => {
@@ -168,6 +329,7 @@ export default function SettingsScreen() {
     { id: 'author', label: 'Author' },
     { id: 'added', label: 'Date Added' },
     { id: 'progress', label: 'Progress' },
+    { id: 'format', label: 'Format' },
   ] as const;
 
   return (
@@ -232,6 +394,45 @@ export default function SettingsScreen() {
                 </TouchableOpacity>
               );
             })}
+          </View>
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+          <Text style={[styles.rowLabel, { color: colors.text, marginBottom: 8 }]}>Accent Color</Text>
+          <View style={styles.accentPickerRow}>
+            {ACCENT_PRESET_SWATCHES.map((color) => {
+              const selected = accentColor.toLowerCase() === color.toLowerCase();
+              return (
+                <TouchableOpacity
+                  key={color}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`Accent ${color}`}
+                  style={[styles.accentSwatch, { backgroundColor: color, borderColor: selected ? colors.text : colors.borderSubtle }]}
+                  onPress={() => void setAccentColor(color)}
+                >
+                  {selected && <Ionicons name="checkmark" size={16} color={colors.accentForeground} />}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <View style={styles.accentCustomRow}>
+            <TextInput
+              value={accentDraft}
+              onChangeText={setAccentDraft}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={7}
+              placeholder="#RRGGBB"
+              placeholderTextColor={colors.textMuted}
+              accessibilityLabel="Custom accent hex color"
+              style={[styles.accentInput, { color: colors.text, backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
+            />
+            <TouchableOpacity
+              style={[styles.accentApplyButton, { backgroundColor: /^#[\da-f]{6}$/i.test(accentDraft) ? colors.accent : colors.surfaceElevated }]}
+              disabled={!/^#[\da-f]{6}$/i.test(accentDraft)}
+              onPress={() => void setAccentColor(accentDraft.toUpperCase())}
+            >
+              <Text style={{ color: /^#[\da-f]{6}$/i.test(accentDraft) ? colors.accentForeground : colors.textMuted, fontWeight: '700', fontSize: 12 }}>Apply</Text>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -326,6 +527,32 @@ export default function SettingsScreen() {
               );
             })}
           </View>
+          <View style={styles.customFontHeader}>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>My Fonts</Text>
+            <TouchableOpacity
+              style={[styles.importFontButton, { borderColor: colors.borderSubtle }]}
+              onPress={() => void handleImportFont()}
+              accessibilityLabel="Import a TTF or OTF font"
+            >
+              <Ionicons name="add" size={16} color={colors.accent} />
+              <Text style={[styles.fontChipText, { color: colors.accent }]}>Import</Text>
+            </TouchableOpacity>
+          </View>
+          {customFonts.length > 0 ? customFonts.map((font) => {
+            const selected = readerSettings.fontFamily === `custom-font:${font.id}`;
+            return (
+              <View key={font.id} style={[styles.customFontRow, { borderColor: selected ? colors.accent : colors.borderSubtle }]}>
+                <TouchableOpacity style={styles.customFontSelect} onPress={() => void handleSelectFont(font)}>
+                  <Ionicons name="text-outline" size={17} color={selected ? colors.accent : colors.textMuted} />
+                  <Text style={[styles.rowLabel, { color: selected ? colors.accent : colors.text }]} numberOfLines={1}>{font.name}</Text>
+                  {selected && <Ionicons name="checkmark-circle" size={17} color={colors.accent} />}
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => handleRemoveFont(font)} accessibilityLabel={`Remove ${font.name}`} hitSlop={8}>
+                  <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
+                </TouchableOpacity>
+              </View>
+            );
+          }) : <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>Import a local TTF or OTF file to use it offline.</Text>}
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
@@ -734,17 +961,63 @@ export default function SettingsScreen() {
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
+          <TouchableOpacity style={styles.actionRow} onPress={() => void handleScanStorage()}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text }}>Check Storage Integrity</Text>
+              {integrityReport && <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {integrityReport.missingBookIds.length} missing · {integrityReport.orphanBookFiles.length + integrityReport.orphanCoverFiles.length} orphaned
+              </Text>}
+            </View>
+            <Ionicons name="scan-outline" size={18} color={colors.accent} />
+          </TouchableOpacity>
+          {integrityReport && (integrityReport.orphanBookFiles.length + integrityReport.orphanCoverFiles.length > 0) && (
+            <TouchableOpacity style={styles.actionRow} onPress={handleCleanupStorage}>
+              <Text style={{ color: colors.error }}>Remove Orphaned Files</Text>
+              <Ionicons name="trash-outline" size={18} color={colors.error} />
+            </TouchableOpacity>
+          )}
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
           <TouchableOpacity style={styles.actionRow} onPress={handleExportData}>
-            <Text style={{ color: colors.text }}>Backup / Export Library Data</Text>
+            <Text style={{ color: colors.text }}>Backup / Export Library Metadata (.json)</Text>
             <Ionicons name="download-outline" size={18} color={colors.accent} />
           </TouchableOpacity>
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
+          <TouchableOpacity style={styles.actionRow} onPress={() => void handleExportZipBackup()}>
+            <Text style={{ color: colors.text }}>Full Offline Backup (.zip with books &amp; fonts)</Text>
+            <Ionicons name="archive-outline" size={18} color={colors.accent} />
+          </TouchableOpacity>
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
           <TouchableOpacity style={styles.actionRow} onPress={handleImportData}>
-            <Text style={{ color: colors.text }}>Restore Library From Backup</Text>
+            <Text style={{ color: colors.text }}>Restore From Backup (.json or .zip)</Text>
             <Ionicons name="cloud-upload-outline" size={18} color={colors.accent} />
           </TouchableOpacity>
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
+          <TouchableOpacity style={styles.actionRow} onPress={() => void handleImportDictionary()}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text }}>Import Offline Dictionary (.json / StarDict .zip)</Text>
+              {userDictionaries.length > 0 && (
+                <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                  {userDictionaries.length} custom pack{userDictionaries.length === 1 ? '' : 's'} installed
+                </Text>
+              )}
+            </View>
+            <Ionicons name="book-outline" size={18} color={colors.accent} />
+          </TouchableOpacity>
+
+          {userDictionaries.map((pack) => (
+            <TouchableOpacity key={pack.id} style={styles.actionRow} onPress={() => void handleRemoveDictionary(pack.id)}>
+              <Text style={{ color: colors.textSecondary }}>{pack.name} ({pack.entryCount.toLocaleString()} words)</Text>
+              <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
+            </TouchableOpacity>
+          ))}
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
@@ -933,6 +1206,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 8,
   },
+  accentPickerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  accentSwatch: {
+    width: 30,
+    height: 30,
+    borderWidth: 2,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  accentCustomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  accentInput: {
+    flex: 1,
+    height: 38,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+  },
+  accentApplyButton: {
+    minWidth: 64,
+    height: 38,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   segmentedRowSmall: {
     flexDirection: 'row',
     borderRadius: 8,
@@ -968,6 +1273,38 @@ const styles = StyleSheet.create({
   fontChipCat: {
     fontSize: 9,
     textTransform: 'uppercase',
+  },
+  customFontHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+  },
+  importFontButton: {
+    minHeight: 32,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  customFontRow: {
+    minHeight: 42,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  customFontSelect: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    marginRight: 8,
   },
   themePaletteRow: {
     flexDirection: 'row',

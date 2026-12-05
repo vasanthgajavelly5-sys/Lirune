@@ -6,9 +6,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { READER_WEBVIEW_PROPS } from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, withReaderCsp} from '@/services/security/webviewPolicy';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 import { SELECTION_WATCHER_JS, parseSelectionMessage, type SelectionPayload } from '@/services/reader/selectionBridge';
+import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
+import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
 import { Book, ReaderSettings, TOCItem, SearchResult } from '@/models/Book';
 import { fileStorage } from '@/services/storage/FileStorage';
 import { READER_THEMES } from '@/theme/Colors';
@@ -28,6 +30,9 @@ interface Fb2ReaderViewProps {
   searchQuery?: string;
   onSearchResults?: (results: SearchResult[]) => void;
   onSelectionChange?: (selection: SelectionPayload) => void;
+  onContentTextChange?: (html: string) => void;
+  autoScroll?: AutoScrollCommand | null;
+  onAutoScrollEvent?: (event: AutoScrollWebViewEvent) => void;
 }
 
 export function Fb2ReaderView({
@@ -40,8 +45,14 @@ export function Fb2ReaderView({
   searchQuery,
   onSearchResults,
   onSelectionChange,
+  onContentTextChange,
+  autoScroll,
+  onAutoScrollEvent,
 }: Fb2ReaderViewProps) {
   const [renderedHtml, setRenderedHtml] = useState<string>('');
+  useEffect(() => {
+    if (renderedHtml) onContentTextChange?.(renderedHtml);
+  }, [renderedHtml, onContentTextChange]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const webViewRef = useRef<WebView>(null);
 
@@ -339,6 +350,13 @@ export function Fb2ReaderView({
     }
   };
 
+  const { onMessage: handleAutoScrollMessage, syncAutoScrollOnLoad } = useWebViewAutoScroll(
+    webViewRef,
+    autoScroll,
+    onAutoScrollEvent,
+    handleMessage
+  );
+
   if (isLoading) {
     return (
       <View style={[styles.centered, { backgroundColor: palette.bg }]}>
@@ -352,9 +370,10 @@ export function Fb2ReaderView({
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: styledHtml }}
+        source={{ html: withReaderCsp(styledHtml) }}
         style={{ backgroundColor: palette.bg }}
-        onMessage={handleMessage}
+        onMessage={handleAutoScrollMessage}
+        onLoadEnd={syncAutoScrollOnLoad}
         scrollEnabled={true}
         showsVerticalScrollIndicator={false}
       />

@@ -75,6 +75,19 @@ test('Format Detection - Magic Byte Signatures', async () => {
   assert.equal(txtDetect.source, 'signature');
 });
 
+test('Format Detection - readable structured text keeps its extension-specific reader', async () => {
+  const text = toArrayBuffer(Buffer.from('Subject: update\nBEGIN:VCALENDAR\nAlice,42\n', 'utf8'));
+  for (const [name, expected] of [
+    ['table.csv', 'csv'], ['table.tsv', 'tsv'], ['data.json', 'json'],
+    ['config.yaml', 'yaml'], ['trace.log', 'log'], ['message.eml', 'eml'],
+    ['page.mhtml', 'mht'], ['mailbox.mbox', 'mbox'], ['person.vcf', 'vcf'],
+    ['event.ics', 'ics'],
+  ]) {
+    const detected = await BookFormat.detect(name, text);
+    assert.equal(detected.id, expected, `${name} should not be hijacked by the plain-text fallback`);
+  }
+});
+
 test('Format Detection - ZIP Container Disambiguation', async () => {
   // 1. Synthetic EPUB (contains META-INF/container.xml)
   const epubZip = new JSZip();

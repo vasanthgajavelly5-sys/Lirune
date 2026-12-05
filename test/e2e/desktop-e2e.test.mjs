@@ -349,6 +349,69 @@ try {
   console.log('  Navigation Result:', navRes);
   assert.ok(navRes.ok, 'Navigation calls should execute without unhandled error');
 
+  // STEP 6b: Auto-Scroll Real Electron UI & Scrolled Engine Verification
+  console.log('[7b/9] Testing Auto-Scroll UI, Speed Controls & Scrolled Container...');
+  const autoScrollRes = await cdp.eval(`
+    const lines = Array.from({ length: 120 }, (_, i) => 'Line ' + (i + 1) + ' of Lirune Auto-Scroll verification text.').join('\\n\\n');
+    const txtBytes = new TextEncoder().encode(lines);
+    const savedTxt = await window.noveraDesktop.saveBookToStorage('autoscroll-check.txt', txtBytes.buffer, null);
+    const txtBook = {
+      id: 'e2e-txt-autoscroll',
+      title: 'Auto-Scroll E2E TXT',
+      author: 'QA Harness',
+      originalName: 'autoscroll-check.txt',
+      format: 'txt',
+      storageId: savedTxt.storageId,
+      fingerprint: savedTxt.fingerprint,
+      fileSize: txtBytes.byteLength
+    };
+    await Reader.open(txtBook);
+    const initialBtnDisabled = document.getElementById('auto-scroll-btn')?.disabled;
+    const started = AutoScroll.start();
+    const runningState = AutoScroll.getState();
+    AutoScroll.setSpeed(180);
+    await new Promise(r => setTimeout(r, 280));
+    const afterScrollTop = document.querySelector('.doc-viewport')?.scrollTop || 0;
+    const barVisibleRunning = !document.getElementById('auto-scroll-bar')?.classList.contains('hidden');
+    AutoScroll.pause('E2E pause check');
+    const pausedTop = document.querySelector('.doc-viewport')?.scrollTop || 0;
+    await new Promise(r => setTimeout(r, 120));
+    const afterPauseTop = document.querySelector('.doc-viewport')?.scrollTop || 0;
+    AutoScroll.hidePanel();
+    const stateWhileDismissed = AutoScroll.getState();
+    AutoScroll.stop();
+    const stoppedState = AutoScroll.getState();
+    // Paginated EPUB disables Auto-Scroll honestly
+    await ReaderSettings.setSetting('flow', 'paginated');
+    const epubBook = await NoveraDB.getBook('e2e-test-book-1');
+    await Reader.open(epubBook);
+    const paginatedDisabled = document.getElementById('auto-scroll-btn')?.disabled;
+    return {
+      initialBtnDisabled,
+      started,
+      runningStatus: runningState.status,
+      afterScrollTop,
+      barVisibleRunning,
+      pausedTop,
+      afterPauseTop,
+      dismissedPanel: stateWhileDismissed.panelVisible,
+      dismissedStatus: stateWhileDismissed.status,
+      stoppedStatus: stoppedState.status,
+      paginatedDisabled
+    };
+  `);
+  console.log('  Auto-Scroll E2E Result:', autoScrollRes);
+  assert.equal(autoScrollRes.initialBtnDisabled, false);
+  assert.equal(autoScrollRes.started, true);
+  assert.equal(autoScrollRes.runningStatus, 'running');
+  assert.ok(autoScrollRes.afterScrollTop > 5, 'Real Electron TXT viewport must advance scrollTop while Auto-Scroll runs');
+  assert.equal(autoScrollRes.barVisibleRunning, true);
+  assert.equal(autoScrollRes.afterPauseTop, autoScrollRes.pausedTop, 'Paused Auto-Scroll must not move');
+  assert.equal(autoScrollRes.dismissedPanel, false);
+  assert.equal(autoScrollRes.dismissedStatus, 'paused', 'Dismissing panel must preserve active session');
+  assert.equal(autoScrollRes.stoppedStatus, 'inactive');
+  assert.equal(autoScrollRes.paginatedDisabled, true, 'Paginated EPUB must disable Auto-Scroll');
+
   // STEP 7: Unsupported Format (.exe) & Corrupt Archive Validation & Graceful Rejection
   console.log('[8/9] Testing Unsupported Format & Corrupt Archive Validation & Graceful Rejection...');
   const rejectRes = await cdp.eval(`

@@ -466,7 +466,9 @@ const MobiAdapter = (() => {
         html: i === 0 ? html : ''
       }));
     }
-    const safeHtml = typeof DocumentAdapter !== 'undefined' && DocumentAdapter.sanitizeHtml ? DocumentAdapter.sanitizeHtml(html) : html;
+    const safeHtml = typeof DocumentAdapter !== 'undefined' && DocumentAdapter.sanitizeHtml
+      ? DocumentAdapter.sanitizeHtml(html, { allowRemote: false })
+      : '';
     const parsed = new DOMParser().parseFromString(safeHtml, 'text/html');
     const body = parsed.body;
     if (!body || !body.textContent.trim()) {

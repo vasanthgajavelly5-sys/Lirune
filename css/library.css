@@ -803,12 +803,57 @@ button.home-visual-caption-icon:focus-visible {
   font-weight: 500;
 }
 
+.library-batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 clamp(var(--sp-5), 4vw, var(--sp-10)) var(--sp-4);
+}
+.library-batch-actions #library-batch-count {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  margin-right: var(--sp-1);
+}
+.library-batch-tags {
+  min-width: 180px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  font: inherit;
+  font-size: 0.8rem;
+}
+.library-batch-tags:focus { outline: 2px solid var(--border-accent); }
+
 /* ── Book Card (grid mode) ───────────────────────────────── */
 .book-card {
   cursor: pointer;
   animation: cardIn var(--dur-normal) var(--ease-out);
   user-select: none;
   -webkit-user-select: none;
+}
+.book-card.is-selected .card-cover-wrap {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.card-selection-mark {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 4;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid rgba(255,255,255,.65);
+  font-size: 0.875rem;
+  font-weight: 800;
 }
 
 @keyframes cardIn {

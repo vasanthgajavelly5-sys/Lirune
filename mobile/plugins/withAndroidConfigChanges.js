@@ -34,6 +34,11 @@ function addConfigChanges(androidManifest) {
     if (!merged.includes(change)) merged.push(change);
   }
   activity.$['android:configChanges'] = merged.join('|');
+  const application = androidManifest.manifest.application?.[0];
+  if (application) {
+    application.$ = application.$ || {};
+    application.$['android:allowBackup'] = 'false';
+  }
   return androidManifest;
 }
 

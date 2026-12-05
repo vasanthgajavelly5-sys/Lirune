@@ -38,6 +38,9 @@ export interface ReaderDocumentInput {
   lineHeight: number;
   alignment: string;
   paragraphSpacing: number;
+  letterSpacing?: number;
+  wordSpacing?: number;
+  hyphenation?: boolean;
   layout: ReaderLayout;
   /** Two reading columns side by side (tablet, paginated mode). */
   twoColumn: boolean;
@@ -146,6 +149,10 @@ export function readerCss(input: ReaderDocumentInput): string {
       font-size: ${input.fontSize}px;
       line-height: ${input.lineHeight};
       text-align: ${input.alignment};
+      letter-spacing: ${input.letterSpacing ?? 0}em;
+      word-spacing: ${input.wordSpacing ?? 0}em;
+      -webkit-hyphens: ${input.hyphenation ? 'auto' : 'manual'};
+      hyphens: ${input.hyphenation ? 'auto' : 'manual'};
       ${input.mode === 'paginated' ? 'height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none;' : 'overflow-x: hidden;'}
     }
 

@@ -455,9 +455,9 @@ export interface SearchResult {
 }
 
 export type ViewMode = 'grid' | 'list' | 'compact';
-export type SortCriterion = 'recent' | 'title' | 'author' | 'progress' | 'added';
+export type SortCriterion = 'recent' | 'title' | 'author' | 'progress' | 'added' | 'format' | 'series';
 export type SortDirection = 'asc' | 'desc';
-export type FilterType = 'all' | 'reading' | 'favorites';
+export type FilterType = 'all' | 'reading' | 'favorites' | 'unread' | 'finished';
 
 export interface LibraryPreferences {
   viewMode: ViewMode;
@@ -489,6 +489,9 @@ export interface ReaderSettings {
   fontFamily: string; // 'System', 'Serif', 'Sans-Serif', 'Monospace', 'Georgia'
   lineHeight: number; // 1.2 - 2.4, default 1.6
   paragraphSpacing: number; // 0.4 - 2.5, default 1.0 (em)
+  letterSpacing?: number; // -0.05 - 0.3 em
+  wordSpacing?: number; // -0.1 - 0.5 em
+  hyphenation?: boolean;
   margin: number; // 2 - 32, default 20 (standard)
   flow: 'paginated' | 'scrolled';
   alignment: 'left' | 'center' | 'right' | 'justify';
@@ -508,6 +511,10 @@ export interface ReaderSettings {
   scrollEngineCache?: boolean;
   /** Skip expensive layout animations and transitions for lower-powered devices. */
   performanceMode?: boolean;
+  /** Default Auto-Scroll speed in logical px/s (10 - 300). */
+  autoScrollSpeed?: number;
+  /** Remember Auto-Scroll speed changes made during reading sessions. */
+  autoScrollRememberSpeed?: boolean;
 }
 
 /** Narrowest brightness the edge gesture can dial down to. */
@@ -525,6 +532,9 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   fontFamily: 'Serif',
   lineHeight: 1.6,
   paragraphSpacing: 1.0,
+  letterSpacing: 0,
+  wordSpacing: 0,
+  hyphenation: false,
   margin: 20, // Standard margins by default (was 12 = compact)
   flow: 'paginated',
   alignment: 'left',
@@ -534,6 +544,8 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   keepScreenAwake: true,
   scrollEngineCache: false,
   performanceMode: false,
+  autoScrollSpeed: 55,
+  autoScrollRememberSpeed: true,
 };
 
 const VALID_THEMES = new Set([
@@ -559,6 +571,13 @@ export function validateReaderSettings(raw: any): ReaderSettings {
   const paragraphSpacing = typeof raw.paragraphSpacing === 'number' && Number.isFinite(raw.paragraphSpacing) && raw.paragraphSpacing >= 0.2 && raw.paragraphSpacing <= 3.0
     ? Number(raw.paragraphSpacing.toFixed(2))
     : DEFAULT_READER_SETTINGS.paragraphSpacing;
+  const letterSpacing = typeof raw.letterSpacing === 'number' && Number.isFinite(raw.letterSpacing) && raw.letterSpacing >= -0.05 && raw.letterSpacing <= 0.3
+    ? Number(raw.letterSpacing.toFixed(2))
+    : 0;
+  const wordSpacing = typeof raw.wordSpacing === 'number' && Number.isFinite(raw.wordSpacing) && raw.wordSpacing >= -0.1 && raw.wordSpacing <= 0.5
+    ? Number(raw.wordSpacing.toFixed(2))
+    : 0;
+  const hyphenation = typeof raw.hyphenation === 'boolean' ? raw.hyphenation : false;
   const margin = typeof raw.margin === 'number' && Number.isFinite(raw.margin) && raw.margin >= 2 && raw.margin <= 48
     ? Math.round(raw.margin)
     : DEFAULT_READER_SETTINGS.margin;
@@ -572,6 +591,12 @@ export function validateReaderSettings(raw: any): ReaderSettings {
   const keepScreenAwake = typeof raw.keepScreenAwake === 'boolean' ? raw.keepScreenAwake : (DEFAULT_READER_SETTINGS.keepScreenAwake ?? true);
   const scrollEngineCache = typeof raw.scrollEngineCache === 'boolean' ? raw.scrollEngineCache : false;
   const performanceMode = typeof raw.performanceMode === 'boolean' ? raw.performanceMode : false;
+  const autoScrollSpeed = typeof raw.autoScrollSpeed === 'number' && Number.isFinite(raw.autoScrollSpeed)
+    ? Math.min(300, Math.max(10, Math.round(raw.autoScrollSpeed)))
+    : (DEFAULT_READER_SETTINGS.autoScrollSpeed ?? 55);
+  const autoScrollRememberSpeed = typeof raw.autoScrollRememberSpeed === 'boolean'
+    ? raw.autoScrollRememberSpeed
+    : (DEFAULT_READER_SETTINGS.autoScrollRememberSpeed ?? true);
 
   return {
     theme,
@@ -579,6 +604,9 @@ export function validateReaderSettings(raw: any): ReaderSettings {
     fontFamily,
     lineHeight,
     paragraphSpacing,
+    letterSpacing,
+    wordSpacing,
+    hyphenation,
     margin,
     flow,
     alignment,
@@ -588,6 +616,8 @@ export function validateReaderSettings(raw: any): ReaderSettings {
     keepScreenAwake,
     scrollEngineCache,
     performanceMode,
+    autoScrollSpeed,
+    autoScrollRememberSpeed,
   };
 }
 
@@ -628,4 +658,4 @@ export type AppThemeOption = 'dark' | 'light' | 'system';
 export function validateAppTheme(raw: any): AppThemeOption {
   if (raw === 'dark' || raw === 'light' || raw === 'system') return raw;
   return 'system';
-}
+}

@@ -138,7 +138,7 @@ const DocumentAdapter = (() => {
       this.element = document.createElement('article');
       this.element.className = 'doc-body';
       this.element.innerHTML = this.sections
-        .map(section => `<section class="doc-section" data-section-id="${escapeAttr(section.id)}">${sanitizeHtml(section.html)}</section>`)
+        .map(section => `<section class="doc-section" data-section-id="${escapeAttr(section.id)}">${sanitizeHtml(section.html, { allowRemote: false })}</section>`)
         .join('');
 
       this.viewport.appendChild(this.element);
@@ -491,6 +491,17 @@ const DocumentAdapter = (() => {
       return this.currentSectionId;
     }
 
+    supportsAutoScroll() {
+      const scrollable = this.flow === 'scrolled' || !this.capabilities.paginate;
+      return scrollable
+        ? { supported: true }
+        : { supported: false, reason: 'Switch reading layout to Scrolled to use Auto-Scroll.' };
+    }
+
+    getScrollContainer() {
+      return this.supportsAutoScroll().supported ? this.viewport : null;
+    }
+
     // ---- search ------------------------------------------------------
     async search(query) {
       const text = (query || '').trim();
@@ -655,7 +666,7 @@ const DocumentAdapter = (() => {
     'pre', 'code', 'em', 'strong', 'b', 'i', 'u', 's', 'strike', 'sub',
     'sup', 'hr', 'br', 'a', 'img', 'table', 'thead', 'tbody', 'tfoot',
     'tr', 'th', 'td', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'figure',
-    'figcaption', 'cite', 'small', 'mark', 'article', 'section'
+    'figcaption', 'cite', 'small', 'mark', 'article', 'section', 'details', 'summary'
   ]);
 
   const ALLOWED_SCHEMES = new Set(['http:', 'https:', 'mailto:']);
@@ -728,6 +739,11 @@ const DocumentAdapter = (() => {
               continue;
             }
 
+            if (name === 'open') {
+              if (tag !== 'details') child.removeAttribute(attr.name);
+              continue;
+            }
+
             if (name === 'href' || name === 'xlink:href') {
               if (val.startsWith('#')) {
                 continue;
@@ -767,7 +783,7 @@ const DocumentAdapter = (() => {
               continue;
             }
 
-            if (!['class', 'id', 'title', 'alt', 'depth', 'colspan', 'rowspan', 'dir', 'lang', 'data-section-id', 'rel', 'target', 'tabindex', 'role', 'aria-label', 'aria-hidden'].includes(name)) {
+            if (!['class', 'id', 'title', 'alt', 'depth', 'colspan', 'rowspan', 'dir', 'lang', 'data-section-id', 'data-json-path', 'data-json-toggle', 'rel', 'target', 'tabindex', 'role', 'aria-label', 'aria-hidden'].includes(name)) {
               child.removeAttribute(attr.name);
             }
           }

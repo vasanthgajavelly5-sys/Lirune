@@ -21,6 +21,7 @@ import { useThemeContext } from '@/theme/ThemeContext';
 export interface AddToCollectionModalProps {
   visible: boolean;
   book: Book | null;
+  selectedBooks?: Book[];
   collections: Collection[];
   onClose: () => void;
   onToggleBookInCollection: (collectionId: string, bookId: string) => Promise<void>;
@@ -30,6 +31,7 @@ export interface AddToCollectionModalProps {
 export function AddToCollectionModal({
   visible,
   book,
+  selectedBooks,
   collections,
   onClose,
   onToggleBookInCollection,
@@ -41,6 +43,7 @@ export function AddToCollectionModal({
   const [isCreating, setIsCreating] = useState(false);
 
   if (!visible || !book) return null;
+  const targetBooks = selectedBooks?.length ? selectedBooks : [book];
 
   const handleCreate = async () => {
     if (!newCollName.trim() || !onCreateCollection) return;
@@ -73,7 +76,7 @@ export function AddToCollectionModal({
                 Collections
               </Text>
               <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                {book.title}
+                {targetBooks.length === 1 ? book.title : `${targetBooks.length} books selected`}
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -88,7 +91,8 @@ export function AddToCollectionModal({
               </Text>
             ) : (
               collections.map((coll) => {
-                const isAssigned = coll.bookIds.includes(book.id) || book.collectionIds?.includes(coll.id);
+                const assignedCount = targetBooks.filter((target) => coll.bookIds.includes(target.id) || target.collectionIds?.includes(coll.id)).length;
+                const isAssigned = assignedCount === targetBooks.length;
                 return (
                   <TouchableOpacity
                     key={coll.id}
@@ -103,7 +107,13 @@ export function AddToCollectionModal({
                         borderColor: isAssigned ? colors.accent : colors.borderSubtle,
                       },
                     ]}
-                    onPress={() => onToggleBookInCollection(coll.id, book.id)}
+                    onPress={async () => {
+                      const shouldAssign = !isAssigned;
+                      for (const target of targetBooks) {
+                        const assigned = coll.bookIds.includes(target.id) || target.collectionIds?.includes(coll.id);
+                        if (assigned !== shouldAssign) await onToggleBookInCollection(coll.id, target.id);
+                      }
+                    }}
                     activeOpacity={0.7}
                   >
                     <View

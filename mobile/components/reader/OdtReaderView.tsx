@@ -12,7 +12,9 @@ import { Book, ReaderSettings, TOCItem, SearchResult } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { OdtParser } from '@/services/odt/OdtParser';
 import { SELECTION_WATCHER_JS, SelectionPayload } from '@/services/reader/selectionBridge';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation } from '@/services/security/webviewPolicy';
+import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
+import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
 import { logger } from '@/utils/logger';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 
@@ -27,7 +29,10 @@ interface OdtReaderViewProps {
   targetCfi?: string;
   onSearchResults?: (results: SearchResult[]) => void;
   onSelectionChange?: (payload: SelectionPayload) => void;
+  onContentTextChange?: (html: string) => void;
   searchQuery?: string;
+  autoScroll?: AutoScrollCommand | null;
+  onAutoScrollEvent?: (event: AutoScrollWebViewEvent) => void;
 }
 
 export function OdtReaderView({
@@ -39,9 +44,15 @@ export function OdtReaderView({
   targetCfi,
   onSearchResults,
   onSelectionChange,
+  onContentTextChange,
   searchQuery,
+  autoScroll,
+  onAutoScrollEvent,
 }: OdtReaderViewProps) {
   const [htmlContent, setHtmlContent] = useState<string | null>(null);
+  useEffect(() => {
+    if (htmlContent) onContentTextChange?.(htmlContent);
+  }, [htmlContent, onContentTextChange]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const webViewRef = useRef<WebView>(null);
@@ -113,6 +124,13 @@ export function OdtReaderView({
       }
     },
     [onToggleControls, onProgressChange, onSelectionChange]
+  );
+
+  const { onMessage: handleAutoScrollMessage, syncAutoScrollOnLoad } = useWebViewAutoScroll(
+    webViewRef,
+    autoScroll,
+    onAutoScrollEvent,
+    handleMessage
   );
 
   if (isLoading) {
@@ -191,9 +209,10 @@ export function OdtReaderView({
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: injectedHtml }}
+        source={{ html: withReaderCsp(injectedHtml) }}
         style={{ backgroundColor: palette.bg }}
-        onMessage={handleMessage}
+        onMessage={handleAutoScrollMessage}
+        onLoadEnd={syncAutoScrollOnLoad}
         onShouldStartLoadWithRequest={allowReaderNavigation}
         scrollEnabled={true}
       />

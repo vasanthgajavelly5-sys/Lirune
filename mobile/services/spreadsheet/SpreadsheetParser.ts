@@ -20,6 +20,14 @@ import { LegacyOfficeParser } from '../legacy/LegacyOfficeParser.ts';
 const MAX_ROWS = 5000;
 const MAX_COLS = 100;
 
+function spreadsheetColumnIndex(reference: string): number {
+  const letters = reference.match(/[A-Z]+/i)?.[0]?.toUpperCase();
+  if (!letters) return -1;
+  let index = 0;
+  for (const letter of letters) index = index * 26 + letter.charCodeAt(0) - 64;
+  return index - 1;
+}
+
 export interface SheetData {
   name: string;
   headers: string[];
@@ -123,17 +131,25 @@ export class SpreadsheetParser {
       const sheetDisplayName = sheetNames[sIdx]?.name || `Sheet ${sIdx + 1}`;
 
       const rows: string[][] = [];
-      const rowRegex = /<row\b[^>]*>([\s\S]*?)<\/row>/gi;
+      const rowRegex = /<row\b([^>]*)>([\s\S]*?)<\/row>/gi;
       let rm: RegExpExecArray | null;
 
-      while ((rm = rowRegex.exec(sheetXml)) !== null && rows.length < MAX_ROWS) {
-        const rowContent = rm[1];
+      while ((rm = rowRegex.exec(sheetXml)) !== null) {
+        const rowNumber = Number(rm[1].match(/\br="(\d+)"/i)?.[1]) || rows.length + 1;
+        if (rowNumber > MAX_ROWS) break;
+        const rowIndex = rowNumber - 1;
+        const rowContent = rm[2];
         const cellRegex = /<c\b([^>]*)>(?:<f[\s\S]*?<\/f>)?(?:<v>([\s\S]*?)<\/v>|<is><t>([\s\S]*?)<\/t><\/is>)?<\/c>/gi;
         let cm: RegExpExecArray | null;
-        const curRow: string[] = [];
+        const curRow: string[] = rows[rowIndex] || [];
+        let nextColumn = 0;
 
-        while ((cm = cellRegex.exec(rowContent)) !== null && curRow.length < MAX_COLS) {
+        while ((cm = cellRegex.exec(rowContent)) !== null) {
           const attrs = cm[1];
+          const referencedColumn = spreadsheetColumnIndex(attrs.match(/\br="([A-Z]+\d+)"/i)?.[1] || '');
+          const columnIndex = referencedColumn >= 0 ? referencedColumn : nextColumn;
+          nextColumn = columnIndex + 1;
+          if (columnIndex >= MAX_COLS) continue;
           const val = cm[2];
           const inlineText = cm[3];
 
@@ -149,23 +165,23 @@ export class SpreadsheetParser {
           } else if (val !== undefined) {
             text = val;
           }
-          curRow.push(text.trim());
+          curRow[columnIndex] = text.trim();
         }
 
-        if (curRow.some((c) => c !== '')) {
-          rows.push(curRow);
-        }
+        rows[rowIndex] = curRow;
       }
 
-      const headers = rows.length > 0 ? rows[0] : [];
-      const dataRows = rows.slice(1);
+      const normalizedRows = Array.from({ length: rows.length }, (_, index) => rows[index] || []);
+
+      const headers = normalizedRows.length > 0 ? normalizedRows[0] : [];
+      const dataRows = normalizedRows.slice(1);
 
       sheets.push({
         name: sheetDisplayName,
         headers,
         rows: dataRows,
-        rowCount: rows.length,
-        columnCount: headers.length,
+        rowCount: normalizedRows.length,
+        columnCount: Math.max(headers.length, ...normalizedRows.map((row) => row.length)),
       });
     }
 
@@ -204,24 +220,25 @@ export class SpreadsheetParser {
       const tableContent = tm[2];
       const rows: string[][] = [];
 
-      const rowRegex = /<table:table-row\b[^>]*>([\s\S]*?)<\/table:table-row>/gi;
+      const rowRegex = /<table:table-row\b([^>]*)>([\s\S]*?)<\/table:table-row>/gi;
       let rm: RegExpExecArray | null;
 
       while ((rm = rowRegex.exec(tableContent)) !== null && rows.length < MAX_ROWS) {
-        const rowContent = rm[1];
-        const cellRegex = /<table:table-cell\b[^>]*>([\s\S]*?)<\/table:table-cell>/gi;
+        const rowContent = rm[2];
+        const repeatRows = Math.min(MAX_ROWS - rows.length, Math.max(1, Number(rm[1].match(/table:number-rows-repeated="(\d+)"/)?.[1]) || 1));
+        const cellRegex = /<table:table-cell\b([^>]*)>([\s\S]*?)<\/table:table-cell>/gi;
         let cm: RegExpExecArray | null;
         const curRow: string[] = [];
 
         while ((cm = cellRegex.exec(rowContent)) !== null && curRow.length < MAX_COLS) {
-          const cellXml = cm[1];
+          const cellXml = cm[2];
+          const repeatColumns = Math.min(MAX_COLS - curRow.length, Math.max(1, Number(cm[1].match(/table:number-columns-repeated="(\d+)"/)?.[1]) || 1));
           const textMatch = cellXml.match(/<text:p[^>]*>([\s\S]*?)<\/text:p>/i);
-          curRow.push(stripHtmlToText(textMatch?.[1] || ''));
+          const value = stripHtmlToText(textMatch?.[1] || '');
+          for (let repeat = 0; repeat < repeatColumns; repeat++) curRow.push(value);
         }
 
-        if (curRow.some((c) => c !== '')) {
-          rows.push(curRow);
-        }
+        for (let repeat = 0; repeat < repeatRows; repeat++) rows.push([...curRow]);
       }
 
       const headers = rows.length > 0 ? rows[0] : [];
@@ -313,7 +330,7 @@ export class SpreadsheetParser {
       parts.push(`<div class="lirune-table-wrapper"><table class="lirune-table">`);
 
       if (sheet.headers.length > 0) {
-        parts.push(`<thead><tr>`);
+        parts.push(`<thead><tr data-row="1">`);
         sheet.headers.forEach((h, idx) => {
           parts.push(`<th>${escapeHtml(h || `Col ${idx + 1}`)}</th>`);
         });
@@ -321,8 +338,8 @@ export class SpreadsheetParser {
       }
 
       parts.push(`<tbody>`);
-      sheet.rows.forEach((row) => {
-        parts.push(`<tr>`);
+      sheet.rows.forEach((row, rowIndex) => {
+        parts.push(`<tr data-row="${rowIndex + 2}">`);
         row.forEach((cell) => {
           parts.push(`<td>${escapeHtml(cell)}</td>`);
         });
@@ -494,7 +511,16 @@ function parseBiff8Workbook(stream: Uint8Array): SheetData[] {
         val = String(new DataView(data.buffer, data.byteOffset + 6, 8).getFloat64(0, true));
       } else if (record.type === 0x027e && data.length >= 10) {
         const raw = u32(data, 6);
-        val = String(raw & 1 ? raw >> 2 : (raw >>> 2));
+        let rkValue: number;
+        if (raw & 2) {
+          rkValue = raw >> 2;
+        } else {
+          const ieeeBytes = new Uint8Array(8);
+          new DataView(ieeeBytes.buffer).setUint32(4, raw & 0xfffffffc, true);
+          rkValue = new DataView(ieeeBytes.buffer).getFloat64(0, true);
+        }
+        if (raw & 1) rkValue /= 100;
+        val = String(rkValue);
       } else if (record.type === 0x0205 && data.length >= 8) {
         val = data[6] ? 'TRUE' : 'FALSE';
       } else if (record.type === 0x0006 && data.length >= 14) {

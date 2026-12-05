@@ -75,6 +75,13 @@ const EpubReaderAdapter = (() => {
     async goTo(target) { return EpubLoader.goTo(target); }
     scrollBy(dx, dy) { EpubLoader.scrollBy(dx, dy); return true; }
     async scroll(delta) { EpubLoader.scrollBy(0, delta); return true; }
+    supportsAutoScroll() {
+      const flow = typeof ReaderSettings !== 'undefined' ? ReaderSettings.getSettings().flow : 'paginated';
+      return flow === 'scrolled'
+        ? { supported: true }
+        : { supported: false, reason: 'Switch reading layout to Scrolled for EPUB Auto-Scroll.' };
+    }
+    getScrollContainer() { return EpubLoader.getScrollContainer?.() || null; }
     async search(query) { return EpubLoader.searchBook(query); }
     async goToSearchResult(index) { return EpubLoader.goToSearchResult(index); }
     getSearchResultCount() { return EpubLoader.getSearchResultCount(); }

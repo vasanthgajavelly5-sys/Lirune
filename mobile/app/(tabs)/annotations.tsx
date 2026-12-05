@@ -21,6 +21,7 @@ import { useThemeContext } from '@/theme/ThemeContext';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useReaderStore } from '@/state/readerStore';
 import { useAnnotationStore, UnifiedAnnotation } from '@/state/annotationStore';
+import { fileStorage } from '@/services/storage/FileStorage';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
 import { LiruneDialog } from '@/components/LiruneDialog';
 import { logger } from '@/utils/logger';
@@ -36,7 +37,7 @@ export default function GlobalAnnotationsScreen() {
 
   const { books } = useLibraryStore();
   const { openBook } = useReaderStore();
-  const { annotations, isLoading, loadAnnotations, removeAnnotation } = useAnnotationStore();
+  const { annotations, isLoading, loadAnnotations, removeAnnotation, exportAnnotationsMarkdown } = useAnnotationStore();
 
   const [selectedType, setSelectedType] = useState<AnnotationType>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -60,6 +61,24 @@ export default function GlobalAnnotationsScreen() {
       setItemToDelete(null);
     } catch (err) {
       logger.error(TAG, 'Failed deleting annotation', err);
+    }
+  };
+
+  const handleExportAnnotations = async () => {
+    try {
+      if (annotations.length === 0) {
+        Alert.alert('No annotations', 'Create an annotation before exporting.');
+        return;
+      }
+      const stamp = new Date().toISOString().slice(0, 10);
+      const path = await fileStorage.writeTextFile(
+        `lirune-annotations-${stamp}.md`,
+        exportAnnotationsMarkdown()
+      );
+      Alert.alert('Annotations exported', `Markdown was saved to:\n${path}`);
+    } catch (err) {
+      logger.error(TAG, 'Failed exporting annotations', err);
+      Alert.alert('Export failed', 'Could not save the annotations file.');
     }
   };
 
@@ -139,18 +158,28 @@ export default function GlobalAnnotationsScreen() {
           </View>
         </View>
 
-        <TouchableOpacity
-          style={[styles.sortButton, { backgroundColor: colors.surfaceElevated }]}
-          onPress={() => {
-            setSortOption((prev) => (prev === 'newest' ? 'oldest' : prev === 'oldest' ? 'book' : 'newest'));
-          }}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="swap-vertical-outline" size={16} color={colors.text} />
-          <Text style={[styles.sortButtonText, { color: colors.text }]}>
-            {sortOption === 'newest' ? 'Newest' : sortOption === 'oldest' ? 'Oldest' : 'By Book'}
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={[styles.sortButton, { backgroundColor: colors.surfaceElevated }]}
+            onPress={() => {
+              setSortOption((prev) => (prev === 'newest' ? 'oldest' : prev === 'oldest' ? 'book' : 'newest'));
+            }}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="swap-vertical-outline" size={16} color={colors.text} />
+            <Text style={[styles.sortButtonText, { color: colors.text }]}>
+              {sortOption === 'newest' ? 'Newest' : sortOption === 'oldest' ? 'Oldest' : 'By Book'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.exportButton, { backgroundColor: colors.surfaceElevated }]}
+            onPress={handleExportAnnotations}
+            activeOpacity={0.7}
+            accessibilityLabel="Export annotations as Markdown"
+          >
+            <Ionicons name="download-outline" size={18} color={colors.text} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Search Input */}
@@ -367,6 +396,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   screenTitle: {
     fontSize: 20,
     fontWeight: '700',
@@ -387,6 +421,13 @@ const styles = StyleSheet.create({
   sortButtonText: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  exportButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchBox: {
     paddingHorizontal: 16,

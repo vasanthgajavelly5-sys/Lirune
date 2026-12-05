@@ -41,6 +41,7 @@ interface AnnotationState {
   loadAnnotations: (options?: { force?: boolean; silent?: boolean }) => Promise<void>;
   removeAnnotation: (id: string, type: 'highlight' | 'note' | 'bookmark') => Promise<void>;
   exportAnnotations: () => string;
+  exportAnnotationsMarkdown: () => string;
   importAnnotations: (json: string) => Promise<void>;
 }
 
@@ -193,6 +194,26 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
 
   exportAnnotations: () => {
     return JSON.stringify(get().annotations ?? [], null, 2);
+  },
+
+  exportAnnotationsMarkdown: () => {
+    const escapeCell = (value: string | undefined) => (value || '').replace(/[|\r\n]+/g, ' ').trim();
+    const rows = (get().annotations ?? []).map((item) => {
+      const excerpt = escapeCell(item.text);
+      const note = escapeCell(item.noteText);
+      const chapter = escapeCell(item.chapter);
+      const created = new Date(item.dateCreated).toISOString().slice(0, 10);
+      return [
+        `## ${item.type[0].toUpperCase()}${item.type.slice(1)} — ${escapeCell(item.bookTitle)}`,
+        '',
+        `- **Author:** ${escapeCell(item.bookAuthor) || 'Unknown Author'}`,
+        `- **Chapter:** ${chapter || 'Reading'}`,
+        `- **Created:** ${created}`,
+        excerpt ? `- **Excerpt:** ${excerpt}` : '',
+        note ? `- **Note:** ${note}` : '',
+      ].filter(Boolean).join('\n');
+    });
+    return ['# Lirune Annotations', '', ...rows].join('\n\n');
   },
 
   importAnnotations: async (json: string) => {

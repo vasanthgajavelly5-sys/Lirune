@@ -25,6 +25,9 @@ export interface ReaderGeometrySettings {
   pageGap?: number;
   alignment: string;
   paragraphSpacing?: number;
+  letterSpacing?: number;
+  wordSpacing?: number;
+  hyphenation?: boolean;
   /** 'auto' follows the measured width; 1 or 2 force the column count. */
   columns?: 'auto' | 1 | 2;
 }
@@ -110,6 +113,9 @@ export function computeReaderGeometry(
     settings.pageGap ?? 16,
     settings.alignment,
     settings.paragraphSpacing ?? 1,
+    settings.letterSpacing ?? 0,
+    settings.wordSpacing ?? 0,
+    settings.hyphenation ?? false,
     settings.columns ?? 'auto',
     // Everything the layout derived from the measured container and insets.
     layout.viewportWidth,

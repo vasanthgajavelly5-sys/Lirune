@@ -63,20 +63,49 @@ export class XpsParser {
       const pageXml = await pFile.async('text');
       const pageIndex = i + 1;
 
-      // Extract all UnicodeString attributes from <Glyphs>
-      const glyphs: string[] = [];
-      const glyphRegex = /<Glyphs\b[^>]*\bUnicodeString="([^"]*)"[^>]*>/gi;
+      const glyphItems: { y: number; x: number; text: string }[] = [];
+      const glyphRegex = /<Glyphs\b([^>]*)>/gi;
       let gm: RegExpExecArray | null;
       while ((gm = glyphRegex.exec(pageXml)) !== null) {
-        const text = decodeXmlEntities(gm[1]);
-        if (text.trim()) glyphs.push(text);
+        const attrs = gm[1];
+        const uni = attrs.match(/\bUnicodeString="([^"]*)"/i)?.[1] ?? '';
+        const text = decodeXmlEntities(uni).trim();
+        if (!text) continue;
+        const y = Number(attrs.match(/\bOriginY="([^"]+)"/i)?.[1]);
+        const x = Number(attrs.match(/\bOriginX="([^"]+)"/i)?.[1]);
+        glyphItems.push({ y: Number.isFinite(y) ? y : 0, x: Number.isFinite(x) ? x : 0, text });
+      }
+      glyphItems.sort((a, b) => (Math.abs(a.y - b.y) > 8 ? a.y - b.y : a.x - b.x));
+      const groupedLines: string[][] = [];
+      let currentY: number | null = null;
+      for (const item of glyphItems) {
+        if (currentY === null || Math.abs(item.y - currentY) > 8) {
+          groupedLines.push([item.text]);
+          currentY = item.y;
+        } else {
+          groupedLines[groupedLines.length - 1].push(item.text);
+        }
+      }
+      const lines = groupedLines.map((parts) => parts.join(' '));
+      const images: string[] = [];
+      const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp' };
+      for (const match of pageXml.matchAll(/\bImageSource="([^"]+)"/gi)) {
+        const entryName = match[1].replace(/^\/+/, '');
+        const ext = entryName.split('.').pop()?.toLowerCase() ?? '';
+        const mime = MIME[ext];
+        const imgFile = mime ? zip.file(entryName) : null;
+        if (imgFile) {
+          try {
+            images.push(`<img src="data:${mime};base64,${await imgFile.async('base64')}" alt="" />`);
+          } catch { /* skip */ }
+        }
       }
 
-      const pageText = glyphs.join(' ');
+      const pageText = lines.join('\n');
       const pageHtml = [
         `<div class="lirune-xps-page" data-page="${pageIndex}">`,
         `<div class="lirune-page-number">Page ${pageIndex} of ${pageFiles.length}</div>`,
-        `<div class="lirune-page-content"><p>${escapeHtml(pageText)}</p></div>`,
+        `<div class="lirune-page-content">${images.join('')}${lines.map(l => `<p>${escapeHtml(l)}</p>`).join('')}</div>`,
         `</div>`,
       ].join('\n');
 

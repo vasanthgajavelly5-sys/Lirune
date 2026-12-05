@@ -89,7 +89,13 @@ const PdfAdapter = (() => {
       const pdfjs = await loadPdfJs();
       const bytes = await this.loadBytes();
       // pdf.js takes ownership of the transferred buffer, so hand it a copy.
-      this.pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+      this.pdf = await pdfjs.getDocument({
+        data: new Uint8Array(bytes),
+        isEvalSupported: false,
+        cMapUrl: new URL('node_modules/pdfjs-dist/cmaps/', window.location.href).href,
+        cMapPacked: true,
+        standardFontDataUrl: new URL('node_modules/pdfjs-dist/standard_fonts/', window.location.href).href
+      }).promise;
       this.pageCount = this.pdf.numPages;
       await this._readOutline();
       this.pageNumber = this._savedPage();
@@ -117,6 +123,7 @@ const PdfAdapter = (() => {
         try { task.cancel(); } catch {}
       });
       this._pageRenderTasks.clear();
+      this.pagesMap.forEach(page => page.textLayerTask?.cancel?.());
       this._intersectionObserver?.disconnect();
       this._resizeObserver?.disconnect();
       window.removeEventListener('resize', this._onWindowResize);
@@ -149,9 +156,15 @@ const PdfAdapter = (() => {
         const canvas = document.createElement('canvas');
         canvas.className = 'pdf-canvas';
         wrap.appendChild(canvas);
+        const textLayer = document.createElement('div');
+        textLayer.className = 'textLayer pdf-text-layer';
+        wrap.appendChild(textLayer);
+        const linkLayer = document.createElement('div');
+        linkLayer.className = 'pdf-link-layer';
+        wrap.appendChild(linkLayer);
         this.viewportEl.appendChild(wrap);
 
-        this.pagesMap.set(i, { wrap, canvas, rendered: false });
+        this.pagesMap.set(i, { wrap, canvas, textLayer, textLayerTask: null, linkLayer, rendered: false });
       }
 
       this.host.appendChild(this.viewportEl);
@@ -320,6 +333,16 @@ const PdfAdapter = (() => {
       return true;
     }
 
+    supportsAutoScroll() {
+      return this.flow === 'scrolled'
+        ? { supported: true }
+        : { supported: false, reason: 'Switch PDF layout to Scrolled to use Auto-Scroll.' };
+    }
+
+    getScrollContainer() {
+      return this.flow === 'scrolled' ? this.viewportEl : null;
+    }
+
     async renderPage(number) {
       return this.goTo(number);
     }
@@ -355,12 +378,27 @@ const PdfAdapter = (() => {
       canvas.style.height = `${Math.floor(viewport.height)}px`;
       pageInfo.wrap.style.width = `${Math.floor(viewport.width)}px`;
       pageInfo.wrap.style.minHeight = `${Math.floor(viewport.height)}px`;
+      pageInfo.textLayer.style.width = `${Math.floor(viewport.width)}px`;
+      pageInfo.textLayer.style.height = `${Math.floor(viewport.height)}px`;
+      pageInfo.textLayer.replaceChildren();
+      pageInfo.textLayerTask?.cancel?.();
+      pageInfo.textLayerTask = null;
+      pageInfo.linkLayer.style.width = `${Math.floor(viewport.width)}px`;
+      pageInfo.linkLayer.style.height = `${Math.floor(viewport.height)}px`;
+      pageInfo.linkLayer.replaceChildren();
 
       const ctx = canvas.getContext('2d', { alpha: false });
       const task = page.render({ canvasContext: ctx, viewport, transform: dpr === 1 ? null : [dpr, 0, 0, dpr, 0, 0] });
       this._pageRenderTasks.set(target, task);
       try {
-        await task.promise;
+        const textTask = page.getTextContent().then(async textContent => {
+          const pdfjs = await loadPdfJs();
+          pageInfo.textLayerTask = new pdfjs.TextLayer({ textContentSource: textContent, container: pageInfo.textLayer, viewport });
+          await pageInfo.textLayerTask.render();
+          this._applySearchHighlights(pageInfo);
+        });
+        const annotationTask = this._renderInternalLinks(page, pageInfo, viewport);
+        await Promise.all([task.promise, textTask, annotationTask]);
         pageInfo.rendered = true;
       } catch (err) {
         if (err?.name !== 'RenderingCancelledException') throw err;
@@ -370,6 +408,42 @@ const PdfAdapter = (() => {
         }
       }
       return true;
+    }
+
+    async _renderInternalLinks(page, pageInfo, viewport) {
+      const annotations = await page.getAnnotations({ intent: 'display' });
+      for (const annotation of annotations) {
+        if (annotation.subtype !== 'Link' || !annotation.dest) continue;
+        try {
+          const destination = typeof annotation.dest === 'string'
+            ? await this.pdf.getDestination(annotation.dest)
+            : annotation.dest;
+          const reference = Array.isArray(destination) ? destination[0] : null;
+          if (!reference) continue;
+          const pageIndex = await this.pdf.getPageIndex(reference);
+          const coords = viewport.convertToViewportRectangle(annotation.rect);
+          const anchor = document.createElement('a');
+          anchor.href = `#pdf-page-${pageIndex + 1}`;
+          anchor.setAttribute('aria-label', annotation.title || `Go to page ${pageIndex + 1}`);
+          anchor.style.left = `${Math.min(coords[0], coords[2])}px`;
+          anchor.style.top = `${Math.min(coords[1], coords[3])}px`;
+          anchor.style.width = `${Math.abs(coords[2] - coords[0])}px`;
+          anchor.style.height = `${Math.abs(coords[3] - coords[1])}px`;
+          anchor.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            this.goTo(pageIndex + 1).catch(() => {});
+          });
+          pageInfo.linkLayer.appendChild(anchor);
+        } catch { /* Ignore malformed or unresolved local destinations. */ }
+      }
+    }
+
+    _applySearchHighlights(pageInfo) {
+      const needle = String(this.query || '').trim().toLocaleLowerCase();
+      for (const span of pageInfo.textLayer.querySelectorAll('span')) {
+        span.classList.toggle('lirune-search-hit', !!needle && span.textContent.toLocaleLowerCase().includes(needle));
+      }
     }
 
     /** Repaints visible pages when layout changes. */
@@ -469,6 +543,7 @@ const PdfAdapter = (() => {
       this.query = text;
       this.searchIndex = [];
       this.activeSearch = -1;
+      for (const pageInfo of this.pagesMap.values()) this._applySearchHighlights(pageInfo);
       if (text.length < 2) return [];
 
       for (let pageNumber = 1; pageNumber <= this.pageCount; pageNumber++) {

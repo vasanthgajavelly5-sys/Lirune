@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { View, StyleSheet, ActivityIndicator, Text } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as FileSystem from 'expo-file-system/legacy';
 import { toFileUri } from '@/services/storage/FileStorage';
@@ -13,10 +13,13 @@ import { Book, ReaderSettings, SearchResult } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { getCssFontFamily } from '@/theme/Typography';
 import { SpreadsheetParser, ParsedSpreadsheet } from '@/services/spreadsheet/SpreadsheetParser';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation } from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
+import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
+import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
 import { logger } from '@/utils/logger';
 
 const TAG = 'SpreadsheetReaderView';
+const MAX_SEARCH_RESULTS = 500;
 
 interface SpreadsheetReaderViewProps {
   book: Book;
@@ -25,6 +28,10 @@ interface SpreadsheetReaderViewProps {
   onProgressChange: (percent: number, cfi?: string, chapter?: string) => void;
   searchQuery?: string;
   onSearchResults?: (results: SearchResult[]) => void;
+  onContentTextChange?: (html: string) => void;
+  targetCfi?: string | null;
+  autoScroll?: AutoScrollCommand | null;
+  onAutoScrollEvent?: (event: AutoScrollWebViewEvent) => void;
 }
 
 export function SpreadsheetReaderView({
@@ -32,11 +39,22 @@ export function SpreadsheetReaderView({
   settings,
   onToggleControls,
   onProgressChange,
+  searchQuery = '',
+  onSearchResults,
+  onContentTextChange,
+  targetCfi,
+  autoScroll,
+  onAutoScrollEvent,
 }: SpreadsheetReaderViewProps) {
   const [parsedData, setParsedData] = useState<ParsedSpreadsheet | null>(null);
+  useEffect(() => {
+    if (parsedData) onContentTextChange?.(parsedData.html);
+  }, [parsedData, onContentTextChange]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedSheetIndex, setSelectedSheetIndex] = useState(0);
   const webViewRef = useRef<WebView>(null);
+  const targetRowRef = useRef<number | null>(null);
 
   const palette = READER_THEMES[settings.theme] || READER_THEMES.sepia;
 
@@ -87,6 +105,7 @@ export function SpreadsheetReaderView({
 
         if (!active) return;
         setParsedData(result);
+        setSelectedSheetIndex(0);
         setIsLoading(false);
         onProgressChange(100, 'sheet:1', result.title);
       } catch (err: any) {
@@ -104,8 +123,53 @@ export function SpreadsheetReaderView({
     };
   }, [book.filePath, book.uri, book.originalName, book.title, onProgressChange]);
 
+  useEffect(() => {
+    if (!parsedData || !searchQuery.trim()) {
+      onSearchResults?.([]);
+      return;
+    }
+    const query = searchQuery.toLocaleLowerCase();
+    const sheet = parsedData.sheets[selectedSheetIndex];
+    const results: SearchResult[] = [];
+    if (sheet) {
+      const rows = [sheet.headers, ...sheet.rows];
+      for (let rowIndex = 0; rowIndex < rows.length && results.length < MAX_SEARCH_RESULTS; rowIndex++) {
+        const row = rows[rowIndex];
+        for (let columnIndex = 0; columnIndex < row.length && results.length < MAX_SEARCH_RESULTS; columnIndex++) {
+          const text = String(row[columnIndex] || '');
+          const matchIndex = text.toLocaleLowerCase().indexOf(query);
+          if (matchIndex < 0) continue;
+          results.push({
+            cfi: `sheet:${selectedSheetIndex + 1}:row:${rowIndex + 1}:col:${columnIndex + 1}`,
+            label: `${sheet.name}, row ${rowIndex + 1}, column ${columnIndex + 1}`,
+            excerpt: text.slice(Math.max(0, matchIndex - 35), Math.min(text.length, matchIndex + query.length + 50)),
+          });
+        }
+      }
+    }
+    onSearchResults?.(results);
+  }, [parsedData, selectedSheetIndex, searchQuery, onSearchResults]);
+
+  useEffect(() => {
+    const match = /^sheet:(\d+):row:(\d+):col:(\d+)$/.exec(String(targetCfi || ''));
+    if (!match) return;
+    const sheetIndex = Math.max(0, Math.min(Number(match[1]) - 1, (parsedData?.sheets.length || 1) - 1));
+    const row = Number(match[2]);
+    if (sheetIndex === selectedSheetIndex) {
+      targetRowRef.current = null;
+      webViewRef.current?.injectJavaScript(`(function(){var row=document.querySelector('[data-row="${row}"]');if(row)row.scrollIntoView({block:'center'});})();true;`);
+    } else {
+      targetRowRef.current = row;
+      setSelectedSheetIndex(sheetIndex);
+    }
+  }, [targetCfi, parsedData?.sheets.length, selectedSheetIndex]);
+
   const cssFont = getCssFontFamily(settings.fontFamily);
-  const injectedHtml = parsedData
+  const selectedSheet = parsedData?.sheets[selectedSheetIndex];
+  const selectedSheetHtml = parsedData && selectedSheet
+    ? SpreadsheetParser.renderHtml([selectedSheet], parsedData.title)
+    : parsedData?.html;
+  const injectedHtml = parsedData && selectedSheetHtml
     ? `<!DOCTYPE html>
 <html>
 <head>
@@ -162,10 +226,24 @@ export function SpreadsheetReaderView({
   </style>
 </head>
 <body onclick="window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' }))">
-  ${parsedData.html}
+  ${selectedSheetHtml}
 </body>
 </html>`
     : '';
+
+  const { onMessage: handleAutoScrollMessage, syncAutoScrollOnLoad } = useWebViewAutoScroll(
+    webViewRef,
+    autoScroll,
+    onAutoScrollEvent,
+    (event) => {
+      try {
+        const data = JSON.parse(event.nativeEvent.data);
+        if (data.type === 'tap') onToggleControls();
+      } catch {
+        // ignore
+      }
+    }
+  );
 
   if (error) {
     return (
@@ -185,19 +263,40 @@ export function SpreadsheetReaderView({
 
   return (
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
+      {parsedData.sheets.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sheetTabs}>
+          {parsedData.sheets.map((sheet, index) => {
+            const active = index === selectedSheetIndex;
+            return (
+              <TouchableOpacity
+                key={`${sheet.name}-${index}`}
+                style={[styles.sheetTab, { backgroundColor: active ? palette.surface || palette.bg : 'transparent', borderColor: active ? palette.link : palette.border }]}
+                onPress={() => {
+                  setSelectedSheetIndex(index);
+                  onProgressChange(Math.round(((index + 1) / parsedData.sheets.length) * 100), `sheet:${index + 1}`, sheet.name);
+                }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Text numberOfLines={1} style={{ color: active ? palette.text : palette.muted, fontSize: 12, fontWeight: active ? '700' : '500' }}>{sheet.name}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      )}
       <WebView
         ref={webViewRef}
-        source={{ html: injectedHtml }}
+        source={{ html: withReaderCsp(injectedHtml) }}
         {...READER_WEBVIEW_PROPS}
         onShouldStartLoadWithRequest={allowReaderNavigation}
-        onMessage={(event) => {
-          try {
-            const data = JSON.parse(event.nativeEvent.data);
-            if (data.type === 'tap') onToggleControls();
-          } catch {
-            // ignore
-          }
+        onLoadEnd={() => {
+          syncAutoScrollOnLoad();
+          const row = targetRowRef.current;
+          if (row === null) return;
+          targetRowRef.current = null;
+          webViewRef.current?.injectJavaScript(`(function(){var row=document.querySelector('[data-row="${row}"]');if(row)row.scrollIntoView({block:'center'});})();true;`);
         }}
+        onMessage={handleAutoScrollMessage}
         style={{ backgroundColor: palette.bg }}
       />
     </View>
@@ -208,6 +307,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  sheetTabs: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
+  sheetTab: { maxWidth: 180, minHeight: 32, paddingHorizontal: 12, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   center: {
     flex: 1,
     justifyContent: 'center',

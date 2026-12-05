@@ -78,6 +78,9 @@ jobs:
       - name: Clean install mobile dependencies
         run: npm --prefix mobile ci
 
+      - name: Desktop JS Type Check
+        run: npm run check:types
+
       - name: Mobile ESLint Validation
         run: npm --prefix mobile run lint
 
@@ -110,6 +113,9 @@ jobs:
 
       - name: Clean install desktop dependencies
         run: npm ci
+
+      - name: Auto-Scroll Desktop Unit Tests
+        run: node --test test/unit/auto-scroll.test.js
 
       - name: Run Windows Desktop Test Suite (Unit & Integration)
         run: npm test
@@ -171,13 +177,27 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Cache Gradle packages and wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ runner.os }}-${{ hashFiles('mobile/package-lock.json', 'mobile/app.json', 'mobile/plugins/**') }}
+          restore-keys: |
+            gradle-android-${{ runner.os }}-
+
       - name: Clean install mobile dependencies
         run: npm --prefix mobile ci
 
       - name: Generate PDF.js Assets
         run: npm --prefix mobile run gen:pdfjs
 
-      - name: Run Mobile Test Suite (402 Unit & Integration Tests)
+      - name: Auto-Scroll Mobile Regression Tests
+        working-directory: mobile
+        run: node --test tests/autoScroll.test.ts
+
+      - name: Run Mobile Test Suite (Unit & Integration Tests)
         run: npm --prefix mobile test
 
       - name: Prebuild Native Android Project
@@ -196,9 +216,12 @@ jobs:
             echo "LIRUNE_RELEASE_KEY_PASSWORD=liruneci" >> ~/.gradle/gradle.properties
           fi
 
-      - name: Assemble Android Release APK
+      - name: Run Android Gradle Unit Tests & Assemble Release APK
         working-directory: mobile/android
-        run: ./gradlew :app:assembleRelease --stacktrace
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Verify Android Release APK Is Offline-Only
+        run: node scripts/check-apk-offline.js mobile/android/app/build/outputs/apk/release/app-release.apk
 
       - name: Enable KVM for Android Emulator
         run: |

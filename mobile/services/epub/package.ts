@@ -59,6 +59,8 @@ export interface OpfMetadata {
   date?: string;
   /** `calibre:series` / `belongs-to-collection` series name. */
   series?: string;
+  /** Calibre reading order within the series, when present. */
+  seriesIndex?: number;
   /** Href of the manifest item marked as the cover, already archive-relative. */
   coverHref?: string;
 }
@@ -130,6 +132,13 @@ export function parseOpfMetadata(opfXml: string, opfPath?: string): OpfMetadata 
   }
 
   const calibreSeries = firstTagText(metadataXml, 'calibre:series');
+  const seriesIndexTag = /<meta\b[^>]*\bname\s*=\s*["']calibre:series_index["'][^>]*>/i.exec(metadataXml);
+  const seriesIndexContent = seriesIndexTag
+    ? attribute(seriesIndexTag[0], 'content')
+    : null;
+  const seriesIndex = seriesIndexContent && Number.isFinite(Number(seriesIndexContent))
+    ? Number(seriesIndexContent)
+    : undefined;
   const belongsTo = /<belongs-to-collection\b[^>]*>([\s\S]*?)<\/belongs-to-collection\s*>/i.exec(metadataXml);
   const collectionName = belongsTo ? firstTagText(belongsTo[1], 'collection-name') : '';
 
@@ -142,6 +151,7 @@ export function parseOpfMetadata(opfXml: string, opfPath?: string): OpfMetadata 
     identifier: firstTagText(metadataXml, 'identifier') || undefined,
     date: firstTagText(metadataXml, 'date') || undefined,
     series: calibreSeries || collectionName || undefined,
+    seriesIndex,
     coverHref,
   };
 }

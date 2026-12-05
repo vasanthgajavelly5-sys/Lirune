@@ -144,6 +144,7 @@ export class PptxParser {
       );
       const slideRelsFile = zip.file(slideRelPath);
       const slideImageMap: Record<string, string> = {};
+      let notesText: string[] = [];
       if (slideRelsFile) {
         const relsXml = await slideRelsFile.async('text');
         const relRegex =
@@ -155,7 +156,17 @@ export class PptxParser {
           if (!target.startsWith('http') && !target.startsWith('//')) {
             const mediaPath = target.startsWith('/')
               ? target.slice(1)
-              : slidePath.replace(/[^/]+$/, '') + target;
+              : normalizeZipPath(slidePath.replace(/[^/]+$/, '') + target);
+            if (/notesSlides\/notesSlide/i.test(mediaPath)) {
+              const notesFile = zip.file(mediaPath);
+              if (notesFile) {
+                const notesXml = await notesFile.async('text');
+                notesText = [...notesXml.matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/gi)]
+                  .map((m) => decodeXmlEntities(m[1]).trim())
+                  .filter((v) => v && !/^\d+$/.test(v));
+              }
+              continue;
+            }
             const mediaFile = zip.file(mediaPath);
             if (mediaFile) {
               const ext = mediaPath.split('.').pop()?.toLowerCase() ?? 'png';
@@ -175,11 +186,28 @@ export class PptxParser {
         }
       }
 
+      // Extract structured tables <a:tbl> before paragraphs
+      for (const tblMatch of slideXml.matchAll(/<a:tbl\b[^>]*>([\s\S]*?)<\/a:tbl>/gi)) {
+        const rowsHtml: string[] = [];
+        for (const rowMatch of tblMatch[1].matchAll(/<a:tr\b[^>]*>([\s\S]*?)<\/a:tr>/gi)) {
+          const cellsHtml: string[] = [];
+          for (const cellMatch of rowMatch[1].matchAll(/<a:tc\b[^>]*>([\s\S]*?)<\/a:tc>/gi)) {
+            const cellText = extractTextRuns(cellMatch[1]);
+            cellsHtml.push(`<td>${escapeHtml(cellText)}</td>`);
+          }
+          if (cellsHtml.length) rowsHtml.push(`<tr>${cellsHtml.join('')}</tr>`);
+        }
+        if (rowsHtml.length) {
+          htmlParts.push(`<table class="lirune-slide-table"><tbody>${rowsHtml.join('')}</tbody></table>`);
+        }
+      }
+
+      const slideWithoutTables = slideXml.replace(/<a:tbl\b[\s\S]*?<\/a:tbl>/gi, '');
       // Extract paragraphs <a:p> → title/body text
       const pRegex = /<a:p\b[^>]*>([\s\S]*?)<\/a:p>/gi;
       let pm: RegExpExecArray | null;
       let isFirst = true;
-      while ((pm = pRegex.exec(slideXml)) !== null) {
+      while ((pm = pRegex.exec(slideWithoutTables)) !== null) {
         const text = extractTextRuns(pm[1]);
         if (!text) continue;
         if (isFirst) {
@@ -201,6 +229,9 @@ export class PptxParser {
           );
         }
       }
+      if (notesText.length) {
+        htmlParts.push(`<aside class="lirune-slide-notes"><strong>Speaker Notes:</strong> ${escapeHtml(notesText.join(' '))}</aside>`);
+      }
 
       htmlParts.push('</div>');
       slides.push({ index: slideIndex, html: htmlParts.join('\n') });
@@ -214,4 +245,14 @@ export class PptxParser {
       html,
     };
   }
+}
+
+function normalizeZipPath(path: string): string {
+  const parts: string[] = [];
+  for (const part of path.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') parts.pop();
+    else parts.push(part);
+  }
+  return parts.join('/');
 }

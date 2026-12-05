@@ -54,6 +54,14 @@ export default function TabLayout() {
           }}
         />
         <Tabs.Screen
+          name="vocabulary"
+          options={{ title: 'Vocabulary' }}
+        />
+        <Tabs.Screen
+          name="statistics"
+          options={{ title: 'Statistics' }}
+        />
+        <Tabs.Screen
           name="settings"
           options={{
             title: 'Settings',

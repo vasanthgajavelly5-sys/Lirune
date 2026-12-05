@@ -16,19 +16,10 @@ import { RtfParser } from '@/services/rtf/RtfParser';
 import { DocParser } from '@/services/doc/DocParser';
 import { ChmParser } from '@/services/chm/ChmParser';
 import { DjvuParser } from '@/services/djvu/DjvuParser';
-import { RarExtractor } from '@/services/archive/RarExtractor';
+import { readArchiveEntries } from '@/services/archive/LibArchive';
 import { TarExtractor } from '@/services/archive/TarExtractor';
 import { logger } from '@/utils/logger';
 import { validateZipArchive } from '../security/archiveBudget.ts';
-
-function getLibArchive(): { ArchiveReader: any; libarchiveWasm: any } | null {
-  try {
-    const req = typeof eval === 'function' ? eval('require') : null;
-    return req ? req('libarchive-wasm') : null;
-  } catch {
-    return null;
-  }
-}
 
 const TAG = 'MetadataExtractor';
 
@@ -136,6 +127,15 @@ function uint8ToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(bytes[i]);
   }
   return btoa(binary);
+}
+
+function readComicInfoTag(xml: string, tag: string): string | undefined {
+  const match = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}\\s*>`, 'i').exec(xml);
+  if (!match) return undefined;
+  const value = match[1].replace(/<[^>]+>/g, '').replace(/&#x([\da-f]+);/gi, (_entity, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_entity, decimal: string) => String.fromCodePoint(parseInt(decimal, 10)))
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
+  return value || undefined;
 }
 
 export class MetadataExtractor {
@@ -391,6 +391,7 @@ export class MetadataExtractor {
           publishedDate: opfMetadata.date,
           identifier: opfMetadata.identifier,
           series: opfMetadata.series,
+          seriesIndex: opfMetadata.seriesIndex,
           authors: opfMetadata.authors,
         },
       };
@@ -476,6 +477,17 @@ export class MetadataExtractor {
       const zip = await JSZip.loadAsync(buffer);
       validateZipArchive(zip);
 
+      const comicInfoFile = Object.keys(zip.files).find((name) => /(^|\/)ComicInfo\.xml$/i.test(name));
+      const comicInfo = comicInfoFile ? await zip.file(comicInfoFile)?.async('text') : undefined;
+      const info = comicInfo || '';
+      const title = readComicInfoTag(info, 'Title') || fallbackTitle;
+      const author = readComicInfoTag(info, 'Writer') || readComicInfoTag(info, 'Author') || 'Comic Archive';
+      const series = readComicInfoTag(info, 'Series');
+      const seriesNumber = readComicInfoTag(info, 'Number');
+      const publisher = readComicInfoTag(info, 'Publisher');
+      const year = readComicInfoTag(info, 'Year');
+      const genre = readComicInfoTag(info, 'Genre');
+
       const imageExtensions = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
       const imageFiles = Object.keys(zip.files)
         .filter((name) => {
@@ -495,11 +507,18 @@ export class MetadataExtractor {
       }
 
       return {
-        title: fallbackTitle,
-        author: 'Comic Archive',
+        title,
+        author,
         coverUrl,
-        coverColor,
+        coverColor: getCoverColorForTitle(title),
         chapterCount: imageFiles.length,
+        metadata: {
+          ...(series ? { series } : {}),
+          ...(seriesNumber ? { seriesNumber } : {}),
+          ...(publisher ? { publisher } : {}),
+          ...(year ? { year } : {}),
+          ...(genre ? { genre } : {}),
+        },
       };
     } catch (err) {
       logger.warn(TAG, `CBZ metadata error: ${originalName}`, err);
@@ -856,41 +875,17 @@ export class MetadataExtractor {
     try {
       const buffer = await fileStorage.readAsArrayBuffer(filePath);
       const bytes = new Uint8Array(buffer);
-      let entries: { name: string; data: Uint8Array }[] = [];
-      try {
-        const rarEntries = RarExtractor.inspect(bytes);
-        entries = rarEntries
-          .filter((e) => e.data && e.data.length > 0)
-          .map((e) => ({ name: e.name, data: e.data }));
-      } catch {
-        const lib = getLibArchive();
-        if (lib) {
-          const wasm = await lib.libarchiveWasm();
-          const reader = new lib.ArchiveReader(wasm, new Int8Array(bytes));
-          try {
-            for (const entry of reader.entries()) {
-              if (entry.getSize() > 100 * 1024 * 1024 || entry.isEncrypted()) {
-                entry.skipData();
-                continue;
-              }
-              const data = entry.readData();
-              if (data) entries.push({ name: entry.getPathname(), data: new Uint8Array(data) });
-            }
-          } finally {
-            reader.free();
-          }
-        }
-      }
-
       const imageExtensions = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
-      const imageEntries = entries.filter((e) => {
-        const ext = e.name.split('.').pop()?.toLowerCase();
-        return ext && imageExtensions.includes(ext) && e.data && e.data.length > 0;
+      const imageEntries = await readArchiveEntries(bytes, {
+        matches: (name) => {
+          const ext = name.split('.').pop()?.toLowerCase();
+          return Boolean(ext && imageExtensions.includes(ext));
+        },
       });
 
       let coverUrl: string | undefined;
-      if (imageEntries.length > 0) {
-        const first = imageEntries[0];
+      const first = imageEntries.find((entry) => entry.data && entry.data.length > 0);
+      if (first) {
         const ext = first.name.split('.').pop()?.toLowerCase() || 'jpg';
         const coverB64 = uint8ToBase64(first.data);
         coverUrl = await fileStorage.saveCoverImage(fileId, coverB64, ext);
@@ -922,8 +917,8 @@ export class MetadataExtractor {
       const bytes = new Uint8Array(buffer);
       const imageEntries = TarExtractor.imageEntries(bytes);
       let coverUrl: string | undefined;
-      if (imageEntries.length > 0) {
-        const first = imageEntries[0];
+      const first = imageEntries.find((entry) => entry.data && entry.data.length > 0);
+      if (first) {
         const ext = first.name.split('.').pop()?.toLowerCase() || 'jpg';
         const coverB64 = uint8ToBase64(first.data);
         coverUrl = await fileStorage.saveCoverImage(fileId, coverB64, ext);

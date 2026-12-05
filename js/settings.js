@@ -17,7 +17,9 @@ const ReaderSettings = (() => {
     progressShowChapter: true,
     progressShowPage: true,
     progressShowPercent: true,
-    perBookOverride: false
+    perBookOverride: false,
+    autoScrollSpeed: 55,
+    autoScrollRememberSpeed: true
   };
 
   const BUILTIN_PROFILES = [
@@ -92,6 +94,7 @@ const ReaderSettings = (() => {
   ];
 
   let currentSettings = { ...DEFAULT_SETTINGS };
+  let customFonts = [];
   let customProfiles = [];
   let activeProfileId = 'default';
   let currentBookId = null;
@@ -236,7 +239,75 @@ const ReaderSettings = (() => {
     const match = READER_FONTS.find(
       f => f.id.toLowerCase() === clean || f.name.toLowerCase() === clean
     );
+    if (customFonts.some(font => font.family.toLowerCase() === clean)) return `"${clean}", Georgia, serif`;
     return match ? match.cssStack : `${fontId}, Georgia, serif`;
+  }
+
+  function getCustomFontFaceCss() {
+    return customFonts
+      .map(font => `@font-face{font-family:"${font.family}";src:url("${font.dataUrl}") format("${font.format}");font-display:swap}`)
+      .join('\n');
+  }
+
+  function renderCustomFonts() {
+    const grid = document.getElementById('font-grid');
+    if (!grid) return;
+    document.getElementById('custom-font-styles')?.remove();
+    const style = document.createElement('style');
+    style.id = 'custom-font-styles';
+    style.textContent = getCustomFontFaceCss();
+    document.head.appendChild(style);
+    grid.querySelectorAll('[data-custom-font="true"]').forEach(node => node.remove());
+    for (const font of customFonts) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'font-opt';
+      button.dataset.font = font.family;
+      button.dataset.customFont = 'true';
+      button.style.fontFamily = `"${font.family}", serif`;
+      button.append(document.createTextNode(font.name));
+      const hint = document.createElement('span');
+      hint.className = 'font-opt-name';
+      hint.textContent = 'Imported font';
+      button.append(hint);
+      button.addEventListener('click', () => setSetting('fontFamily', font.family));
+      grid.append(button);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'font-opt-remove';
+      remove.dataset.customFont = 'true';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', `Remove ${font.name}`);
+      remove.addEventListener('click', async () => {
+        customFonts = customFonts.filter(item => item.id !== font.id);
+        await NoveraDB.setPref('customFonts', customFonts);
+        if (currentSettings.fontFamily === font.family) await setSetting('fontFamily', DEFAULT_SETTINGS.fontFamily);
+        renderCustomFonts();
+        updateUI();
+      });
+      grid.append(remove);
+    }
+  }
+
+  async function importCustomFont(file) {
+    if (!file) return;
+    const extension = file?.name?.split('.').pop()?.toLowerCase();
+    if (!file || !['ttf', 'otf', 'woff2'].includes(extension) || file.size > 8 * 1024 * 1024) {
+      if (typeof Utils !== 'undefined') Utils.toast?.('Choose a TTF, OTF, or WOFF2 font up to 8 MB', 'error');
+      return;
+    }
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error || new Error('Could not read font file'));
+      reader.readAsDataURL(file);
+    });
+    const id = crypto.randomUUID().replaceAll('-', '');
+    const font = { id, family: `LiruneFont_${id}`, name: file.name.replace(/\.[^.]+$/, '').slice(0, 60), format: extension === 'woff2' ? 'woff2' : extension === 'otf' ? 'opentype' : 'truetype', dataUrl };
+    customFonts = [font, ...customFonts].slice(0, 12);
+    await NoveraDB.setPref('customFonts', customFonts);
+    renderCustomFonts();
+    await setSetting('fontFamily', font.family);
   }
 
   function normalizeSettings(settings) {
@@ -248,7 +319,7 @@ const ReaderSettings = (() => {
       'Vollkorn', 'Alegreya', 'Charter', 'Monospace', 'JetBrains Mono', 'Georgia', 'Original'
     ];
     merged.fontSize = Math.min(36, Math.max(12, Number(merged.fontSize) || DEFAULT_SETTINGS.fontSize));
-    merged.fontFamily = allowedFonts.includes(merged.fontFamily) ? merged.fontFamily : DEFAULT_SETTINGS.fontFamily;
+    merged.fontFamily = allowedFonts.includes(merged.fontFamily) || /^LiruneFont_[a-f0-9]{32}$/.test(merged.fontFamily) ? merged.fontFamily : DEFAULT_SETTINGS.fontFamily;
     merged.alignment = ['auto', 'left', 'center', 'right', 'justify'].includes(merged.alignment) ? merged.alignment : DEFAULT_SETTINGS.alignment;
     merged.lineHeight = Math.min(2.4, Math.max(1.2, Number(merged.lineHeight) || DEFAULT_SETTINGS.lineHeight));
     merged.paragraphSpacing = Math.min(3.0, Math.max(0, Number(merged.paragraphSpacing) !== undefined && !isNaN(Number(merged.paragraphSpacing)) ? Number(merged.paragraphSpacing) : DEFAULT_SETTINGS.paragraphSpacing));
@@ -261,14 +332,20 @@ const ReaderSettings = (() => {
     merged.progressShowPage = Boolean(merged.progressShowPage !== false);
     merged.progressShowPercent = Boolean(merged.progressShowPercent !== false);
     merged.perBookOverride = Boolean(merged.perBookOverride === true);
+    const speedVal = Number(merged.autoScrollSpeed);
+    merged.autoScrollSpeed = Number.isFinite(speedVal) ? Math.min(300, Math.max(10, Math.round(speedVal))) : DEFAULT_SETTINGS.autoScrollSpeed;
+    merged.autoScrollRememberSpeed = Boolean(merged.autoScrollRememberSpeed !== false);
     return merged;
   }
 
   async function init() {
+    const rawCustomFonts = await NoveraDB.getPref('customFonts', []);
+    customFonts = (Array.isArray(rawCustomFonts) ? rawCustomFonts : []).filter(font => font && /^LiruneFont_[a-f0-9]{32}$/.test(font.family) && ['truetype', 'opentype', 'woff2'].includes(font.format) && typeof font.dataUrl === 'string' && font.dataUrl.length <= 12 * 1024 * 1024 && /^data:(?:font\/[a-z0-9.+-]+|application\/(?:octet-stream|x-font-[a-z0-9.+-]+));base64,[a-z0-9+/]+=*$/i.test(font.dataUrl));
     const saved = await NoveraDB.getPref('readerSettings', DEFAULT_SETTINGS);
     currentSettings = normalizeSettings(saved);
     customProfiles = await NoveraDB.getPref('customReadingProfiles', []);
     activeProfileId = await NoveraDB.getPref('activeReadingProfileId', 'default');
+    renderCustomFonts();
     updateUI();
     bindEvents();
   }
@@ -285,6 +362,31 @@ const ReaderSettings = (() => {
     return activeProfileId;
   }
 
+  async function flushPendingPersist() {
+    if (!persistTimer) return;
+    clearTimeout(persistTimer);
+    persistTimer = null;
+    if (currentSettings.perBookOverride && currentBookId) {
+      const overrideKey = `perBookSettings_${currentBookId}`;
+      const theme = typeof ThemeManager !== 'undefined' ? ThemeManager.getReaderTheme() : 'neutral';
+      await NoveraDB.setPref(overrideKey, {
+        enabled: true,
+        settings: currentSettings,
+        theme
+      });
+    } else {
+      globalSavedSettings = { ...currentSettings, perBookOverride: false };
+      await NoveraDB.setPref('readerSettings', currentSettings);
+    }
+  }
+
+  function schedulePersist(delayMs = 250) {
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => {
+      void flushPendingPersist();
+    }, delayMs);
+  }
+
   async function applyProfile(profileId) {
     const profiles = getProfiles();
     const p = profiles.find(item => item.id === profileId);
@@ -294,20 +396,7 @@ const ReaderSettings = (() => {
 
     // Merge settings
     currentSettings = normalizeSettings({ ...currentSettings, ...p.settings });
-    clearTimeout(persistTimer);
-    persistTimer = setTimeout(async () => {
-      if (currentSettings.perBookOverride && currentBookId) {
-        const overrideKey = `perBookSettings_${currentBookId}`;
-        const theme = typeof ThemeManager !== 'undefined' ? ThemeManager.getReaderTheme() : 'neutral';
-        await NoveraDB.setPref(overrideKey, {
-          enabled: true,
-          settings: currentSettings,
-          theme
-        });
-      } else {
-        await NoveraDB.setPref('readerSettings', currentSettings);
-      }
-    }, 100);
+    schedulePersist(100);
 
     // Apply theme if specified
     if (p.theme && typeof ThemeManager !== 'undefined') {
@@ -386,6 +475,7 @@ const ReaderSettings = (() => {
 
   async function loadBookSettings(bookId) {
     if (!bookId) return;
+    await flushPendingPersist();
     currentBookId = bookId;
     const overrideKey = `perBookSettings_${bookId}`;
     const override = await NoveraDB.getPref(overrideKey, null);
@@ -418,7 +508,7 @@ const ReaderSettings = (() => {
   }
 
   async function unloadBookSettings() {
-    clearTimeout(persistTimer);
+    await flushPendingPersist();
     if (currentSettings.perBookOverride || globalSavedSettings) {
       if (!globalSavedSettings) {
         const globalSaved = await NoveraDB.getPref('readerSettings', null);
@@ -574,24 +664,13 @@ const ReaderSettings = (() => {
   function setSetting(key, val, shouldApply = true) {
     if (!Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, key)) return;
     currentSettings = normalizeSettings({ ...currentSettings, [key]: val });
-    clearTimeout(persistTimer);
-    persistTimer = setTimeout(async () => {
-      if (currentSettings.perBookOverride && currentBookId) {
-        const overrideKey = `perBookSettings_${currentBookId}`;
-        const theme = typeof ThemeManager !== 'undefined' ? ThemeManager.getReaderTheme() : 'neutral';
-        await NoveraDB.setPref(overrideKey, {
-          enabled: true,
-          settings: currentSettings,
-          theme
-        });
-      } else {
-        await NoveraDB.setPref('readerSettings', currentSettings);
-      }
-    }, 250);
+    schedulePersist(250);
     updateUI();
 
-    if (shouldApply && typeof Reader !== 'undefined') {
-      Reader.applySettings(getSettings());
+    const nonVisualSetting = ['autoScrollSpeed', 'autoScrollRememberSpeed', 'progressShowChapter', 'progressShowPage', 'progressShowPercent'].includes(key);
+    if (shouldApply && !nonVisualSetting && typeof Reader !== 'undefined') {
+      const payload = key === 'flow' ? { ...getSettings(), _explicitFlow: true } : getSettings();
+      Reader.applySettings(payload);
     }
     if (typeof SettingsUI !== 'undefined') {
       SettingsUI.syncQuickControls?.();
@@ -612,6 +691,13 @@ const ReaderSettings = (() => {
   }
 
   function bindEvents() {
+    const fontInput = document.getElementById('custom-font-input');
+    document.getElementById('import-custom-font')?.addEventListener('click', () => fontInput?.click());
+    fontInput?.addEventListener('change', async () => {
+      try { await importCustomFont(fontInput.files?.[0]); }
+      catch (error) { if (typeof Utils !== 'undefined') Utils.toast?.(error.message || 'Could not import font', 'error'); }
+      fontInput.value = '';
+    });
     // Font size stepper
     const decBtn = document.getElementById('font-decrease');
     const incBtn = document.getElementById('font-increase');
@@ -693,7 +779,8 @@ const ReaderSettings = (() => {
     const flowScrolled = document.getElementById('flow-scrolled-btn');
     if (flowPaginated) {
       flowPaginated.addEventListener('click', () => {
-        if (currentSettings.flow !== 'paginated') {
+        const activeScrolled = typeof Reader !== 'undefined' && Reader.scrollMode?.();
+        if (currentSettings.flow !== 'paginated' || activeScrolled) {
           setSetting('flow', 'paginated');
           Reader.reRender();
         }
@@ -701,7 +788,8 @@ const ReaderSettings = (() => {
     }
     if (flowScrolled) {
       flowScrolled.addEventListener('click', () => {
-        if (currentSettings.flow !== 'scrolled') {
+        const activeScrolled = typeof Reader !== 'undefined' && Reader.scrollMode?.();
+        if (currentSettings.flow !== 'scrolled' || !activeScrolled) {
           setSetting('flow', 'scrolled');
           Reader.reRender();
         }
@@ -812,6 +900,7 @@ const ReaderSettings = (() => {
     getZoom,
     getFonts: () => [...READER_FONTS],
     getFontCssStack,
+    getCustomFontFaceCss,
     getProfiles,
     getActiveProfileId,
     applyProfile,

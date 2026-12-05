@@ -110,7 +110,11 @@ export const CONTAINER_CAPABILITIES: DocumentCapabilities = {
 
 export function getDocumentCapabilities(format: BookFormat): DocumentCapabilities {
   switch (format) {
+    case 'pdf':
+      return { ...FIXED_PAGE_CAPABILITIES, supportsHighlights: true };
+
     case 'epub':
+    case 'kepub':
     case 'mobi':
     case 'azw':
     case 'azw3':
@@ -119,17 +123,68 @@ export function getDocumentCapabilities(format: BookFormat): DocumentCapabilitie
     case 'docx':
     case 'rtf':
     case 'odt':
+    case 'wps':
     case 'txt':
     case 'html':
     case 'chm':
+    case 'md':
+    case 'fbz':
+    case 'csv':
+    case 'tsv':
+    case 'xlsx':
+    case 'xls':
+    case 'xlsm':
+    case 'xlsb':
+    case 'xltx':
+    case 'xltm':
+    case 'ods':
+    case 'mht':
+    case 'mhtml':
+    case 'xml':
+    case 'json':
+    case 'yaml':
+    case 'yml':
+    case 'log':
+    case 'eml':
+    case 'msg':
+    case 'mbox':
+    case 'pst':
+    case 'ost':
+    case 'pages':
+    case 'numbers':
+    case 'vcf':
+    case 'ics':
       return REFLOWABLE_CAPABILITIES;
 
-    case 'pdf':
     case 'djvu':
+    case 'xps':
+    case 'oxps':
+    case 'pptx':
+    case 'ppt':
+    case 'pptm':
+    case 'pps':
+    case 'ppsx':
+    case 'ppsm':
+    case 'potx':
+    case 'potm':
+    case 'odp':
+    case 'key':
       return FIXED_PAGE_CAPABILITIES;
 
     case 'cbz':
     case 'cbr':
+    case 'cbt':
+    case 'cb7':
+    case 'jpg':
+    case 'png':
+    case 'webp':
+    case 'tiff':
+    case 'bmp':
+    case 'gif':
+    case 'avif':
+    case 'svg':
+    case 'heic':
+    case 'heif':
       return COMIC_CAPABILITIES;
 
     case 'zip':

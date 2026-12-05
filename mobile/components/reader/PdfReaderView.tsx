@@ -25,12 +25,13 @@ import { toFileUri } from '@/services/storage/FileStorage';
 import { useStableInsets } from '@/hooks/useStableInsets';
 import { useWebViewRecovery } from '@/hooks/useWebViewRecovery';
 import { WebView } from 'react-native-webview';
-import { Book, ReaderSettings, SearchResult } from '@/models/Book';
+import { Book, Highlight, ReaderSettings, SearchResult } from '@/models/Book';
 import { PDFJS_SOURCE, PDFJS_WORKER } from '@/services/pdf/pdfjsAssets';
 import { escapeForInlineScript } from '@/services/pdf/escapeForTemplateLiteral';
-import { READER_WEBVIEW_PROPS } from '@/services/security/webviewPolicy';
-import { READER_THEMES } from '@/theme/Colors';
+import { READER_WEBVIEW_PROPS, withReaderCsp } from '@/services/security/webviewPolicy';
+import { DEFAULT_HIGHLIGHT_COLOR, READER_THEMES } from '@/theme/Colors';
 import { useLibraryStore } from '@/state/libraryStore';
+import { SelectionPayload } from '@/services/reader/selectionBridge';
 import { logger } from '@/utils/logger';
 
 const TAG = 'PdfReaderView';
@@ -69,6 +70,9 @@ interface PdfReaderViewProps {
   targetCfi?: string | null;
   searchQuery?: string;
   onSearchResults?: (results: SearchResult[]) => void;
+  onSelectionChange?: (payload: SelectionPayload) => void;
+  onContentTextChange?: (text: string) => void;
+  highlights?: Highlight[];
 }
 
 export function PdfReaderView({
@@ -81,6 +85,9 @@ export function PdfReaderView({
   targetCfi,
   searchQuery,
   onSearchResults,
+  onSelectionChange,
+  onContentTextChange,
+  highlights = [],
 }: PdfReaderViewProps) {
   const insets = useStableInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -130,6 +137,13 @@ export function PdfReaderView({
   useEffect(() => {
     searchQueryRef.current = searchQuery || '';
   }, [searchQuery]);
+
+  useEffect(() => {
+    if (!webViewReady) return;
+    webViewRef.current?.injectJavaScript(
+      `if (window.__setHighlights) window.__setHighlights(${JSON.stringify(highlights)}); true;`
+    );
+  }, [highlights, webViewReady]);
 
   useEffect(() => {
     if (!webViewReady) return;
@@ -268,6 +282,14 @@ export function PdfReaderView({
             onSearchResults?.(searchResultsRef.current);
             break;
 
+          case 'selection':
+            onSelectionChange?.(data.payload);
+            break;
+
+          case 'contentText':
+            onContentTextChange?.(data.text || '');
+            break;
+
           case 'error':
             logger.error(TAG, `pdf.js reported: ${data.message}`);
             setRenderError(data.message);
@@ -290,7 +312,7 @@ export function PdfReaderView({
         // A malformed message is not worth tearing the reader down for.
       }
     },
-    [goToPage, onProgressChange, onSearchResults, onTOCLoaded, onToggleControls, pushLayout, transferDocument, bookPath]
+    [goToPage, onProgressChange, onSearchResults, onSelectionChange, onContentTextChange, onTOCLoaded, onTotalPagesLoaded, onToggleControls, pushLayout, transferDocument, bookPath]
   );
 
   // Jump to the requested page once the document is open.
@@ -317,7 +339,9 @@ export function PdfReaderView({
   const setFitModeForBook = useCallback(
     (mode: FitMode) => {
       setFitMode(mode);
-      updateBook({ ...book, metadata: { ...(book.metadata || {}), pdfFit: mode } });
+      void updateBook({ ...book, metadata: { ...(book.metadata || {}), pdfFit: mode } }).catch((err) => {
+        logger.warn(TAG, 'Could not save PDF fit preference', err);
+      });
       // The page re-rasterises at the new fit; the document itself is untouched.
       webViewRef.current?.injectJavaScript(`window.__refit(); true;`);
     },
@@ -477,7 +501,8 @@ export function PdfReaderView({
       touch-action: pan-x pan-y pinch-zoom;
     }
     #canvas-container {
-      display: flex; justify-content: center; align-items: center;
+      display: flex; justify-content: center; align-items: flex-start;
+      position: relative;
       width: 100%; min-height: 100vh;
       padding: 16px 8px 48px 8px;
       transform-origin: center center;
@@ -489,10 +514,34 @@ export function PdfReaderView({
       border-radius: 3px;
       background-color: #FFFFFF;
     }
+    #pdf-text-layer {
+      position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+      overflow: hidden; opacity: 1; line-height: 1; z-index: 1;
+      -webkit-text-size-adjust: none; text-size-adjust: none;
+      user-select: text; -webkit-user-select: text; touch-action: auto;
+    }
+    #pdf-annotation-layer {
+      position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+      overflow: hidden; z-index: 0; pointer-events: none;
+    }
+    #pdf-annotation-layer .pdf-saved-highlight {
+      position: absolute; pointer-events: none; border-radius: 2px; opacity: .42;
+    }
+    #pdf-link-layer {
+      position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+      overflow: hidden; z-index: 2; pointer-events: none;
+    }
+    #pdf-link-layer a { position: absolute; display: block; pointer-events: auto; background: transparent; }
+    #pdf-text-layer span, #pdf-text-layer br {
+      color: transparent; position: absolute; white-space: pre; cursor: text;
+      transform-origin: 0% 0%;
+    }
+    #pdf-text-layer .markedContent { top: 0; height: 0; }
+    #pdf-text-layer span.lirune-search-hit { background: rgba(255, 210, 0, .45); }
   </style>
 </head>
 <body>
-  <div id="canvas-container"><canvas id="pdf-canvas"></canvas></div>
+  <div id="canvas-container"><canvas id="pdf-canvas"></canvas><div id="pdf-annotation-layer"></div><div id="pdf-text-layer" class="textLayer"></div><div id="pdf-link-layer"></div></div>
 
   <script>
     try {
@@ -511,6 +560,12 @@ export function PdfReaderView({
     var pageNum = 1;
     var canvas = document.getElementById('pdf-canvas');
     var container = document.getElementById('canvas-container');
+    var textLayerDiv = document.getElementById('pdf-text-layer');
+    var annotationLayerDiv = document.getElementById('pdf-annotation-layer');
+    var linkLayerDiv = document.getElementById('pdf-link-layer');
+    var savedHighlights = [];
+    var textLayerTask = null;
+    var currentSearchQuery = '';
     var ctx = canvas.getContext('2d');
     var renderTask = null;
     var pendingRender = null;
@@ -588,27 +643,27 @@ export function PdfReaderView({
         var toc = [];
         if (typeof doc.getOutline === 'function') {
           doc.getOutline().then(function (outline) {
-            (outline || []).slice(0, 400).forEach(function (item, index) {
+            Promise.all((outline || []).slice(0, 400).map(function (item, index) {
               var label = typeof item.title === 'string' ? item.title : '';
-              if (!label) return;
-              var href;
-              var dest = item.dest;
-              if (typeof dest === 'string') dest = null;
+              if (!label) return null;
+              var dest = typeof item.dest === 'string' ? null : item.dest;
               var resolve = dest
                 ? doc.getDestination(dest).then(function (resolved) {
                     var ref = Array.isArray(resolved) ? resolved[0] : null;
                     return ref ? doc.getPageIndex(ref) : null;
                   }).catch(function () { return null; })
                 : Promise.resolve(null);
-              resolve.then(function (pageIndex) {
-                toc.push({
+              return resolve.then(function (pageIndex) {
+                return {
                   id: 'pdf_toc_' + index,
                   label: label,
                   href: pageIndex === null || pageIndex === undefined ? undefined : 'page:' + (pageIndex + 1),
-                });
+                };
               });
+            })).then(function (items) {
+              toc = items.filter(Boolean);
+              post({ type: 'meta', numPages: doc.numPages, toc: toc });
             });
-            post({ type: 'meta', numPages: doc.numPages, toc: toc });
           }).catch(function () {
             post({ type: 'meta', numPages: doc.numPages, toc: toc });
           });
@@ -688,14 +743,72 @@ export function PdfReaderView({
         canvas.height = Math.max(1, Math.round(renderViewport.height));
         canvas.style.width = Math.round(base.width) + 'px';
         canvas.style.height = Math.round(base.height) + 'px';
+        textLayerDiv.style.width = Math.round(base.width) + 'px';
+        textLayerDiv.style.height = Math.round(base.height) + 'px';
+        annotationLayerDiv.style.width = Math.round(base.width) + 'px';
+        annotationLayerDiv.style.height = Math.round(base.height) + 'px';
+        linkLayerDiv.style.width = Math.round(base.width) + 'px';
+        linkLayerDiv.style.height = Math.round(base.height) + 'px';
+        textLayerDiv.innerHTML = '';
+        annotationLayerDiv.innerHTML = '';
+        linkLayerDiv.innerHTML = '';
+        if (textLayerTask && typeof textLayerTask.cancel === 'function') textLayerTask.cancel();
+        textLayerTask = null;
         container.style.paddingTop = Math.max(layout.top, 8) + 16 + 'px';
         container.style.paddingBottom = Math.max(layout.bottom, 8) + 48 + 'px';
+        textLayerDiv.style.top = container.style.paddingTop;
+        annotationLayerDiv.style.top = container.style.paddingTop;
+        linkLayerDiv.style.top = container.style.paddingTop;
         container.style.transform = 'translate(' + panX + 'px,' + panY + 'px) scale(' + currentZoom + ')';
 
         var context = renderViewport === base ? { canvasContext: ctx, viewport: base } : { canvasContext: ctx, viewport: renderViewport };
         renderTask = page.render(context);
-        renderTask.promise.then(function () {
+        var pageTextPromise = page.getTextContent().then(function (textContent) {
+          var words = [];
+          for (var i = 0; i < textContent.items.length; i++) {
+            if (textContent.items[i].str) words.push(textContent.items[i].str);
+          }
+          post({ type: 'contentText', text: words.join(' ') });
+          if (typeof pdfjsLib.TextLayer === 'function') {
+            textLayerTask = new pdfjsLib.TextLayer({ textContentSource: textContent, container: textLayerDiv, viewport: base });
+            return textLayerTask.render();
+          }
+        });
+        var pageAnnotationsPromise = page.getAnnotations({ intent: 'display' }).then(function (annotations) {
+          return Promise.all((annotations || []).filter(function (item) {
+            return item.subtype === 'Link' && item.dest;
+          }).map(function (item) {
+            var destinationPromise = typeof item.dest === 'string'
+              ? pdfDoc.getDestination(item.dest)
+              : Promise.resolve(item.dest);
+            return destinationPromise.then(function (destination) {
+              var reference = Array.isArray(destination) ? destination[0] : null;
+              if (!reference) return;
+              return pdfDoc.getPageIndex(reference).then(function (pageIndex) {
+                var coords = base.convertToViewportRectangle(item.rect);
+                var left = Math.min(coords[0], coords[2]);
+                var top = Math.min(coords[1], coords[3]);
+                var anchor = document.createElement('a');
+                anchor.href = '#page-' + (pageIndex + 1);
+                anchor.setAttribute('aria-label', item.title || ('Go to page ' + (pageIndex + 1)));
+                anchor.style.left = left + 'px';
+                anchor.style.top = top + 'px';
+                anchor.style.width = Math.abs(coords[2] - coords[0]) + 'px';
+                anchor.style.height = Math.abs(coords[3] - coords[1]) + 'px';
+                anchor.addEventListener('click', function (event) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  window.renderPage(pageIndex + 1);
+                });
+                linkLayerDiv.appendChild(anchor);
+              });
+            }).catch(function () {});
+          }));
+        }).catch(function () {});
+        Promise.all([renderTask.promise, pageTextPromise, pageAnnotationsPromise]).then(function () {
           renderTask = null;
+          if (currentSearchQuery) applySearchHighlights();
+          paintSavedHighlights();
           post({ type: 'pageChange', page: pageNum, numPages: pdfDoc.numPages });
           if (pendingRender !== null) {
             var next = pendingRender;
@@ -711,6 +824,58 @@ export function PdfReaderView({
         post({ type: 'error', message: (err && err.message) || 'Unable to render this page.' });
       });
     };
+
+    function applySearchHighlights() {
+      var query = (currentSearchQuery || '').trim().toLowerCase();
+      var spans = textLayerDiv.querySelectorAll('span');
+      for (var i = 0; i < spans.length; i++) {
+        spans[i].classList.toggle('lirune-search-hit', !!query && spans[i].textContent.toLowerCase().indexOf(query) !== -1);
+      }
+    }
+
+    window.__setHighlights = function (highlights) {
+      savedHighlights = Array.isArray(highlights) ? highlights : [];
+      paintSavedHighlights();
+    };
+
+    function paintSavedHighlights() {
+      annotationLayerDiv.innerHTML = '';
+      var prefix = 'page:' + pageNum + '#rect=';
+      savedHighlights.forEach(function (highlight) {
+        var locator = String(highlight.cfiRange || '');
+        if (locator.indexOf(prefix) !== 0) return;
+        var values = locator.slice(prefix.length).split(',').map(Number);
+        if (values.length !== 4 || values.some(function (value) { return !isFinite(value); })) return;
+        var rect = document.createElement('div');
+        rect.className = 'pdf-saved-highlight';
+        rect.style.left = (values[0] * 100) + '%';
+        rect.style.top = (values[1] * 100) + '%';
+        rect.style.width = (Math.max(0, values[2]) * 100) + '%';
+        rect.style.height = (Math.max(0, values[3]) * 100) + '%';
+        rect.style.backgroundColor = /^#[0-9a-f]{3,8}$/i.test(highlight.color) ? highlight.color : ${JSON.stringify(DEFAULT_HIGHLIGHT_COLOR)};
+        annotationLayerDiv.appendChild(rect);
+      });
+    }
+
+    document.addEventListener('selectionchange', function () {
+      var selection = window.getSelection();
+      var selected = selection ? String(selection).trim() : '';
+      if (!selected || !selection.rangeCount) return;
+      var range = selection.getRangeAt(0);
+      var rect = range.getBoundingClientRect();
+      var pageRect = textLayerDiv.getBoundingClientRect();
+      var box = {
+        x: Math.max(0, (rect.left - pageRect.left) / Math.max(1, pageRect.width)),
+        y: Math.max(0, (rect.top - pageRect.top) / Math.max(1, pageRect.height)),
+        w: Math.min(1, rect.width / Math.max(1, pageRect.width)),
+        h: Math.min(1, rect.height / Math.max(1, pageRect.height))
+      };
+      post({ type: 'selection', payload: {
+        text: selected,
+        top: (pageNum - 1 + box.y) / Math.max(1, pdfDoc ? pdfDoc.numPages : 1),
+        locator: 'page:' + pageNum + '#rect=' + [box.x, box.y, box.w, box.h].map(function (v) { return v.toFixed(5); }).join(',')
+      } });
+    });
 
     /** Re-rasterises the current page after a resize or a fit-mode change. */
     window.__refit = function () {
@@ -732,6 +897,8 @@ export function PdfReaderView({
     /** Background page-by-page search; hard cap so a huge PDF cannot hang the page. */
     window.__search = function (query) {
       if (!pdfDoc) return;
+      currentSearchQuery = query || '';
+      applySearchHighlights();
       var token = ++searchToken;
       var needle = query.toLowerCase();
       var results = [];
@@ -760,8 +927,8 @@ export function PdfReaderView({
               if (at === -1) break;
               results.push({
                 cfi: 'page:' + current,
-                chapter: 'Page ' + current,
-                text: content.substr(Math.max(0, at - 40), needle.length + 80).trim(),
+                label: 'Page ' + current,
+                excerpt: content.substr(Math.max(0, at - 40), needle.length + 80).trim(),
               });
               from = at + needle.length;
             }
@@ -890,7 +1057,7 @@ export function PdfReaderView({
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
         {...recovery.recoveryProps}
-        source={{ html: pdfViewerHtml, baseUrl: 'about:blank' }}
+        source={{ html: withReaderCsp(pdfViewerHtml), baseUrl: 'about:blank' }}
         style={{ backgroundColor: palette.bg }}
         onMessage={handleMessage}
         onLoadEnd={() => {

@@ -10,6 +10,8 @@ export interface SelectionPayload {
   text: string;
   /** Document-relative position of the selection, 0..1. */
   top: number;
+  /** Stable text offsets within the closest chapter section, when available. */
+  locator?: string;
 }
 
 /**
@@ -46,13 +48,39 @@ export const SELECTION_WATCHER_JS = `
     lastText = text;
 
     var top = 0;
+    var locator;
     try {
-      var rect = sel.getRangeAt(0).getBoundingClientRect();
+      var range = sel.getRangeAt(0);
+      var rect = range.getBoundingClientRect();
       var docHeight = Math.max(1, document.documentElement.scrollHeight);
       top = (rect.top + window.scrollY) / docHeight;
+
+      var startParent = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+      var endParent = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement;
+      var startRoot = startParent && startParent.closest ? startParent.closest('[data-chapter-index]') : null;
+      var endRoot = endParent && endParent.closest ? endParent.closest('[data-chapter-index]') : null;
+      var root = startRoot || document.body;
+      if ((!startRoot && !endRoot) || (startRoot && startRoot === endRoot)) {
+        function offsetOf(rootNode, targetNode, targetOffset) {
+          var walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT);
+          var total = 0;
+          var node;
+          while ((node = walker.nextNode())) {
+            if (node === targetNode) return total + targetOffset;
+            total += node.nodeValue ? node.nodeValue.length : 0;
+          }
+          return null;
+        }
+        var start = offsetOf(root, range.startContainer, range.startOffset);
+        var end = offsetOf(root, range.endContainer, range.endOffset);
+        if (start !== null && end !== null && end > start) {
+          var sectionIndex = startRoot ? startRoot.getAttribute('data-chapter-index') : 'body';
+          locator = 'text:v1:' + sectionIndex + ':' + start + ':' + end;
+        }
+      }
     } catch (e) {}
 
-    post({ type: 'selection', text: text.slice(0, 2000), top: top });
+    post({ type: 'selection', text: text.slice(0, 2000), top: top, locator: locator });
   }
 
   document.addEventListener('selectionchange', report);
@@ -66,7 +94,7 @@ export function parseSelectionMessage(
   raw: unknown
 ): SelectionPayload | null {
   if (typeof raw !== 'string') return null;
-  let data: { type?: string; text?: string; top?: number };
+  let data: { type?: string; text?: string; top?: number; locator?: string };
   try {
     data = JSON.parse(raw);
   } catch {
@@ -76,5 +104,6 @@ export function parseSelectionMessage(
   return {
     text: typeof data.text === 'string' ? data.text : '',
     top: typeof data.top === 'number' ? data.top : 0,
+    locator: typeof data.locator === 'string' ? data.locator : undefined,
   };
 }

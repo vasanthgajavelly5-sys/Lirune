@@ -12,7 +12,7 @@ import { Book, ReaderSettings, TOCItem, SearchResult } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { DjvuParser, DjvuPage } from '@/services/djvu/DjvuParser';
 import { SELECTION_WATCHER_JS, SelectionPayload } from '@/services/reader/selectionBridge';
-import { READER_WEBVIEW_PROPS } from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, withReaderCsp} from '@/services/security/webviewPolicy';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 import { logger } from '@/utils/logger';
 
@@ -27,6 +27,7 @@ interface DjvuReaderViewProps {
   targetCfi?: string;
   onSearchResults?: (results: SearchResult[]) => void;
   onSelectionChange?: (payload: SelectionPayload) => void;
+  onContentTextChange?: (text: string) => void;
   searchQuery?: string;
 }
 
@@ -39,10 +40,15 @@ export function DjvuReaderView({
   targetCfi,
   onSearchResults,
   onSelectionChange,
+  onContentTextChange,
   searchQuery,
 }: DjvuReaderViewProps) {
   const [pages, setPages] = useState<DjvuPage[]>([]);
   const [currentPage, setCurrentPage] = useState(0);
+  useEffect(() => {
+    const text = pages[currentPage]?.text;
+    if (text) onContentTextChange?.(text);
+  }, [pages, currentPage, onContentTextChange]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const webViewRef = useRef<WebView>(null);
@@ -199,7 +205,7 @@ export function DjvuReaderView({
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: injectedHtml }}
+        source={{ html: withReaderCsp(injectedHtml) }}
         style={{ backgroundColor: palette.bg }}
         onMessage={handleMessage}
         scrollEnabled={true}

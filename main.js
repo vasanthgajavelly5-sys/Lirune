@@ -22,6 +22,7 @@ const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const JSZip = require('jszip');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { fingerprintBuffer, storageIdForFingerprint, isStorageId } = require('./scripts/storage-contract');
 
 if (process.platform === 'win32' && app?.setAppUserModelId) {
@@ -49,6 +50,8 @@ const MAX_ZIP_AGGREGATE_BYTES = 512 * 1024 * 1024; // 512MB
 const MAX_FOLDER_IMPORT_FILES = 2000;
 
 let mainWindow = null;
+let dictionaryPromise = null;
+let userDictionariesCache = null;
 let pendingOpenFile = null;
 let isRendererReady = false;
 const pendingBookReadPaths = new Map();
@@ -133,7 +136,7 @@ function extractBookArgs(args) {
           files.push(resolved);
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   }
   return files;
 }
@@ -261,7 +264,7 @@ function writeManagedBook(storageId, buffer) {
     fs.renameSync(temporary, destination);
   } catch (error) {
     if (fs.existsSync(temporary)) {
-      try { fs.unlinkSync(temporary); } catch (_) {}
+      try { fs.unlinkSync(temporary); } catch (_) { }
     }
     if (fs.existsSync(destination)) {
       const existing = fs.readFileSync(destination);
@@ -398,14 +401,29 @@ function createWindow() {
     event.preventDefault();
   });
 
+  mainWindow.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault();
+  });
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (typeof url === 'string') {
       try {
         const parsed = new URL(url);
         if (isValidExternalHttpUrl(parsed)) {
-          shell.openExternal(parsed.href);
+          void dialog.showMessageBox(mainWindow, {
+            type: 'question',
+            buttons: ['Cancel', 'Open in browser'],
+            defaultId: 0,
+            cancelId: 0,
+            title: 'Open external link?',
+            message: 'Lirune is offline-only. Open this link in your system browser?',
+            detail: parsed.href
+          }).then(({ response }) => {
+            if (response === 1) return shell.openExternal(parsed.href);
+            return undefined;
+          }).catch(() => { });
         }
-      } catch {}
+      } catch { }
     }
     return { action: 'deny' };
   });
@@ -649,7 +667,7 @@ async function validateBookBuffer(buffer, extension = '') {
   if (ext === 'doc') {
     if (buffer.length < 128) throw new Error('Not a valid Word (.doc) document: file too small');
     const isOle = buffer.length >= 8 && buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0 &&
-                  buffer[4] === 0xa1 && buffer[5] === 0xb1 && buffer[6] === 0x1a && buffer[7] === 0xe1;
+      buffer[4] === 0xa1 && buffer[5] === 0xb1 && buffer[6] === 0x1a && buffer[7] === 0xe1;
     const isWordBinary = buffer.length >= 2 && ((buffer[0] === 0xdb && buffer[1] === 0xa5) || (buffer[0] === 0x00 && buffer[1] === 0x05));
     if (!isOle && !isWordBinary && buffer.length < 512) throw new Error('Not a valid Word (.doc) document');
     return true;
@@ -1091,7 +1109,7 @@ ipcMain.handle('archive:inspect', async (event, filePathOrDescriptor) => {
         return { success: false, error: err.code === 'ENOENT' ? 'Archive file does not exist' : (err.message || 'Failed to read archive') };
       } finally {
         if (fd !== undefined) {
-          try { fs.closeSync(fd); } catch {}
+          try { fs.closeSync(fd); } catch { }
         }
       }
     } else if (fileBuffer) {
@@ -1141,7 +1159,7 @@ ipcMain.handle('archive:extract', async (event, { filePath, buffer, selectedPath
         return { success: false, error: err.code === 'ENOENT' ? 'Archive file does not exist' : (err.message || 'Failed to read archive') };
       } finally {
         if (fd !== undefined) {
-          try { fs.closeSync(fd); } catch {}
+          try { fs.closeSync(fd); } catch { }
         }
       }
     }
@@ -1196,6 +1214,161 @@ ipcMain.handle('fs:get-storage-path', (event) => {
 ipcMain.handle('app:get-version', (event) => {
   requireTrustedSender(event);
   return app.getVersion();
+});
+
+function getUserDictionariesPath() {
+  return path.join(app.getPath('userData'), 'user-dictionaries.json');
+}
+
+function normalizeDictKey(raw) {
+  return String(raw || '').normalize('NFC').toLocaleLowerCase('en-US').replace(/[^\p{L}\p{M}0-9'-]/gu, '').trim();
+}
+
+async function loadUserDictionaries() {
+  if (userDictionariesCache) return userDictionariesCache;
+  try {
+    const raw = await fs.promises.readFile(getUserDictionariesPath(), 'utf8');
+    const parsed = JSON.parse(raw);
+    userDictionariesCache = Array.isArray(parsed) ? parsed.slice(0, 6) : [];
+  } catch {
+    userDictionariesCache = [];
+  }
+  return userDictionariesCache;
+}
+
+function normalizePackMap(raw) {
+  const result = {};
+  const add = (key, val) => {
+    const clean = normalizeDictKey(key);
+    if (!clean || Object.keys(result).length >= 50000) return;
+    if (typeof val === 'string' && val.trim()) {
+      result[clean] = { word: String(key).trim() || clean, partOfSpeech: '', definition: val.trim(), synonyms: [] };
+    } else if (val && typeof val === 'object' && !Array.isArray(val) && typeof val.definition === 'string' && val.definition.trim()) {
+      result[clean] = {
+        word: typeof val.word === 'string' && val.word.trim() ? val.word.trim() : (String(key).trim() || clean),
+        partOfSpeech: typeof val.partOfSpeech === 'string' ? val.partOfSpeech.trim() : '',
+        definition: val.definition.trim(),
+        synonyms: Array.isArray(val.synonyms) ? val.synonyms.filter((s) => typeof s === 'string').slice(0, 12) : []
+      };
+    }
+  };
+  if (Array.isArray(raw)) raw.forEach((item) => { if (item && typeof item.word === 'string') add(item.word, item); });
+  else if (raw && typeof raw === 'object') Object.entries(raw).forEach(([k, v]) => add(k, v));
+  return result;
+}
+
+async function parseDesktopDictionaryPack(fileName, bytes) {
+  if (!bytes?.length || bytes.length > 32 * 1024 * 1024) throw new Error('Dictionary pack must be under 32 MB.');
+  if (/\.json$/i.test(fileName)) {
+    const entries = normalizePackMap(JSON.parse(bytes.toString('utf8')));
+    const count = Object.keys(entries).length;
+    if (!count) throw new Error('JSON dictionary pack contained no valid definitions.');
+    return { id: `dict_${Date.now()}`, name: fileName.replace(/\.json$/i, ''), entryCount: count, entries };
+  }
+  const MAX_DICT_UNZIP_BYTES = 128 * 1024 * 1024;
+  const zip = await JSZip.loadAsync(bytes);
+  const files = Object.values(zip.files).filter((f) => !f.dir);
+  const jsonEntry = files.find((f) => /\.json$/i.test(f.name));
+  if (jsonEntry) {
+    const jsonBytes = await jsonEntry.async('nodebuffer');
+    if (jsonBytes.length > MAX_DICT_UNZIP_BYTES) throw new Error('Extracted dictionary JSON exceeds 128 MB limit.');
+    const entries = normalizePackMap(JSON.parse(jsonBytes.toString('utf8')));
+    const count = Object.keys(entries).length;
+    if (!count) throw new Error('Dictionary ZIP contained no valid JSON definitions.');
+    return { id: `dict_${Date.now()}`, name: fileName.replace(/\.zip$/i, ''), entryCount: count, entries };
+  }
+  const ifoEntry = files.find((f) => /\.ifo$/i.test(f.name));
+  const idxEntry = files.find((f) => /\.idx$/i.test(f.name));
+  const dictEntry = files.find((f) => /\.(dict|dict\.dz)$/i.test(f.name));
+  if (!ifoEntry || !idxEntry || !dictEntry) throw new Error('Select a .json file or a StarDict .zip (.ifo, .idx, .dict/.dict.dz).');
+  const ifo = await ifoEntry.async('text');
+  const bookName = ifo.match(/^bookname\s*=\s*(.+)$/im)?.[1]?.trim() || fileName.replace(/\.zip$/i, '');
+  const offsetBytes = ifo.match(/^idxoffsetbits\s*=\s*64$/im) ? 8 : 4;
+  const idxBytes = await idxEntry.async('nodebuffer');
+  let dictBytes = await dictEntry.async('nodebuffer');
+  if (idxBytes.length > MAX_DICT_UNZIP_BYTES || dictBytes.length > MAX_DICT_UNZIP_BYTES) {
+    throw new Error('Extracted StarDict payload exceeds 128 MB limit.');
+  }
+  if (dictBytes.length >= 2 && dictBytes[0] === 0x1f && dictBytes[1] === 0x8b) {
+    dictBytes = zlib.gunzipSync(dictBytes, { maxOutputLength: MAX_DICT_UNZIP_BYTES });
+  }
+  const entries = {};
+  let cursor = 0;
+  while (cursor < idxBytes.length && Object.keys(entries).length < 50000) {
+    const nul = idxBytes.indexOf(0, cursor);
+    if (nul < 0 || nul + 1 + offsetBytes + 4 > idxBytes.length) break;
+    const rawKey = idxBytes.subarray(cursor, nul).toString('utf8').trim();
+    const offset = offsetBytes === 8 ? Number(idxBytes.readBigUInt64BE(nul + 1)) : idxBytes.readUInt32BE(nul + 1);
+    const size = idxBytes.readUInt32BE(nul + 1 + offsetBytes);
+    cursor = nul + 1 + offsetBytes + 4;
+    if (size > 0 && offset + size <= dictBytes.length) {
+      const def = dictBytes.subarray(offset, offset + size).toString('utf8').replace(/\0+/g, '\n').trim();
+      const clean = normalizeDictKey(rawKey);
+      if (clean && def) entries[clean] = { word: rawKey, partOfSpeech: '', definition: def, synonyms: [] };
+    }
+  }
+  const count = Object.keys(entries).length;
+  if (!count) throw new Error('No readable entries found in StarDict archive.');
+  return { id: `dict_${Date.now()}`, name: bookName.slice(0, 80), entryCount: count, entries };
+}
+
+ipcMain.handle('dictionary:lookup', async (event, rawWord) => {
+  requireTrustedSender(event);
+  if (typeof rawWord !== 'string' || rawWord.length > 120) return null;
+  const word = normalizeDictKey(rawWord);
+  if (!word || !/^[\p{L}\p{M}0-9][\p{L}\p{M}0-9'-]*$/u.test(word)) return null;
+  dictionaryPromise ||= fs.promises.readFile(path.join(__dirname, 'assets', 'dictionary.json'), 'utf8')
+    .then((contents) => JSON.parse(contents));
+  const [dictionary, userPacks] = await Promise.all([dictionaryPromise, loadUserDictionaries()]);
+  const findRaw = (key) => {
+    for (const pack of userPacks) {
+      if (pack?.entries?.[key]) return pack.entries[key];
+    }
+    return dictionary[key];
+  };
+  let entry = findRaw(word);
+  let prefix = '';
+  if (!entry && word.endsWith('s')) { entry = findRaw(word.slice(0, -1)); prefix = '(Plural) '; }
+  if (!entry && word.endsWith('ed')) { entry = findRaw(word.slice(0, -2)); prefix = '(Past tense) '; }
+  if (!entry && word.endsWith('ing')) { entry = findRaw(word.slice(0, -3)); prefix = '(Present participle) '; }
+  if (!entry || typeof entry.definition !== 'string') return null;
+  return {
+    word: prefix ? word : (typeof entry.word === 'string' ? entry.word : word),
+    partOfSpeech: typeof entry.partOfSpeech === 'string' ? entry.partOfSpeech : '',
+    definition: prefix ? `${prefix}${entry.definition}` : entry.definition,
+    synonyms: Array.isArray(entry.synonyms) ? entry.synonyms.filter((value) => typeof value === 'string').slice(0, 12) : [],
+  };
+});
+
+ipcMain.handle('dictionary:list-packs', async (event) => {
+  requireTrustedSender(event);
+  const packs = await loadUserDictionaries();
+  return packs.map(({ id, name, entryCount }) => ({ id, name, entryCount }));
+});
+
+ipcMain.handle('dictionary:import-pack', async (event) => {
+  requireTrustedSender(event);
+  const picked = await dialog.showOpenDialog(mainWindow, {
+    title: 'Import Offline Dictionary Pack (.json or StarDict .zip)',
+    properties: ['openFile'],
+    filters: [{ name: 'Offline Dictionaries', extensions: ['json', 'zip'] }],
+  });
+  if (picked.canceled || !picked.filePaths?.[0]) return null;
+  const filePath = picked.filePaths[0];
+  const bytes = await fs.promises.readFile(filePath);
+  const pack = await parseDesktopDictionaryPack(path.basename(filePath), bytes);
+  const existing = await loadUserDictionaries();
+  userDictionariesCache = [pack, ...existing.filter((p) => p.name !== pack.name)].slice(0, 6);
+  await fs.promises.writeFile(getUserDictionariesPath(), JSON.stringify(userDictionariesCache), 'utf8');
+  return { id: pack.id, name: pack.name, entryCount: pack.entryCount };
+});
+
+ipcMain.handle('dictionary:remove-pack', async (event, id) => {
+  requireTrustedSender(event);
+  const existing = await loadUserDictionaries();
+  userDictionariesCache = existing.filter((p) => p.id !== id);
+  await fs.promises.writeFile(getUserDictionariesPath(), JSON.stringify(userDictionariesCache), 'utf8');
+  return userDictionariesCache.map(({ id: packId, name, entryCount }) => ({ id: packId, name, entryCount }));
 });
 
 ipcMain.handle('app:has-pending-file', (event) => {
@@ -1279,7 +1452,7 @@ ipcMain.handle('fs:read-book', (event, filePath) => {
     throw err;
   } finally {
     if (fd !== undefined) {
-      try { fs.closeSync(fd); } catch {}
+      try { fs.closeSync(fd); } catch { }
     }
   }
 
@@ -1400,7 +1573,7 @@ ipcMain.handle('fs:delete-orphan-files', async (event, { storageIds, referencedI
           if (isStorageId(id)) referenced.add(id);
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   const removed = [];
@@ -1519,12 +1692,34 @@ function ensureWindowsRegistryAssociation() {
   for (const cmdArgs of regCommands) {
     try {
       spawn('reg', cmdArgs, { stdio: 'ignore', windowsHide: true });
-    } catch (_) {}
+    } catch (_) { }
   }
 }
 
 // Application Lifecycle
 app.whenReady().then(() => {
+  if (session?.defaultSession) {
+    session.defaultSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
+      let protocol = '';
+      let hostname = '';
+      try {
+        const url = new URL(details.url);
+        protocol = url.protocol.toLowerCase();
+        hostname = url.hostname.toLowerCase();
+      } catch { }
+      const localWebOrigin = ['http:', 'https:'].includes(protocol) &&
+        ['localhost', '127.0.0.1', '[::1]', '::1'].includes(hostname);
+      callback({ cancel: !['file:', 'data:', 'blob:', 'about:'].includes(protocol) && !localWebOrigin });
+    });
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      const responseHeaders = { ...(details.responseHeaders || {}) };
+      responseHeaders['Content-Security-Policy'] = [
+        "default-src 'self' data: blob:; script-src 'self' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; frame-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self' blob: data:; form-action 'none'"
+      ];
+      callback({ responseHeaders });
+    });
+  }
+
   if (session?.defaultSession) {
     session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
       callback(false);

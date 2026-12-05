@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
@@ -101,7 +101,14 @@ export default function AboutScreen() {
           </Text>
           <TouchableOpacity
             style={styles.coffeeButton}
-            onPress={() => Linking.openURL('https://buymeacoffee.com/vasanthgajavelly')}
+            onPress={() => Alert.alert(
+              'Open external link?',
+              'Lirune is offline-only. Open this link in your system browser?',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Open in browser', onPress: () => { void Linking.openURL('https://buymeacoffee.com/vasanthgajavelly'); } },
+              ]
+            )}
             activeOpacity={0.85}
             accessibilityRole="link"
             accessibilityLabel="Buy Me a Coffee"

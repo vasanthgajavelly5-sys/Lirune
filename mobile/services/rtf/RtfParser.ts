@@ -124,25 +124,30 @@ export class RtfParser {
     const htmlParagraphs: string[] = [];
 
     for (const p of paragraphs) {
-      // Bold tags
-      let pText = p
-        .replace(/\\b\s+/g, '<b>')
-        .replace(/\\b0\b/g, '</b>')
-        .replace(/\\i\s+/g, '<i>')
-        .replace(/\\i0\b/g, '</i>');
-
-      // Remove other control words: \word or \word123
-      pText = pText.replace(/\\[a-zA-Z]+(-?\d+)?\s?/g, '');
-      // Remove braces
-      pText = pText.replace(/[{}]/g, '').trim();
+      // Preserve only generated emphasis tags; escape every source text run
+      // before joining it into HTML so the formatting markup stays markup.
+      const emphasis = /\\(b|i)(0)?\b\s?/gi;
+      let html = '';
+      let cursor = 0;
+      const escapeText = (text: string) => text
+        .replace(/\\[a-zA-Z]+(-?\d+)?\s?/g, '')
+        .replace(/[{}]/g, '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      let match: RegExpExecArray | null;
+      while ((match = emphasis.exec(p)) !== null) {
+        html += escapeText(p.slice(cursor, match.index));
+        const tag = match[1].toLowerCase();
+        html += match[2] ? `</${tag}>` : `<${tag}>`;
+        cursor = emphasis.lastIndex;
+      }
+      html += escapeText(p.slice(cursor));
+      html = html.trim();
 
       // Filter out lines that are clearly still RTF header garbage (semicolons, all-caps junk)
-      if (pText.length > 0 && !/^[A-Z0-9 ;,.*\\-]{20,}$/.test(pText)) {
-        const escaped = pText
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;');
-        htmlParagraphs.push(`<p>${escaped}</p>`);
+      if (html.length > 0 && !/^[A-Z0-9 ;,.*\\-]{20,}$/.test(html.replace(/<\/?[bi]>/g, ''))) {
+        htmlParagraphs.push(`<p>${html}</p>`);
       }
     }
 

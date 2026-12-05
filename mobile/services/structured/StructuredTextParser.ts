@@ -26,6 +26,27 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function jsonPathButton(path: string): string {
+  return `<button type="button" class="json-copy-path" data-path="${escapeHtml(path)}">Copy path</button>`;
+}
+
+function renderJsonTree(value: unknown, label: string, path: string, depth: number, state: { nodes: number }): string {
+  state.nodes++;
+  if (state.nodes > 2000 || depth > 8) return `<div class="json-tree-leaf"><code class="json-tree-value">${escapeHtml(`${label}: ${JSON.stringify(value)}`)}</code>${jsonPathButton(path)}</div>`;
+  if (value === null || typeof value !== 'object') {
+    const kind = typeof value === 'string' ? 'json-str' : typeof value === 'number' ? 'json-num' : typeof value === 'boolean' ? 'json-bool' : '';
+    return `<div class="json-tree-leaf"><span>${escapeHtml(label)}</span><code class="${kind}">${escapeHtml(JSON.stringify(value))}</code>${jsonPathButton(path)}</div>`;
+  }
+  const entries: [string, unknown][] = Array.isArray(value)
+    ? value.map((item, index) => [String(index), item])
+    : Object.entries(value as Record<string, unknown>);
+  const array = Array.isArray(value);
+  const nextPath = (key: string) => `${path}/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`;
+  const visibleEntries = entries.slice(0, Math.max(0, 2000 - state.nodes));
+  const truncated = visibleEntries.length < entries.length ? '<div class="json-tree-value">Remaining items omitted for performance.</div>' : '';
+  return `<details class="json-tree-node"${depth < 1 ? ' open' : ''}><summary><span>${escapeHtml(label)}</span><small>${entries.length} ${array ? 'items' : 'keys'}</small><button type="button" class="json-copy-path" data-path="${escapeHtml(path)}">Copy path</button></summary><div class="json-tree-children">${visibleEntries.map(([key, child]) => renderJsonTree(child, key, nextPath(key), depth + 1, state)).join('')}${truncated}</div></details>`;
+}
+
 export class StructuredTextParser {
   /**
    * Parse XML safely with XXE elimination.
@@ -54,13 +75,21 @@ export class StructuredTextParser {
   /**
    * Parse JSON safely.
    */
-  static parseJson(rawText: string, title = 'JSON Document'): ParsedStructuredText {
+  static parseJson(rawText: string, title = 'JSON Document', minified = false): ParsedStructuredText {
+    let parsedValue: unknown;
+    let validJson = false;
     let pretty = rawText;
     try {
-      const parsed = JSON.parse(rawText);
-      pretty = JSON.stringify(parsed, null, 2);
+      parsedValue = JSON.parse(rawText);
+      validJson = true;
+      pretty = JSON.stringify(parsedValue, null, minified ? undefined : 2);
     } catch {
       // keep raw if parse fails
+    }
+
+    if (validJson && !minified) {
+      const html = `<div class="json-tree">${renderJsonTree(parsedValue, '$', '$', 0, { nodes: 0 })}</div>`;
+      return { title, format: 'json', lineCount: pretty.split(/\r?\n/).length, html };
     }
 
     const lines = pretty.split(/\r?\n/);

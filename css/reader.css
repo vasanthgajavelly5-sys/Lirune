@@ -307,6 +307,51 @@
   display: none;
 }
 #selection-toolbar.visible { display: flex; }
+.sel-define-action {
+  width: auto;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 650;
+}
+#dictionary-modal {
+  display: none;
+  position: fixed;
+  z-index: calc(var(--z-modal) + 60);
+  top: 50%;
+  left: 50%;
+  width: min(440px, calc(100vw - 36px));
+  max-height: min(70vh, 540px);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  padding: 24px;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-xl);
+}
+#dictionary-modal.visible { display: block; }
+#dictionary-modal h2 { margin: 0 32px 4px 0; font: inherit; font-size: 20px; }
+#dictionary-part-of-speech { margin: 0 0 14px; color: var(--text-secondary); font-size: 12px; font-style: italic; }
+#dictionary-definition { line-height: 1.65; white-space: pre-wrap; }
+#dictionary-synonyms { margin-bottom: 0; color: var(--text-secondary); font-size: 13px; }
+.dictionary-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.dictionary-vocabulary-list { display: grid; gap: 8px; margin-top: 16px; }
+.dictionary-vocabulary-card { padding: 12px; border: 1px solid var(--border-default); border-radius: var(--r-md); }
+.dictionary-vocabulary-card button { color: var(--text-primary); background: transparent; border: 0; text-align: left; cursor: pointer; }
+.dictionary-vocabulary-card p { margin: 8px 0 0; color: var(--text-secondary); white-space: pre-wrap; }
+#dictionary-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  font-size: 22px;
+  cursor: pointer;
+}
 @keyframes selToolIn {
   from { opacity:0; transform:scale(0.9) translateY(6px); }
   to   { opacity:1; transform:scale(1) translateY(0); }
@@ -418,6 +463,17 @@ body.focus-mode #reader-toolbar {
 .tts-bar-btn:active {
   transform: scale(0.95);
 }
+.tts-bar-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none;
+}
+.tts-bar-btn:focus-visible,
+#auto-scroll-btn:focus-visible,
+.autoscroll-slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .tts-play-btn {
   width: 36px;
   height: 36px;
@@ -475,6 +531,107 @@ body.focus-mode #reader-toolbar {
   border-radius: 3px;
   box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.22);
   transition: background 0.2s ease;
+}
+
+/* ── Floating Auto-Scroll Controller ─────────────────────── */
+#auto-scroll-btn[data-autoscroll-state="running"] {
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+}
+#auto-scroll-btn[data-autoscroll-state="paused"] {
+  background: transparent;
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  opacity: 0.92;
+}
+#auto-scroll-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+#auto-scroll-bar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-modal);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  max-width: calc(100vw - 24px);
+  padding: 6px 14px;
+  background: var(--reader-theme-surface, var(--bg-surface));
+  border: 1px solid var(--reader-theme-border, var(--border-default));
+  border-radius: var(--r-full);
+  color: var(--reader-theme-text, var(--text-primary));
+  box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.24), 0 0 0 1px var(--reader-theme-border, var(--border-subtle));
+  backdrop-filter: var(--blur-lg);
+  -webkit-backdrop-filter: var(--blur-lg);
+}
+#auto-scroll-bar.hidden {
+  display: none !important;
+}
+.autoscroll-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--reader-theme-muted, var(--text-secondary));
+  white-space: nowrap;
+}
+.autoscroll-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--reader-theme-muted, var(--text-muted));
+}
+#auto-scroll-bar[data-autoscroll-state="running"] .autoscroll-status-dot {
+  background: var(--accent);
+}
+.autoscroll-slider {
+  width: 96px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.autoscroll-speed-value {
+  min-width: 56px;
+  text-align: right;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--reader-theme-text, var(--text-primary));
+}
+@media (max-width: 680px) {
+  #auto-scroll-bar {
+    bottom: 64px;
+    flex-wrap: nowrap;
+    gap: 2px;
+    padding: 4px 10px;
+  }
+  #auto-scroll-bar .tts-bar-divider {
+    display: none;
+  }
+  .autoscroll-status {
+    max-width: 82px;
+  }
+  .autoscroll-slider {
+    width: 64px;
+  }
+  .autoscroll-speed-value {
+    min-width: 48px;
+  }
+}
+@media (max-width: 430px) {
+  #auto-scroll-bar {
+    flex-wrap: wrap;
+    border-radius: var(--r-lg, 14px);
+    padding: 6px 10px;
+  }
 }
 
 /* ── Search overlay ──────────────────────────────────────── */
@@ -884,6 +1041,18 @@ body.focus-mode .focus-toc-btn {
 .doc-search-hit { background: var(--hl-yellow); color: var(--text-primary); border-radius: 2px; }
 .doc-search-hit.is-active { background: var(--accent); color: var(--text-on-accent, #fff); }
 
+/* Structured JSON */
+.json-view-toolbar { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.json-view-toolbar button { border: 1px solid var(--border-subtle); border-radius: 6px; padding: 4px 8px; background: var(--surface-muted); color: var(--text-primary); font-size: 12px; cursor: pointer; }
+.json-tree { display: grid; gap: 3px; font: 13px/1.55 var(--font-mono, Consolas, monospace); }
+.json-tree-node { margin-left: 12px; }
+.json-tree-node > summary { color: var(--text-primary); cursor: pointer; }
+.json-tree-node > summary span { margin-left: 8px; color: var(--text-muted); font-size: 11px; }
+.json-tree-node > summary small { margin-left: 8px; color: var(--text-muted); font-size: 11px; }
+.json-tree-node > summary button { margin-left: 10px; border: 1px solid var(--border-subtle); border-radius: 5px; padding: 2px 6px; background: transparent; color: var(--text-secondary); font-size: 11px; cursor: pointer; }
+.json-tree-children { margin-left: 12px; padding-left: 10px; border-left: 1px solid var(--border-soft); }
+.json-tree-value { margin-left: 12px; overflow-wrap: anywhere; }
+
 /* PDF */
 .pdf-viewport {
   width: 100%;
@@ -898,6 +1067,7 @@ body.focus-mode .focus-toc-btn {
   gap: var(--sp-5);
 }
 .pdf-page {
+  position: relative;
   background: #ffffff;
   box-shadow: var(--shadow-lg);
   border-radius: 2px;
@@ -906,6 +1076,40 @@ body.focus-mode .focus-toc-btn {
   margin-bottom: var(--sp-4);
 }
 .pdf-canvas { display: block; }
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  user-select: text;
+  -webkit-user-select: text;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  transform-origin: 0 0;
+  z-index: 1;
+}
+.pdf-text-layer span,
+.pdf-text-layer br {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+}
+.pdf-text-layer .markedContent { top: 0; height: 0; }
+.pdf-text-layer .lirune-search-hit { background: rgba(255, 210, 0, .45); }
+.pdf-link-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.pdf-link-layer a {
+  position: absolute;
+  display: block;
+  pointer-events: auto;
+  background: transparent;
+}
 .pdf-viewport.is-paginated {
   justify-content: center;
   gap: 0;
@@ -918,9 +1122,21 @@ body.focus-mode .focus-toc-btn {
 }
 
 /* Comic archives */
+.cbz-host { display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; }
+.comic-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-glass);
+}
+.comic-meta { font-size: 0.78rem; color: var(--text-secondary); margin-right: auto; }
 .cbz-viewport {
+  flex: 1;
+  min-height: 0;
   width: 100%;
-  height: 100%;
   overflow: auto;
   display: flex;
   justify-content: center;
@@ -930,6 +1146,46 @@ body.focus-mode .focus-toc-btn {
 }
 .cbz-stage { flex: 0 0 auto; box-shadow: var(--shadow-lg); background: #ffffff; }
 .cbz-page { display: block; width: 100%; height: auto; }
+
+/* Format adapter UI toolbars and metadata blocks */
+.spreadsheet-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.sheet-tabs, .sheet-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sheet-tab-btn, .sheet-export-csv {
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 4px 10px;
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.sheet-tab-btn.active { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent, #fff); }
+.sheet-filter-input {
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.slide-notes, .email-attachments {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
 
 /* Format capability note */
 .format-note {

@@ -13,7 +13,9 @@ import { Book, ReaderSettings, SearchResult } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { getCssFontFamily } from '@/theme/Typography';
 import { IWorkParser, ParsedIWork } from '@/services/iwork/IWorkParser';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation } from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
+import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
+import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
 import { logger } from '@/utils/logger';
 
 const TAG = 'IWorkReaderView';
@@ -25,6 +27,9 @@ interface IWorkReaderViewProps {
   onProgressChange: (percent: number, cfi?: string, chapter?: string) => void;
   searchQuery?: string;
   onSearchResults?: (results: SearchResult[]) => void;
+  onContentTextChange?: (html: string) => void;
+  autoScroll?: AutoScrollCommand | null;
+  onAutoScrollEvent?: (event: AutoScrollWebViewEvent) => void;
 }
 
 export function IWorkReaderView({
@@ -32,8 +37,14 @@ export function IWorkReaderView({
   settings,
   onToggleControls,
   onProgressChange,
+  onContentTextChange,
+  autoScroll,
+  onAutoScrollEvent,
 }: IWorkReaderViewProps) {
   const [parsedDoc, setParsedDoc] = useState<ParsedIWork | null>(null);
+  useEffect(() => {
+    if (parsedDoc) onContentTextChange?.(parsedDoc.html);
+  }, [parsedDoc, onContentTextChange]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const webViewRef = useRef<WebView>(null);
@@ -121,6 +132,20 @@ export function IWorkReaderView({
 </html>`
     : '';
 
+  const { onMessage: handleAutoScrollMessage, syncAutoScrollOnLoad } = useWebViewAutoScroll(
+    webViewRef,
+    autoScroll,
+    onAutoScrollEvent,
+    (event) => {
+      try {
+        const data = JSON.parse(event.nativeEvent.data);
+        if (data.type === 'tap') onToggleControls();
+      } catch {
+        // ignore
+      }
+    }
+  );
+
   if (error) {
     return (
       <View style={[styles.center, { backgroundColor: palette.bg }]}>
@@ -141,17 +166,11 @@ export function IWorkReaderView({
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       <WebView
         ref={webViewRef}
-        source={{ html: injectedHtml }}
+        source={{ html: withReaderCsp(injectedHtml) }}
         {...READER_WEBVIEW_PROPS}
         onShouldStartLoadWithRequest={allowReaderNavigation}
-        onMessage={(event) => {
-          try {
-            const data = JSON.parse(event.nativeEvent.data);
-            if (data.type === 'tap') onToggleControls();
-          } catch {
-            // ignore
-          }
-        }}
+        onLoadEnd={syncAutoScrollOnLoad}
+        onMessage={handleAutoScrollMessage}
         style={{ backgroundColor: palette.bg }}
       />
     </View>

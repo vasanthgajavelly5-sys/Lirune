@@ -17,7 +17,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, usePathname } from 'expo-router';
-import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeContext } from '@/theme/ThemeContext';
 
@@ -101,6 +100,20 @@ const NAV_ITEMS: NavItem[] = [
     route: '/annotations',
     icon: 'create-outline',
     activeIcon: 'create',
+  },
+  {
+    id: 'vocabulary',
+    label: 'Vocabulary',
+    route: '/vocabulary',
+    icon: 'language-outline',
+    activeIcon: 'language',
+  },
+  {
+    id: 'statistics',
+    label: 'Statistics',
+    route: '/statistics',
+    icon: 'stats-chart-outline',
+    activeIcon: 'stats-chart',
   },
   {
     id: 'settings',

@@ -29,6 +29,9 @@ const CbzAdapter = (() => {
       this.pageIndex = 0;
       this.zoom = 100;
       this.fitMode = 'width';
+      this.rtl = false;
+      this.webtoon = false;
+      this.comicInfo = null;
       this.destroyed = false;
       this._pending = null;
     }
@@ -40,6 +43,14 @@ const CbzAdapter = (() => {
       const zip = await JSZip.loadAsync(bytes);
       if (typeof DocumentAdapter !== 'undefined' && DocumentAdapter.validateZipBudget) {
         DocumentAdapter.validateZipBudget(zip);
+      }
+      const infoFile = Object.values(zip.files).find(entry => !entry.dir && /(?:^|\/)ComicInfo\.xml$/i.test(entry.name));
+      if (infoFile) {
+        const xml = await infoFile.async('text').catch(() => '');
+        const readTag = tag => xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i'))?.[1]?.trim() || '';
+        const mangaVal = readTag('Manga').toLowerCase();
+        if (mangaVal.startsWith('yes')) this.rtl = true;
+        this.comicInfo = { series: readTag('Series'), title: readTag('Title'), number: readTag('Number'), writer: readTag('Writer') };
       }
       this.pages = Object.values(zip.files)
         .filter(entry => !entry.dir && BookFormat.IMAGE_EXT.includes(BookFormat.extensionOf(entry.name)))
@@ -83,6 +94,26 @@ const CbzAdapter = (() => {
       this.host.classList.remove('hidden');
       this.host.classList.add('cbz-host');
 
+      const bar = document.createElement('div');
+      bar.className = 'comic-mode-bar';
+      const metaLabel = this.comicInfo?.series
+        ? `${this.comicInfo.series}${this.comicInfo.number ? ` #${this.comicInfo.number}` : ''}`
+        : '';
+      bar.innerHTML = `${metaLabel ? `<span class="comic-meta">${Utils.escapeHTML(metaLabel)}</span>` : ''}<button type="button" class="btn btn-ghost btn-sm" data-comic-rtl>${this.rtl ? 'RTL (Manga)' : 'LTR'}</button><button type="button" class="btn btn-ghost btn-sm" data-comic-webtoon>${this.webtoon ? 'Single page' : 'Webtoon strip'}</button>`;
+      bar.querySelector('[data-comic-rtl]')?.addEventListener('click', () => {
+        this.rtl = !this.rtl;
+        const btn = bar.querySelector('[data-comic-rtl]');
+        if (btn) btn.textContent = this.rtl ? 'RTL (Manga)' : 'LTR';
+      });
+      bar.querySelector('[data-comic-webtoon]')?.addEventListener('click', () => {
+        this.webtoon = !this.webtoon;
+        const btn = bar.querySelector('[data-comic-webtoon]');
+        if (btn) btn.textContent = this.webtoon ? 'Single page' : 'Webtoon strip';
+        void this._renderComicLayout().then(() => {
+          if (typeof AutoScroll !== 'undefined') AutoScroll.syncAvailability?.();
+        });
+      });
+
       this.viewportEl = document.createElement('div');
       this.viewportEl.className = 'cbz-viewport';
       this.viewportEl.setAttribute('role', 'document');
@@ -98,7 +129,31 @@ const CbzAdapter = (() => {
 
       this.stage.appendChild(this.image);
       this.viewportEl.appendChild(this.stage);
-      this.host.appendChild(this.viewportEl);
+      this.host.append(bar, this.viewportEl);
+    }
+
+    async _renderComicLayout() {
+      if (!this.stage || !this.pages.length) return;
+      if (!this.webtoon) {
+        this.stage.replaceChildren(this.image);
+        await this.renderPage(this.pageIndex);
+        return;
+      }
+      this.stage.replaceChildren();
+      for (let i = 0; i < Math.min(this.pages.length, 250); i++) {
+        if (this.destroyed) break;
+        const page = this.pages[i];
+        const blob = page.blob || (page.entry ? await page.entry.async('blob') : new Blob([page.buffer]));
+        if (this.destroyed) break;
+        const img = document.createElement('img');
+        img.className = 'cbz-page cbz-webtoon-page';
+        img.loading = 'lazy';
+        img.alt = `Page ${i + 1}: ${page.name}`;
+        img.src = URL.createObjectURL(blob);
+        img.style.width = `${Math.max(200, Math.floor((this.viewportEl.clientWidth - 48) * (this.zoom / 100)))}px`;
+        img.style.display = 'block';
+        this.stage.appendChild(img);
+      }
     }
 
     _attachResize() {
@@ -149,11 +204,11 @@ const CbzAdapter = (() => {
     }
 
     async next() {
-      return this.renderPage(this.pageIndex + 1);
+      return this.renderPage(this.pageIndex + (this.rtl ? -1 : 1));
     }
 
     async prev() {
-      return this.renderPage(this.pageIndex - 1);
+      return this.renderPage(this.pageIndex + (this.rtl ? 1 : -1));
     }
 
     getActiveNavId() {
@@ -170,6 +225,16 @@ const CbzAdapter = (() => {
       if (!this.viewportEl) return false;
       this.viewportEl.scrollBy({ top: delta, behavior: 'auto' });
       return true;
+    }
+
+    supportsAutoScroll() {
+      return this.webtoon
+        ? { supported: true }
+        : { supported: false, reason: 'Enable Webtoon strip mode for comic Auto-Scroll.' };
+    }
+
+    getScrollContainer() {
+      return this.webtoon ? this.viewportEl : null;
     }
 
     setZoom(zoom) {

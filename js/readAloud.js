@@ -49,8 +49,9 @@ const ReadAloud = (() => {
   function loadVoices() {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const raw = window.speechSynthesis.getVoices() || [];
-    // Sort so English / system locale voices appear near the top
+    // Prefer browser-reported local voices, then the reader's locale.
     voices = raw.slice().sort((a, b) => {
+      if (Boolean(a.localService) !== Boolean(b.localService)) return a.localService ? -1 : 1;
       const langA = (a.lang || '').toLowerCase();
       const langB = (b.lang || '').toLowerCase();
       const isEnA = langA.startsWith('en');
@@ -101,7 +102,8 @@ const ReadAloud = (() => {
         const selected = v.voiceURI === currentVal ? 'selected' : '';
         const cleanName = v.name.replace(/Microsoft\s+|Google\s+/g, '');
         const langBadge = v.lang ? ` (${v.lang})` : '';
-        return `<option value="${Utils.escapeAttr(v.voiceURI)}" ${selected}>${Utils.escapeHTML(cleanName + langBadge)}</option>`;
+        const availability = v.localService ? ' · offline' : ' · may use network';
+        return `<option value="${Utils.escapeAttr(v.voiceURI)}" ${selected}>${Utils.escapeHTML(cleanName + langBadge + availability)}</option>`;
       }).join('');
       sel._customDropdownSync?.();
     });
@@ -162,6 +164,7 @@ const ReadAloud = (() => {
       return;
     }
 
+    if (typeof AutoScroll !== 'undefined') AutoScroll.pause?.('Paused for Read Aloud');
     isPlaying = true;
     isPaused = false;
     showBar();
@@ -202,6 +205,8 @@ const ReadAloud = (() => {
     if (prefs.voiceURI && voices.length > 0) {
       const found = voices.find(v => v.voiceURI === prefs.voiceURI);
       if (found) utter.voice = found;
+    } else if (voices.length > 0) {
+      utter.voice = voices.find(voice => voice.localService) || voices[0];
     }
     utter.rate = Math.max(0.5, Math.min(2.5, Number(prefs.rate) || 1.0));
     utter.pitch = Math.max(0.5, Math.min(1.5, Number(prefs.pitch) || 1.0));
@@ -451,7 +456,8 @@ const ReadAloud = (() => {
     updatePrefs,
     previewVoice,
     isPlaying: () => isPlaying,
-    isPaused: () => isPaused
+    isPaused: () => isPaused,
+    isSpeaking: () => isPlaying && !isPaused
   };
 })();
 

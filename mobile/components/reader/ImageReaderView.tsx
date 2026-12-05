@@ -7,14 +7,14 @@
 import React, { useState, useEffect } from 'react';
 import {
   View,
-  Image,
   StyleSheet,
   ActivityIndicator,
   PanResponder,
   useWindowDimensions,
   Text,
-  ScrollView,
 } from 'react-native';
+import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { WebView } from 'react-native-webview';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +22,7 @@ import { Book, ReaderSettings } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { toFileUri } from '@/services/storage/FileStorage';
 import { logger } from '@/utils/logger';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation } from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp } from '@/services/security/webviewPolicy';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 
 const TAG = 'ImageReaderView';
@@ -49,6 +49,25 @@ export function ImageReaderView({
   const [svgMarkup, setSvgMarkup] = useState<string | null>(null);
 
   const palette = READER_THEMES[settings.theme] || READER_THEMES.night;
+  const imageScale = useSharedValue(1);
+  const imageX = useSharedValue(0);
+  const imageY = useSharedValue(0);
+  const pinchGesture = usePinchGesture({
+    onUpdate: (event) => {
+      imageScale.value = Math.max(1, Math.min(4, imageScale.value * event.scaleChange));
+      if (imageScale.value === 1) {
+        imageX.value = 0;
+        imageY.value = 0;
+      }
+    },
+  });
+  const zoomStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: imageX.value },
+      { translateY: imageY.value },
+      { scale: imageScale.value },
+    ],
+  }));
 
   useEffect(() => {
     let active = true;
@@ -91,12 +110,20 @@ export function ImageReaderView({
   }, [book.filePath, book.uri, book.format, onProgressChange]);
 
   const tapStartRef = React.useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const panStartRef = React.useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const panResponder = React.useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onPanResponderGrant: (evt) => {
           tapStartRef.current = { x: evt.nativeEvent.pageX, y: evt.nativeEvent.pageY };
+          panStartRef.current = { x: imageX.value, y: imageY.value };
+        },
+        onPanResponderMove: (_, gesture) => {
+          if (imageScale.value > 1) {
+            imageX.value = panStartRef.current.x + gesture.dx;
+            imageY.value = panStartRef.current.y + gesture.dy;
+          }
         },
         onPanResponderRelease: (evt) => {
           const dx = Math.abs(evt.nativeEvent.pageX - tapStartRef.current.x);
@@ -122,7 +149,7 @@ export function ImageReaderView({
       return (
         <View style={[styles.container, { backgroundColor: palette.bg }]}>
           <WebView
-            source={{ html: `<html><body style="margin:0;background:${palette.bg};display:flex;align-items:center;justify-content:center">${svgMarkup}</body></html>` }}
+            source={{ html: withReaderCsp(`<html><body style="margin:0;background:${palette.bg};display:flex;align-items:center;justify-content:center">${svgMarkup}</body></html>`) }}
             {...READER_WEBVIEW_PROPS}
             onShouldStartLoadWithRequest={allowReaderNavigation}
             onMessage={onToggleControls}
@@ -140,30 +167,19 @@ export function ImageReaderView({
 
   return (
     <View style={[styles.container, { backgroundColor: palette.bg }]} {...panResponder.panHandlers}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: insets.top,
-            paddingBottom: insets.bottom,
-            minHeight: windowHeight,
-          },
-        ]}
-        maximumZoomScale={4.0}
-        minimumZoomScale={1.0}
-        showsHorizontalScrollIndicator={false}
-        showsVerticalScrollIndicator={false}
-      >
-        <Image
-          source={{ uri: imageUri }}
-          style={[styles.image, { width: windowWidth, height: windowHeight * 0.85 }]}
-          resizeMode="contain"
-          onError={(e) => {
-            logger.warn(TAG, 'Image rendering failed in viewer', e?.nativeEvent);
-            setLoadError('Unable to display image preview.');
-          }}
-        />
-      </ScrollView>
+      <GestureDetector gesture={pinchGesture}>
+        <View style={[styles.imageViewport, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+          <Animated.Image
+            source={{ uri: imageUri }}
+            style={[styles.image, { width: windowWidth, height: windowHeight * 0.85 }, zoomStyle]}
+            resizeMode="contain"
+            onError={(e) => {
+              logger.warn(TAG, 'Image rendering failed in viewer', e?.nativeEvent);
+              setLoadError('Unable to display image preview.');
+            }}
+          />
+        </View>
+      </GestureDetector>
     </View>
   );
 }
@@ -178,7 +194,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 24,
   },
-  scrollContent: {
+  imageViewport: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },

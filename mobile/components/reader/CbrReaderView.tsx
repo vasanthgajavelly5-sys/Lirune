@@ -7,18 +7,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
-  Image,
   StyleSheet,
   ActivityIndicator,
   PanResponder,
   useWindowDimensions,
   Text,
 } from 'react-native';
+import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useStableInsets } from '@/hooks/useStableInsets';
 import * as FileSystem from 'expo-file-system/legacy';
 import JSZip from 'jszip';
 import { fileStorage } from '@/services/storage/FileStorage';
-import { RarExtractor } from '@/services/archive/RarExtractor';
+import { readArchiveEntries } from '@/services/archive/LibArchive';
 import { TarExtractor } from '@/services/archive/TarExtractor';
 import { Book, ReaderSettings } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
@@ -64,6 +65,26 @@ export function CbrReaderView({
   const palette = READER_THEMES[settings.theme] || READER_THEMES.sepia;
   const isMountedRef = useRef(true);
   const restoredRef = useRef(false);
+  const imageScale = useSharedValue(1);
+  const imageX = useSharedValue(0);
+  const imageY = useSharedValue(0);
+  const panStartRef = useRef({ x: 0, y: 0 });
+  const pinchGesture = usePinchGesture({
+    onUpdate: (event) => {
+      imageScale.value = Math.max(1, Math.min(5, imageScale.value * event.scaleChange));
+      if (imageScale.value === 1) {
+        imageX.value = 0;
+        imageY.value = 0;
+      }
+    },
+  });
+  const zoomStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: imageX.value },
+      { translateY: imageY.value },
+      { scale: imageScale.value },
+    ],
+  }));
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -87,12 +108,6 @@ export function CbrReaderView({
 
         let rawEntries: { name: string; data: Uint8Array }[] = [];
 
-        if (book.format === 'cb7' || (bytes[0] === 0x37 && bytes[1] === 0x7a)) {
-          setLoadError('CB7 (7-Zip comic archives) are not yet supported. Use CBZ or CBR instead.');
-          setIsLoading(false);
-          return;
-        }
-
         if (book.format === 'cbt' || TarExtractor.isTar(bytes)) {
           // TAR / CBT comic archive
           const tarImages = TarExtractor.imageEntries(bytes);
@@ -111,11 +126,15 @@ export function CbrReaderView({
             rawEntries.push({ name, data });
           }
         } else {
-          // CBR / RAR comic archive
-          const rarEntries = RarExtractor.inspect(bytes);
-          rawEntries = rarEntries
-            .filter((e) => e.data && e.data.length > 0)
-            .map((e) => ({ name: e.name, data: e.data }));
+          // libarchive-wasm handles compressed RAR4/RAR5 and 7z entries,
+          // unlike the metadata-only RAR header reader.
+          rawEntries = await readArchiveEntries(bytes, {
+            matches: (name) => {
+              const ext = name.split('.').pop()?.toLowerCase();
+              return Boolean(ext && IMAGE_EXTENSIONS.includes(ext));
+            },
+            maxArchiveBytes: MAX_CBR_BYTES,
+          });
         }
 
         const allCandidates = rawEntries.filter((e) => {
@@ -177,7 +196,7 @@ export function CbrReaderView({
       cancelled = true;
       isMountedRef.current = false;
     };
-  }, [book.filePath, book.uri, book.id]);
+  }, [book.filePath, book.uri, book.id, book.format]);
 
   useEffect(() => {
     if (restoredRef.current || pageUris.length === 0) return;
@@ -201,6 +220,9 @@ export function CbrReaderView({
 
   const goToNextPage = () => {
     if (currentPageIndex < pageUris.length - 1) {
+      imageScale.value = 1;
+      imageX.value = 0;
+      imageY.value = 0;
       const next = currentPageIndex + 1;
       setCurrentPageIndex(next);
       const percent = Math.round(((next + 1) / pageUris.length) * 100);
@@ -210,6 +232,9 @@ export function CbrReaderView({
 
   const goToPrevPage = () => {
     if (currentPageIndex > 0) {
+      imageScale.value = 1;
+      imageX.value = 0;
+      imageY.value = 0;
       const prev = currentPageIndex - 1;
       setCurrentPageIndex(prev);
       const percent = Math.round(((prev + 1) / pageUris.length) * 100);
@@ -218,9 +243,19 @@ export function CbrReaderView({
   };
 
   const panResponder = PanResponder.create({
+    onPanResponderGrant: () => {
+      panStartRef.current = { x: imageX.value, y: imageY.value };
+    },
+    onPanResponderMove: (_, gestureState) => {
+      if (imageScale.value > 1) {
+        imageX.value = panStartRef.current.x + gestureState.dx;
+        imageY.value = panStartRef.current.y + gestureState.dy;
+      }
+    },
     onStartShouldSetPanResponder: () => true,
     onPanResponderRelease: (_, gestureState) => {
       const { dx, dy, x0 } = gestureState;
+      if (imageScale.value > 1) return;
       if (Math.abs(dx) < TAP_SLOP && Math.abs(dy) < TAP_SLOP) {
         if (x0 < windowWidth * 0.3) {
           goToPrevPage();
@@ -257,11 +292,15 @@ export function CbrReaderView({
 
   return (
     <View style={[styles.container, { backgroundColor: palette.bg }]} {...panResponder.panHandlers}>
-      <Image
-        source={{ uri: pageUris[currentPageIndex] }}
-        style={styles.image}
-        resizeMode="contain"
-      />
+      <GestureDetector gesture={pinchGesture}>
+        <View style={styles.imageViewport}>
+          <Animated.Image
+            source={{ uri: pageUris[currentPageIndex] }}
+            style={[styles.image, zoomStyle]}
+            resizeMode="contain"
+          />
+        </View>
+      </GestureDetector>
       <View style={[styles.pageIndicator, { bottom: Math.max(insets.bottom, 16) + 12 }]}>
         <Text style={styles.pageIndicatorText}>
           {currentPageIndex + 1} / {pageUris.length}
@@ -276,6 +315,13 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  imageViewport: {
+    flex: 1,
+    width: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
   },
   centered: {
     flex: 1,

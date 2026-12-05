@@ -120,6 +120,26 @@ const TextAdapter = (() => {
 const HtmlAdapter = (() => {
   const SCRIPT_TAGS = new Set(['SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'APPLET', 'FRAME', 'FRAMESET', 'BASE', 'TEMPLATE']);
 
+  // Decode CSS escapes before checking for resource-loading functions. CSS
+  // tokenization accepts escaped identifiers (for example `u\\72 l(...)`),
+  // so checking the source spelling alone is not sufficient.
+  function normalizeCssForSecurity(value) {
+    return String(value || '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\\([0-9a-f]{1,6})\s?/gi, (_match, hex) => {
+        const codePoint = parseInt(hex, 16);
+        return String.fromCodePoint(codePoint <= 0x10ffff ? codePoint : 0xfffd);
+      })
+      .replace(/\\([^\r\n0-9a-f])/gi, '$1')
+      .replace(/[\u0000-\u0020]+/g, ' ')
+      .toLowerCase();
+  }
+
+  function isSafeEmbeddedImage(value) {
+    const normalized = String(value || '').replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+    return normalized.startsWith('data:image/') || normalized.startsWith('blob:');
+  }
+
   class Adapter extends DocumentAdapter.Adapter {
     constructor(host, record) {
       super(host, record);
@@ -230,11 +250,19 @@ const HtmlAdapter = (() => {
           const name = attr.name.toLowerCase();
           const value = attr.value || '';
           if (name.startsWith('on')) node.removeAttribute(attr.name);
-          else if (name === 'style' && /url\s*\(|expression\s*\(|javascript:/i.test(value)) node.removeAttribute(attr.name);
-          else if ((name === 'href' || name === 'src' || name === 'xlink:href' || name === 'srcset' || name === 'poster') &&
-                   /^\s*(https?:|javascript:|data:text\/html|file:)/i.test(value) && !/^\s*data:image\//i.test(value)) {
-            // Keep local resources, drop anything that would leave the machine.
+          else if (name === 'style') {
+            const css = normalizeCssForSecurity(value);
+            if (/@import\b|url\s*\(|image-set\s*\(|expression\s*\(|javascript\s*:/i.test(css)) node.removeAttribute(attr.name);
+          } else if (name === 'srcset' || name === 'poster' || name === 'background') {
+            // These attributes can initiate requests without going through an
+            // anchor click; this reader does not need them for text content.
             node.removeAttribute(attr.name);
+          } else if (name === 'href' || name === 'src' || name === 'xlink:href') {
+            const compact = value.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+            const schemeRelative = /^[\\/]{2}/.test(compact);
+            const activeScheme = /^(https?:|javascript:|vbscript:|file:|ftp:|ws:|wss:|data:text\/html)/.test(compact);
+            const imageData = isSafeEmbeddedImage(value);
+            if (schemeRelative || activeScheme || (compact.startsWith('data:') && !imageData)) node.removeAttribute(attr.name);
           }
         });
 
@@ -245,7 +273,14 @@ const HtmlAdapter = (() => {
       });
       // Inline the document's own stylesheet rules so the local file keeps its
       // typography without pulling in a remote stylesheet.
-      const styleRules = [...parsed.querySelectorAll('style')].map(node => node.textContent).join('\n');
+      const styleRules = [...parsed.querySelectorAll('style')].map(node => {
+        const css = normalizeCssForSecurity(node.textContent);
+        if (/@import\b|url\s*\(|image-set\s*\(|expression\s*\(/i.test(css)) {
+          node.remove();
+          return '';
+        }
+        return node.textContent;
+      }).join('\n');
       if (styleRules) {
         const style = parsed.createElement('style');
         style.textContent = styleRules;

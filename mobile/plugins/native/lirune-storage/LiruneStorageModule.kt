@@ -12,6 +12,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import android.util.Base64
 import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
@@ -891,6 +892,48 @@ class LiruneStorageModule(private val reactContext: ReactApplicationContext) :
             } catch (_: Exception) {
                 promise.resolve(false)
             }
+        }
+    }
+
+    @ReactMethod
+    fun getTtsVoiceNetworkStatuses(promise: Promise) {
+        val settled = AtomicBoolean(false)
+        val engineRef = arrayOfNulls<TextToSpeech>(1)
+        try {
+            engineRef[0] = TextToSpeech(reactContext) { status ->
+                if (!settled.compareAndSet(false, true)) {
+                    engineRef[0]?.shutdown()
+                    return@TextToSpeech
+                }
+                val engine = engineRef[0]
+                try {
+                    if (status != TextToSpeech.SUCCESS) {
+                        promise.resolve(Arguments.createArray())
+                        return@TextToSpeech
+                    }
+                    val voices = Arguments.createArray()
+                    for (voice in (engine?.voices ?: emptySet())) {
+                        val item = Arguments.createMap().apply {
+                            putString("name", voice.name)
+                            putString("language", voice.locale.toLanguageTag())
+                            putBoolean("networkRequired", voice.isNetworkConnectionRequired)
+                        }
+                        voices.pushMap(item)
+                    }
+                    promise.resolve(voices)
+                } catch (error: Exception) {
+                    promise.reject("TTS_VOICE_STATUS_ERROR", error.message, error)
+                } finally {
+                    engine?.shutdown()
+                    engineRef[0] = null
+                }
+            }
+        } catch (error: Exception) {
+            if (settled.compareAndSet(false, true)) {
+                promise.reject("TTS_ENGINE_UNAVAILABLE", error.message, error)
+            }
+            engineRef[0]?.shutdown()
+            engineRef[0] = null
         }
     }
 

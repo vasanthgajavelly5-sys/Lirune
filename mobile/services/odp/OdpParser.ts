@@ -124,11 +124,26 @@ export class OdpParser {
         `<div class="lirune-slide-number">Slide ${slideIndex}</div>`,
       ];
 
+      const notesBlock = slideContent.match(/<presentation:notes\b[^>]*>([\s\S]*?)<\/presentation:notes>/i);
+      const mainContent = notesBlock ? slideContent.replace(notesBlock[0], '') : slideContent;
+
+      for (const tblMatch of mainContent.matchAll(/<table:table\b[^>]*>([\s\S]*?)<\/table:table>/gi)) {
+        const rowsHtml: string[] = [];
+        for (const rowMatch of tblMatch[1].matchAll(/<table:table-row\b[^>]*>([\s\S]*?)<\/table:table-row>/gi)) {
+          const cellsHtml: string[] = [];
+          for (const cellMatch of rowMatch[1].matchAll(/<table:table-cell\b[^>]*>([\s\S]*?)<\/table:table-cell>/gi)) {
+            cellsHtml.push(`<td>${escapeHtml(extractText(cellMatch[1]))}</td>`);
+          }
+          if (cellsHtml.length) rowsHtml.push(`<tr>${cellsHtml.join('')}</tr>`);
+        }
+        if (rowsHtml.length) htmlParts.push(`<table class="lirune-slide-table"><tbody>${rowsHtml.join('')}</tbody></table>`);
+      }
+
       // Extract text boxes: <draw:text-box> containing <text:p> and <text:h>
       const textBoxRegex = /<draw:text-box\b[^>]*>([\s\S]*?)<\/draw:text-box>/gi;
       let boxMatch: RegExpExecArray | null;
 
-      while ((boxMatch = textBoxRegex.exec(slideContent)) !== null) {
+      while ((boxMatch = textBoxRegex.exec(mainContent)) !== null) {
         const boxContent = boxMatch[1];
 
         // Headings <text:h>
@@ -151,13 +166,20 @@ export class OdpParser {
       // Embedded images: <draw:image xlink:href="Pictures/...">
       const imgRegex = /<draw:image\b[^>]*xlink:href="([^"]+)"[^>]*>/gi;
       let imgMatch: RegExpExecArray | null;
-      while ((imgMatch = imgRegex.exec(slideContent)) !== null) {
+      while ((imgMatch = imgRegex.exec(mainContent)) !== null) {
         const href = imgMatch[1];
         const src = imageMap[href];
         if (src) {
           htmlParts.push(
             `<img class="lirune-slide-image" src="${src}" alt="" loading="lazy" />`
           );
+        }
+      }
+
+      if (notesBlock) {
+        const noteText = extractText(notesBlock[1]);
+        if (noteText) {
+          htmlParts.push(`<aside class="lirune-slide-notes"><strong>Speaker Notes:</strong> ${escapeHtml(noteText)}</aside>`);
         }
       }
 

@@ -27,10 +27,11 @@ import {
   escapeForTemplateLiteral,
   escapeForInlineScript,
 } from '../services/pdf/escapeForTemplateLiteral.ts';
-import { allowReaderNavigation } from '../services/security/webviewPolicy.ts';
+import { allowReaderNavigation, withReaderCsp } from '../services/security/webviewPolicy.ts';
 import { validateArchiveBudget } from '../services/security/archiveBudget.ts';
 import { sanitizeHtml } from '../services/security/sanitizeHtml.ts';
 import { RarExtractor } from '../services/archive/RarExtractor.ts';
+import { readRarFallbackEntries } from '../services/archive/LibArchive.ts';
 import { validateReaderSettings, validateAccessibilitySettings, validateAppTheme } from '../models/Book.ts';
 
 
@@ -47,6 +48,14 @@ test('sanitizeHtml: removes active elements and event handlers structurally', ()
   );
 
   assert.equal(result, '<p>Keep</p>');
+});
+
+test('reader HTML gets a deny-by-default offline subresource CSP', () => {
+  const html = withReaderCsp('<html><head><title>Book</title></head><body>Text</body></html>');
+  assert.match(html, /default-src 'none'/);
+  assert.match(html, /connect-src 'none'/);
+  assert.match(html, /img-src data: blob:/);
+  assert.equal(withReaderCsp(html), html);
 });
 
 test('sanitizeHtml: removes unsafe resources and SVG active content', () => {
@@ -126,6 +135,19 @@ test('sanitizeHtml: inline styles keep embedded data URIs but reject live ones',
   assert.doesNotMatch(result, /evil\.example/);
   assert.doesNotMatch(result, /expression/);
   assert.doesNotMatch(result, /cover\.png/);
+});
+
+test('sanitizeHtml: blocks escaped CSS network URLs, image-set, and media playback', () => {
+  const result = sanitizeHtml(
+    '<p style="background:u\\72l(https://evil.example/a.png)">escaped</p>' +
+      '<p style="background:image-set(url(https://evil.example/a.png) 1x)">set</p>' +
+      '<video src="https://evil.example/movie.mp4">fallback</video>' +
+      '<audio src="https://evil.example/sound.mp3">fallback</audio>'
+  );
+
+  assert.doesNotMatch(result, /evil\.example|<video|<audio/i);
+  assert.match(result, /escaped/);
+  assert.match(result, /set/);
 });
 
 test('sanitizeHtml: is idempotent and never double-escapes entities', () => {
@@ -702,6 +724,37 @@ test('resolveZipHref: resolves internal relative and cross-document targets', ()
   const encodedDoc = resolveZipHref(baseDir, 'Chapter%204.xhtml#note%201');
   assert.equal(encodedDoc.path, 'OEBPS/Text/Chapter 4.xhtml');
   assert.equal(encodedDoc.fragment, 'note 1');
+});
+
+test('readRarFallbackEntries: extracts stored RAR4 entries and blanks compressed payloads', () => {
+  const makeEntry = (name: string, payload: Uint8Array, method: number) => {
+    const nameBytes = new TextEncoder().encode(name);
+    const headerSize = 32 + nameBytes.length;
+    const block = new Uint8Array(headerSize + payload.length);
+    const view = new DataView(block.buffer);
+    block[2] = 0x74;
+    view.setUint16(3, 0x8000, true);
+    view.setUint16(5, headerSize, true);
+    view.setUint32(7, payload.length, true);
+    view.setUint32(11, payload.length, true);
+    block[25] = method;
+    view.setUint16(26, nameBytes.length, true);
+    block.set(nameBytes, 32);
+    block.set(payload, headerSize);
+    return block;
+  };
+  const magic = new Uint8Array([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00]);
+  const stored = makeEntry('01.png', new Uint8Array([1, 2, 3, 4]), 0x30);
+  const compressed = makeEntry('02.png', new Uint8Array([9, 8, 7]), 0x33);
+  const rar = new Uint8Array(magic.length + stored.length + compressed.length);
+  rar.set(magic, 0);
+  rar.set(stored, magic.length);
+  rar.set(compressed, magic.length + stored.length);
+
+  const entries = readRarFallbackEntries(rar, { matches: (n) => n.endsWith('.png') });
+  assert.equal(entries.length, 2);
+  assert.deepEqual(Array.from(entries[0].data), [1, 2, 3, 4]);
+  assert.equal(entries[1].data.length, 0);
 });
 
 

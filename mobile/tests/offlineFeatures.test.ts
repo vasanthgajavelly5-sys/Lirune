@@ -46,3 +46,40 @@ test('Custom Fonts: Format validation and Malformed Rejection', () => {
     assert.equal(isFont, false, `Extension ${ext} must not be accepted as a font`);
   }
 });
+
+test('User Dictionary Packs: imports JSON and StarDict archives and prioritizes them offline', async () => {
+  const { default: JSZip } = await import('jszip');
+  const prefs = new Map<string, any>();
+  const mockRepo = {
+    getPreference: async (key: string, def: any) => (prefs.has(key) ? prefs.get(key) : def),
+    setPreference: async (key: string, val: any) => { prefs.set(key, val); },
+  };
+
+  const jsonPack = Buffer.from(JSON.stringify({ nebula: { partOfSpeech: 'noun', definition: 'Custom cloud of interstellar gas' } }));
+  const importedJson = await DictionaryService.importDictionaryPack('astro.json', new Uint8Array(jsonPack), mockRepo);
+  assert.equal(importedJson.entryCount, 1);
+  assert.equal(DictionaryService.lookup('nebula').definition, 'Custom cloud of interstellar gas');
+
+  // Construct minimal StarDict (.ifo + .idx + .dict) archive
+  const word = 'zenith';
+  const defText = 'Highest point above observer';
+  const dictBuf = Buffer.from(defText, 'utf8');
+  const keyBuf = Buffer.from(`${word}\0`, 'utf8');
+  const idxBuf = Buffer.alloc(keyBuf.length + 8);
+  keyBuf.copy(idxBuf, 0);
+  idxBuf.writeUInt32BE(0, keyBuf.length);
+  idxBuf.writeUInt32BE(dictBuf.length, keyBuf.length + 4);
+
+  const zip = new JSZip();
+  zip.file('sample.ifo', "StarDict's dict ifo file\nbookname=MiniStar\nwordcount=1\nidxoffsetbits=32\n");
+  zip.file('sample.idx', idxBuf);
+  zip.file('sample.dict', dictBuf);
+  const starBytes = await zip.generateAsync({ type: 'uint8array' });
+
+  const importedStar = await DictionaryService.importDictionaryPack('stardict.zip', starBytes, mockRepo);
+  assert.equal(importedStar.name, 'MiniStar');
+  assert.equal(DictionaryService.lookup('zeniths').definition, `(Plural) ${defText}`);
+
+  await DictionaryService.removeUserDictionary(importedJson.id, mockRepo);
+  await DictionaryService.removeUserDictionary(importedStar.id, mockRepo);
+});

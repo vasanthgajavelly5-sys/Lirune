@@ -13,6 +13,10 @@ const Library = (() => {
   let searchQuery = '';
   let isListView = false;
   let activeContextBook = null;
+  let detailsCoverDraft = null;
+  let selectionMode = false;
+  let selectedBookIds = new Set();
+  let visibleBookIds = [];
   let deleteConfirmationResolver = null;
   let isLoading = true;
 
@@ -28,7 +32,8 @@ const Library = (() => {
     sortOrder: 'desc',
     density: 'comfortable',
     showMetadata: true,
-    groupByType: false
+    groupByType: false,
+    groupBySeries: false
   };
 
   let viewPrefs = { ...DEFAULT_VIEW };
@@ -43,11 +48,12 @@ const Library = (() => {
     const source = prefs || {};
     return {
       view: source.view === 'list' ? 'list' : 'grid',
-      sortBy: ['recent', 'added', 'title', 'author', 'type', 'progress'].includes(source.sortBy) ? source.sortBy : DEFAULT_VIEW.sortBy,
+      sortBy: ['recent', 'added', 'title', 'author', 'type', 'series', 'progress'].includes(source.sortBy) ? source.sortBy : DEFAULT_VIEW.sortBy,
       sortOrder: source.sortOrder === 'asc' ? 'asc' : 'desc',
       density: source.density === 'compact' ? 'compact' : 'comfortable',
       showMetadata: source.showMetadata !== false,
-      groupByType: source.groupByType === true
+      groupByType: source.groupBySeries === true ? false : source.groupByType === true,
+      groupBySeries: source.groupBySeries === true
     };
   }
 
@@ -78,7 +84,7 @@ const Library = (() => {
     syncViewControls();
     persistViewPrefs();
 
-    if (next.view !== previous.view || next.sortBy !== previous.sortBy || next.sortOrder !== previous.sortOrder || next.groupByType !== previous.groupByType) {
+    if (next.view !== previous.view || next.sortBy !== previous.sortBy || next.sortOrder !== previous.sortOrder || next.groupByType !== previous.groupByType || next.groupBySeries !== previous.groupBySeries) {
       renderLibraryUI();
     }
     return getViewState();
@@ -99,6 +105,10 @@ const Library = (() => {
     const sortSelect = document.getElementById('sort-select');
     if (sortSelect && sortSelect.value !== viewPrefs.sortBy) sortSelect.value = viewPrefs.sortBy;
     sortSelect?._customDropdownSync?.();
+    const groupSelect = document.getElementById('group-select');
+    const groupValue = viewPrefs.groupBySeries ? 'series' : viewPrefs.groupByType ? 'format' : 'none';
+    if (groupSelect && groupSelect.value !== groupValue) groupSelect.value = groupValue;
+    groupSelect?._customDropdownSync?.();
     const filterSelect = document.getElementById('filter-select');
     if (filterSelect && filterSelect.value !== currentFilter) filterSelect.value = currentFilter;
     filterSelect?._customDropdownSync?.();
@@ -203,11 +213,16 @@ const Library = (() => {
       if (!searchQuery) return true;
       const q = searchQuery.toLowerCase();
       return (book.title && book.title.toLowerCase().includes(q)) ||
-             (book.author && book.author.toLowerCase().includes(q));
+             (book.author && book.author.toLowerCase().includes(q)) ||
+             String(book.publisher || book.metadata?.publisher || '').toLowerCase().includes(q) ||
+             String(book.series || book.metadata?.series || '').toLowerCase().includes(q) ||
+             (Array.isArray(book.metadata?.tags) && book.metadata.tags.join(' ').toLowerCase().includes(q));
     });
 
     // Sort books
     sortBooks(filtered, currentSort, viewPrefs.sortOrder);
+    visibleBookIds = filtered.map(book => book.id);
+    renderBatchActions();
 
     if (allBooks.length === 0) {
       // Empty library: show hero drop zone
@@ -416,8 +431,8 @@ const RENDER_BATCH_SIZE = 50;
   }
 
   function renderAllBooks(grid, books) {
-    if (viewPrefs.groupByType) {
-      renderGroupedBooks(grid, books);
+    if (viewPrefs.groupByType || viewPrefs.groupBySeries) {
+      renderGroupedBooks(grid, books, viewPrefs.groupBySeries ? 'series' : 'format');
     } else {
       const fragment = document.createDocumentFragment();
       books.forEach(book => fragment.appendChild(createBookCard(book)));
@@ -428,17 +443,25 @@ const RENDER_BATCH_SIZE = 50;
     }
   }
 
-  function renderGroupedBooks(grid, books) {
-    // Group books by type while preserving their sorted order within each group
+  function renderGroupedBooks(grid, books, mode = 'format') {
     const groups = new Map();
     books.forEach(book => {
-      const format = (book.format || 'epub').toUpperCase();
-      if (!groups.has(format)) groups.set(format, []);
-      groups.get(format).push(book);
+      const seriesName = String(book.series || book.metadata?.series || '').trim();
+      const label = mode === 'series' ? (seriesName || 'No series') : (book.format || 'epub').toUpperCase();
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(book);
     });
 
+    if (mode === 'series') {
+      groups.forEach(groupBooks => groupBooks.sort((a, b) => {
+        const numberA = Number(a.seriesIndex ?? a.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
+        const numberB = Number(b.seriesIndex ?? b.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
+        return numberA - numberB || String(a.title || '').localeCompare(String(b.title || ''));
+      }));
+    }
+
     // Sort group keys deterministically
-    const sortedFormats = Array.from(groups.keys()).sort();
+    const sortedFormats = Array.from(groups.keys()).sort((a, b) => a.localeCompare(b));
     const fragment = document.createDocumentFragment();
 
     sortedFormats.forEach(fmt => {
@@ -468,6 +491,7 @@ const RENDER_BATCH_SIZE = 50;
     card.dataset.format = book.format || 'epub';
     card.setAttribute('role', 'listitem');
     card.setAttribute('tabindex', '0');
+    card.classList.toggle('is-selected', selectedBookIds.has(book.id));
 
     const pct = book.progressPercent || 0;
     const unavailable = book.availability === 'unavailable';
@@ -523,6 +547,14 @@ const RENDER_BATCH_SIZE = 50;
       </div>
     `;
 
+    if (selectionMode) {
+      const mark = document.createElement('span');
+      mark.className = 'card-selection-mark';
+      mark.setAttribute('aria-label', selectedBookIds.has(book.id) ? 'Selected' : 'Not selected');
+      mark.textContent = selectedBookIds.has(book.id) ? '✓' : '';
+      card.querySelector('.card-cover-wrap')?.appendChild(mark);
+    }
+
     const favButtons = card.querySelectorAll('.card-fav, .card-fav-btn');
     favButtons.forEach(btn => {
       btn.addEventListener('click', async (event) => {
@@ -546,7 +578,8 @@ const RENDER_BATCH_SIZE = 50;
 
     card.querySelector('.list-read-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      App.openReader(book.id);
+      if (selectionMode) toggleBookSelection(book.id);
+      else App.openReader(book.id);
     });
 
     card.querySelector('.card-more-btn')?.addEventListener('click', (e) => {
@@ -556,7 +589,8 @@ const RENDER_BATCH_SIZE = 50;
 
     // Click to open book
     card.addEventListener('click', () => {
-      App.openReader(book.id);
+      if (selectionMode) toggleBookSelection(book.id);
+      else App.openReader(book.id);
     });
 
     // Context menu on right click
@@ -569,11 +603,86 @@ const RENDER_BATCH_SIZE = 50;
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        App.openReader(book.id);
+        if (selectionMode) toggleBookSelection(book.id);
+        else App.openReader(book.id);
       }
     });
 
     return card;
+  }
+
+  function toggleBookSelection(bookId) {
+    if (selectedBookIds.has(bookId)) selectedBookIds.delete(bookId);
+    else selectedBookIds.add(bookId);
+    renderLibraryUI();
+  }
+
+  function setSelectionMode(enabled) {
+    selectionMode = enabled;
+    selectedBookIds.clear();
+    const button = document.getElementById('library-select-btn');
+    if (button) button.textContent = enabled ? 'Cancel selection' : 'Select';
+    renderLibraryUI();
+  }
+
+  function renderBatchActions() {
+    const toolbar = document.getElementById('library-batch-actions');
+    const count = document.getElementById('library-batch-count');
+    const selectAll = document.getElementById('library-batch-select-all');
+    const collectionSelect = document.getElementById('library-batch-collection');
+    if (!toolbar) return;
+    toolbar.classList.toggle('hidden', !selectionMode);
+    if (count) count.textContent = selectedBookIds.size + ' selected';
+    if (selectAll) selectAll.textContent = visibleBookIds.length > 0 && visibleBookIds.every(id => selectedBookIds.has(id)) ? 'Clear selection' : 'Select visible';
+    if (collectionSelect) {
+      const current = collectionSelect.value;
+      collectionSelect.replaceChildren(new Option('Add to collection…', ''));
+      collections.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach(collection => {
+        collectionSelect.appendChild(new Option(collection.name, collection.id));
+      });
+      if ([...collectionSelect.options].some(option => option.value === current)) collectionSelect.value = current;
+    }
+    for (const id of ['library-batch-add-collection', 'library-batch-add-tags', 'library-batch-finish', 'library-batch-delete']) {
+      const button = document.getElementById(id);
+      if (button) button.disabled = selectedBookIds.size === 0;
+    }
+  }
+
+  async function applyBatchAction(action) {
+    const selected = allBooks.filter(book => selectedBookIds.has(book.id));
+    if (!selected.length) return;
+    try {
+      if (action === 'collection') {
+        const collectionId = document.getElementById('library-batch-collection')?.value;
+        if (!collectionId) return Utils.toast('Choose a collection first.', 'info');
+        for (const book of selected) await NoveraDB.setBookCollection(book.id, collectionId, true);
+      } else if (action === 'tags') {
+        const tags = (document.getElementById('library-batch-tags')?.value || '').split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 50);
+        if (!tags.length) return Utils.toast('Enter at least one tag.', 'info');
+        for (const book of selected) {
+          const existing = Array.isArray(book.metadata?.tags) ? book.metadata.tags : [];
+          const merged = new Map([...existing, ...tags].map(tag => [String(tag).toLocaleLowerCase(), String(tag).slice(0, 100)]));
+          await NoveraDB.updateBookMetadata(book.id, { metadata: { ...(book.metadata || {}), tags: [...merged.values()] } });
+        }
+      } else if (action === 'finish') {
+        for (const book of selected) await NoveraDB.updateBookMetadata(book.id, { progressPercent: 100, currentChapter: 'Finished' });
+      } else if (action === 'delete') {
+        if (!await confirmBookRemoval()) return;
+        for (const book of selected) await deleteBook(book.id, { confirmed: true, refresh: false });
+      }
+      const message = action === 'delete' ? selected.length + ' books removed' : action === 'finish' ? selected.length + ' books marked finished' : action === 'tags' ? 'Tags added to ' + selected.length + ' books' : 'Added ' + selected.length + ' books to the collection';
+      if (action === 'delete') {
+        selectedBookIds.clear();
+        selectionMode = false;
+        const button = document.getElementById('library-select-btn');
+        if (button) button.textContent = 'Select';
+      }
+      await loadAndRenderBooks();
+      Utils.toast(message, 'success');
+    } catch (error) {
+      console.error('Batch library action failed:', error);
+      Utils.toast('The batch action could not be completed.', 'error');
+    }
   }
 
   function renderBookCards(books) {
@@ -584,7 +693,7 @@ const RENDER_BATCH_SIZE = 50;
     grid.classList.add('visible');
 
     // For large libraries in grid view, render in batches to avoid blocking the main thread (unless grouped)
-    if (books.length > RENDER_BATCH_SIZE && !isListView && !viewPrefs.groupByType) {
+    if (books.length > RENDER_BATCH_SIZE && !isListView && !viewPrefs.groupByType && !viewPrefs.groupBySeries) {
       renderBatchIndex = 0;
       renderBatch(grid, books);
     } else {
@@ -629,6 +738,14 @@ const RENDER_BATCH_SIZE = 50;
         const diff = typeA.localeCompare(typeB);
         return diff !== 0 ? diff : (a.title || '').localeCompare(b.title || '');
       },
+      series: (a, b) => {
+        const seriesA = String(a.series || a.metadata?.series || '').toLocaleLowerCase();
+        const seriesB = String(b.series || b.metadata?.series || '').toLocaleLowerCase();
+        const seriesOrder = seriesA.localeCompare(seriesB);
+        const numberA = Number(a.seriesIndex ?? a.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
+        const numberB = Number(b.seriesIndex ?? b.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
+        return seriesOrder || numberA - numberB || String(a.title || '').localeCompare(String(b.title || ''));
+      },
       progress: (a, b) => (a.progressPercent || 0) - (b.progressPercent || 0)
     }[criterion];
 
@@ -639,6 +756,11 @@ const RENDER_BATCH_SIZE = 50;
   // File drag-and-drop & Picker handlers
   function bindDropAndFileInput() {
     const fileInput = document.getElementById('file-input');
+    if (fileInput && typeof BookFormat?.importExtensions === 'function') {
+      fileInput.accept = [...new Set([...BookFormat.importExtensions(), 'zip', '7z', 'rar'])]
+        .map(extension => `.${extension}`)
+        .join(',');
+    }
     const browseBtn = document.getElementById('browse-btn');
     const addBtn = document.getElementById('add-book-btn');
     const addMoreBtn = document.getElementById('add-more-btn');
@@ -1810,6 +1932,8 @@ const RENDER_BATCH_SIZE = 50;
     let author = 'Unknown Author';
     let description = '';
     let coverDataUrl = null;
+    let series = '';
+    let seriesIndex;
 
     try {
       const meta = await tempBook.loaded.metadata;
@@ -1817,6 +1941,21 @@ const RENDER_BATCH_SIZE = 50;
         if (meta.title) title = meta.title;
         if (meta.creator) author = meta.creator;
         if (meta.description) description = meta.description;
+      }
+
+      // Read Calibre and EPUB 3 series metadata from the already-open archive.
+      try {
+        const packageXml = await tempBook.load(tempBook.path.filename);
+        const packageMetas = Array.from(packageXml.querySelectorAll('meta'));
+        const calibreSeries = packageMetas.find(item => item.getAttribute('name')?.toLowerCase() === 'calibre:series');
+        const collectionSeries = packageMetas.find(item => item.getAttribute('property') === 'belongs-to-collection');
+        series = calibreSeries?.getAttribute('content') || collectionSeries?.textContent?.trim() || '';
+        const calibreIndex = packageMetas.find(item => item.getAttribute('name')?.toLowerCase() === 'calibre:series_index')?.getAttribute('content');
+        const groupPosition = packageMetas.find(item => item.getAttribute('property') === 'group-position')?.textContent?.trim();
+        const rawIndex = calibreIndex ?? groupPosition;
+        if (rawIndex != null && Number.isFinite(Number(rawIndex))) seriesIndex = Number(rawIndex);
+      } catch (seriesError) {
+        console.warn('EPUB series metadata unavailable:', seriesError);
       }
 
       // Extract cover image
@@ -1856,6 +1995,8 @@ const RENDER_BATCH_SIZE = 50;
       author,
       description,
       chapterCount,
+      series,
+      seriesIndex,
       coverDataUrl
     };
   }
@@ -1914,6 +2055,7 @@ const RENDER_BATCH_SIZE = 50;
     const searchInput = document.getElementById('lib-search-input');
     const clearBtn = document.getElementById('clear-search-btn');
     const sortSelect = document.getElementById('sort-select');
+    const groupSelect = document.getElementById('group-select');
     const filterSelect = document.getElementById('filter-select');
     const collectionSelect = document.getElementById('collection-select');
     const viewToggle = document.getElementById('view-toggle-btn');
@@ -1921,6 +2063,7 @@ const RENDER_BATCH_SIZE = 50;
     enhanceSelect(filterSelect);
     enhanceSelect(collectionSelect);
     enhanceSelect(sortSelect);
+    enhanceSelect(groupSelect);
 
     if (searchInput) {
       searchInput.addEventListener('input', Utils.debounce((e) => {
@@ -1942,6 +2085,25 @@ const RENDER_BATCH_SIZE = 50;
         setView({ sortBy: e.target.value });
       });
     }
+
+    if (groupSelect) {
+      groupSelect.addEventListener('change', (event) => {
+        const mode = event.target.value;
+        setView({ groupByType: mode === 'format', groupBySeries: mode === 'series' });
+      });
+    }
+
+    document.getElementById('library-select-btn')?.addEventListener('click', () => setSelectionMode(!selectionMode));
+    document.getElementById('library-batch-exit')?.addEventListener('click', () => setSelectionMode(false));
+    document.getElementById('library-batch-select-all')?.addEventListener('click', () => {
+      const allVisibleSelected = visibleBookIds.length > 0 && visibleBookIds.every(id => selectedBookIds.has(id));
+      selectedBookIds = allVisibleSelected ? new Set() : new Set(visibleBookIds);
+      renderLibraryUI();
+    });
+    document.getElementById('library-batch-add-collection')?.addEventListener('click', () => applyBatchAction('collection'));
+    document.getElementById('library-batch-add-tags')?.addEventListener('click', () => applyBatchAction('tags'));
+    document.getElementById('library-batch-finish')?.addEventListener('click', () => applyBatchAction('finish'));
+    document.getElementById('library-batch-delete')?.addEventListener('click', () => applyBatchAction('delete'));
 
     if (filterSelect) {
       filterSelect.addEventListener('change', (e) => {
@@ -2438,6 +2600,8 @@ const RENDER_BATCH_SIZE = 50;
 
   const BACKUP_FORMAT = 'LIRUNE_METADATA_BACKUP';
   const BACKUP_VERSION = 1;
+  const OFFLINE_BUNDLE_FORMAT = 'LIRUNE_OFFLINE_BUNDLE';
+  const OFFLINE_BUNDLE_MAX_BYTES = 512 * 1024 * 1024;
 
   /**
    * Preferences that are worth carrying between installations.
@@ -2453,7 +2617,11 @@ const RENDER_BATCH_SIZE = 50;
     'accentColor',
     'readerSettings',
     'libraryView',
-    'appPrefs'
+    'appPrefs',
+    'readingProfiles',
+    'accessibility',
+    'bookOverrides',
+    'savedVocabulary'
   ];
 
   /** Keys that must never be written into an export, whatever the store holds. */
@@ -2466,6 +2634,12 @@ const RENDER_BATCH_SIZE = 50;
    * it is what makes duplicate detection work on restore.
    */
   function bookForBackup(book) {
+    const metadata = {};
+    for (const key of ['series', 'seriesIndex', 'publisher', 'language', 'isbn', 'tags']) {
+      const value = book.metadata?.[key] ?? book[key];
+      if (typeof value === 'string' || (key === 'seriesIndex' && value !== null && value !== '' && Number.isFinite(Number(value)))) metadata[key] = value;
+      else if (key === 'tags' && Array.isArray(value)) metadata.tags = value.filter(tag => typeof tag === 'string').slice(0, 100);
+    }
     return {
       id: book.id,
       title: book.title || 'Untitled',
@@ -2486,6 +2660,10 @@ const RENDER_BATCH_SIZE = 50;
       currentCfi: book.currentCfi || null,
       progressPercent: Number(book.progressPercent) || 0,
       currentChapter: book.currentChapter || '',
+      series: book.series || metadata.series || '',
+      seriesIndex: book.seriesIndex ?? metadata.seriesIndex ?? null,
+      publisher: book.publisher || metadata.publisher || '',
+      metadata,
       availability: book.availability || 'available'
     };
   }
@@ -2509,6 +2687,8 @@ const RENDER_BATCH_SIZE = 50;
     return {
       id: collection.id,
       name: collection.name,
+      description: collection.description || '',
+      color: typeof collection.color === 'string' ? collection.color : null,
       dateCreated: collection.dateCreated || null
     };
   }
@@ -2543,7 +2723,8 @@ const RENDER_BATCH_SIZE = 50;
       books: books.map(bookForBackup),
       annotations: annotations.map(annotationForBackup),
       collections: collections.map(collectionForBackup),
-      preferences
+      preferences,
+      savedWords: Array.isArray(preferences.savedVocabulary) ? preferences.savedVocabulary : []
     };
 
     return { document, bytes: new Blob([JSON.stringify(document, null, 2)]).size };
@@ -2561,6 +2742,79 @@ const RENDER_BATCH_SIZE = 50;
     } catch (error) {
       console.error('Metadata backup failed:', error);
       Utils.toast('Could not create a metadata backup', 'error');
+      return null;
+    }
+  }
+
+  function downloadBlob(filename, blob) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function dataUrlToBase64(value) {
+    const match = typeof value === 'string' && value.match(/^data:(font\/[a-z0-9.+-]+|application\/(?:octet-stream|x-font-[a-z0-9.+-]+));base64,([a-z0-9+/]+=*)$/i);
+    return match ? match[2] : null;
+  }
+
+  function base64ByteLength(value) {
+    const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
+    return Math.max(0, Math.floor(value.length * 3 / 4) - padding);
+  }
+
+  async function backupArchive() {
+    try {
+      if (typeof JSZip === 'undefined') throw new Error('ZIP support is unavailable in this build.');
+      const { document: metadata } = await createMetadataBackup();
+      const zip = new JSZip();
+      const bundle = { format: OFFLINE_BUNDLE_FORMAT, version: 1, createdAt: new Date().toISOString(), metadata, bookFiles: [], fontFiles: [] };
+      let totalBytes = 0;
+      const supportedExtensions = new Set(BookFormat.importExtensions());
+      const desktop = window.noveraDesktop || window.liruneDesktop;
+      for (let index = 0; index < metadata.books.length; index++) {
+        const book = metadata.books[index];
+        const ext = (String(book.originalName || '').match(/\.([a-z0-9]{1,12})$/i)?.[1] || book.format || '').toLowerCase();
+        if (!desktop?.readManagedBook || !book.storageId || !supportedExtensions.has(ext)) {
+          book.availability = 'needs-file';
+          continue;
+        }
+        const data = await desktop.readManagedBook(book.storageId, book.fingerprint, book.fileSize);
+        const bytes = data?.byteLength ?? 0;
+        totalBytes += bytes;
+        if (!bytes || totalBytes > OFFLINE_BUNDLE_MAX_BYTES) throw new Error('Available book files exceed the 512 MB portable backup limit.');
+        const entry = `books/${String(index).padStart(6, '0')}.${ext}`;
+        zip.file(entry, data, { compression: 'STORE' });
+        book.originalName ||= `book.${ext}`;
+        bundle.bookFiles.push({ bookId: book.id, entry, originalName: book.originalName, size: bytes, fingerprint: book.fingerprint || null });
+        book.availability = 'available';
+      }
+
+      const fonts = await NoveraDB.getPref('customFonts', []);
+      if (Array.isArray(fonts)) {
+        for (const font of fonts.slice(0, 12)) {
+          const base64 = dataUrlToBase64(font?.dataUrl);
+          const ext = font?.format === 'woff2' ? 'woff2' : font?.format === 'opentype' ? 'otf' : 'ttf';
+          if (!base64 || !/^LiruneFont_[a-f0-9]{32}$/.test(font.family || '') || base64ByteLength(base64) > 8 * 1024 * 1024) continue;
+          const entry = `fonts/${String(bundle.fontFiles.length).padStart(2, '0')}.${ext}`;
+          zip.file(entry, base64, { base64: true, compression: 'STORE' });
+          const size = base64ByteLength(base64);
+          totalBytes += size;
+          if (totalBytes > OFFLINE_BUNDLE_MAX_BYTES) throw new Error('Books and custom fonts exceed the 512 MB portable backup limit.');
+          bundle.fontFiles.push({ id: font.id, name: String(font.name || 'Imported font').slice(0, 60), family: font.family, format: font.format, entry, size });
+        }
+      }
+
+      zip.file('manifest.json', JSON.stringify(bundle, null, 2));
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE', streamFiles: true });
+      downloadBlob(`lirune-full-backup-${new Date().toISOString().slice(0, 10)}.zip`, blob);
+      Utils.toast(`Full backup exported — ${bundle.bookFiles.length} book files, ${bundle.fontFiles.length} fonts`, 'success');
+      return bundle;
+    } catch (error) {
+      console.error('Portable backup failed:', error);
+      Utils.toast(error?.message || 'Could not create a full portable backup', 'error', 6000);
       return null;
     }
   }
@@ -2592,6 +2846,7 @@ const RENDER_BATCH_SIZE = 50;
    */
   async function inspectBackupFile(file) {
     if (!file) return { ok: false, error: 'No file was selected.' };
+    if (/\.zip$/i.test(file.name || '')) return inspectOfflineBundle(file);
     if (file.size > 15 * 1024 * 1024) {
       return { ok: false, error: 'Backup file exceeds maximum allowed size (15 MB).' };
     }
@@ -2702,6 +2957,15 @@ const RENDER_BATCH_SIZE = 50;
     const rawProgress = Number(raw.progressPercent);
     const progressPercent = Number.isFinite(rawProgress) ? Math.max(0, Math.min(100, Math.round(rawProgress))) : 0;
     const currentChapter = typeof raw.currentChapter === 'string' ? raw.currentChapter.slice(0, 500) : '';
+    const metadata = {};
+    if (raw.metadata && typeof raw.metadata === 'object' && !Array.isArray(raw.metadata)) {
+      for (const key of ['series', 'seriesIndex', 'publisher', 'language', 'isbn', 'tags']) {
+        const value = raw.metadata[key];
+        if (typeof value === 'string') metadata[key] = value.slice(0, 500);
+        else if (key === 'seriesIndex' && value !== null && value !== '' && Number.isFinite(Number(value))) metadata[key] = Number(value);
+        else if (key === 'tags' && Array.isArray(value)) metadata.tags = value.filter(tag => typeof tag === 'string').slice(0, 100).map(tag => tag.slice(0, 100));
+      }
+    }
 
     return {
       id,
@@ -2722,7 +2986,11 @@ const RENDER_BATCH_SIZE = 50;
       currentCfi,
       progressPercent,
       currentChapter,
-      availability: raw.availability === 'unavailable' ? 'unavailable' : 'needs-file'
+      series: typeof raw.series === 'string' ? raw.series.slice(0, 500) : metadata.series || '',
+      seriesIndex: raw.seriesIndex !== null && raw.seriesIndex !== '' && Number.isFinite(Number(raw.seriesIndex)) ? Number(raw.seriesIndex) : metadata.seriesIndex,
+      publisher: typeof raw.publisher === 'string' ? raw.publisher.slice(0, 500) : metadata.publisher || '',
+      metadata,
+      availability: raw._bundleFileRestored === true && storageId ? 'available' : (raw.availability === 'unavailable' ? 'unavailable' : 'needs-file')
     };
   }
 
@@ -2759,6 +3027,7 @@ const RENDER_BATCH_SIZE = 50;
       id,
       name,
       description: typeof raw.description === 'string' ? raw.description.slice(0, 500) : '',
+      color: typeof raw.color === 'string' && /^#[\da-f]{6}$/i.test(raw.color) ? raw.color : '#7B88A8',
       dateCreated: Number.isFinite(Number(raw.dateCreated)) ? Number(raw.dateCreated) : Date.now()
     };
   }
@@ -2814,6 +3083,20 @@ const RENDER_BATCH_SIZE = 50;
     }
 
     let preferencesApplied = 0;
+    if (Array.isArray(document.savedWords)) {
+      const savedVocabulary = document.savedWords.filter(item => item && typeof item.word === 'string' && typeof item.definition === 'string')
+        .slice(0, 2000)
+        .map(item => ({
+          id: typeof item.id === 'string' ? item.id.slice(0, 128) : Utils.generateId(),
+          word: item.word.slice(0, 200),
+          definition: item.definition.slice(0, 10000),
+          context: typeof item.context === 'string' ? item.context.slice(0, 2000) : '',
+          bookId: typeof item.bookId === 'string' ? item.bookId.slice(0, 128) : null,
+          bookTitle: typeof item.bookTitle === 'string' ? item.bookTitle.slice(0, 1000) : '',
+          dateCreated: Number.isFinite(Number(item.dateCreated)) ? Number(item.dateCreated) : Date.now()
+        }));
+      await NoveraDB.setPref('savedVocabulary', savedVocabulary);
+    }
     if (includePreferences) {
       for (const [key, value] of Object.entries(document.preferences || {})) {
         if (!BACKUP_PREFERENCE_KEYS.includes(key)) continue;
@@ -2827,6 +3110,138 @@ const RENDER_BATCH_SIZE = 50;
     return { ok: true, booksAdded, booksSkipped, annotationsAdded, collectionsAdded, preferencesApplied };
   }
 
+  function inspectOfflineBundleZip(zip, bundle) {
+    const entries = Object.entries(zip.files).filter(([, entry]) => !entry.dir);
+    if (entries.length > 10002) throw new Error('Portable backup contains too many ZIP entries.');
+    let total = 0;
+    for (const [name, entry] of entries) {
+      const normalized = name.replace(/\\/g, '/');
+      const uncompressed = Number(entry._data?.uncompressedSize) || 0;
+      const compressed = Number(entry._data?.compressedSize) || 0;
+      if (normalized !== 'manifest.json' && !/^books\/\d{6}\.[a-z0-9]{1,12}$/i.test(normalized) && !/^fonts\/\d{2}\.(?:ttf|otf|woff2)$/i.test(normalized)) throw new Error('Portable backup contains an unexpected file path.');
+      if (uncompressed > OFFLINE_BUNDLE_MAX_BYTES || (compressed > 0 && uncompressed / compressed > 100)) throw new Error('Portable backup contains an unsafe compressed entry.');
+      total += uncompressed;
+      if (total > OFFLINE_BUNDLE_MAX_BYTES + 16 * 1024 * 1024) throw new Error('Portable backup exceeds the 512 MB expanded size limit.');
+    }
+    if (bundle === null) return true;
+    if (!bundle || bundle.format !== OFFLINE_BUNDLE_FORMAT || bundle.version !== 1 || !bundle.metadata || !Array.isArray(bundle.bookFiles) || !Array.isArray(bundle.fontFiles)) {
+      throw new Error('This ZIP is not a supported Lirune full backup.');
+    }
+    if (bundle.bookFiles.length > 10000 || bundle.fontFiles.length > 12) throw new Error('Portable backup contains too many files.');
+    const bookIds = new Set();
+    const referenced = new Set(['manifest.json']);
+    const metadataBooks = new Map((Array.isArray(bundle.metadata.books) ? bundle.metadata.books : []).map(book => [book.id, book]));
+    for (const item of bundle.bookFiles) {
+      if (!item || typeof item.bookId !== 'string' || bookIds.has(item.bookId) || typeof item.entry !== 'string') throw new Error('Portable backup has an invalid book file entry.');
+      const book = metadataBooks.get(item.bookId);
+      const ext = String(item.originalName || '').match(/\.([a-z0-9]{1,12})$/i)?.[1]?.toLowerCase();
+      const expected = /^books\/(\d{6})\.([a-z0-9]{1,12})$/i.exec(item.entry);
+      const metadataExt = String(book?.originalName || '').match(/\.([a-z0-9]{1,12})$/i)?.[1]?.toLowerCase();
+      if (!book || !expected || expected[2].toLowerCase() !== ext || metadataExt !== ext || !BookFormat.importExtensions().includes(ext) || referenced.has(item.entry)) throw new Error('Portable backup book entry does not match its metadata.');
+      const file = zip.file(item.entry);
+      const size = Number(file?._data?.uncompressedSize) || 0;
+      if (!file || !Number.isFinite(item.size) || item.size !== size || (book.fileSize && item.size !== book.fileSize) || (book.fingerprint && item.fingerprint !== book.fingerprint)) throw new Error(`Portable backup file failed metadata validation: ${item.originalName}`);
+      bookIds.add(item.bookId);
+      referenced.add(item.entry);
+    }
+    const fontIds = new Set();
+    for (const item of bundle.fontFiles) {
+      if (!item || typeof item.id !== 'string' || fontIds.has(item.id) || !/^LiruneFont_[a-f0-9]{32}$/.test(item.family || '') || !['truetype', 'opentype', 'woff2'].includes(item.format)) throw new Error('Portable backup has an invalid custom font entry.');
+      const expected = /^fonts\/\d{2}\.(ttf|otf|woff2)$/i.exec(item.entry || '');
+      const expectedExt = item.format === 'woff2' ? 'woff2' : item.format === 'opentype' ? 'otf' : 'ttf';
+      const file = zip.file(item.entry);
+      const size = Number(file?._data?.uncompressedSize) || 0;
+      if (!expected || expected[1].toLowerCase() !== expectedExt || !file || size > 8 * 1024 * 1024 || item.size !== size || referenced.has(item.entry)) throw new Error('Portable backup custom font failed validation.');
+      fontIds.add(item.id);
+      referenced.add(item.entry);
+    }
+    if (entries.some(([name]) => !referenced.has(name))) throw new Error('Portable backup contains unreferenced ZIP files.');
+    return true;
+  }
+
+  async function inspectOfflineBundle(file) {
+    try {
+      if (!file || file.size > OFFLINE_BUNDLE_MAX_BYTES) throw new Error('Portable backup exceeds the 512 MB limit.');
+      if (typeof JSZip === 'undefined') throw new Error('ZIP support is unavailable in this build.');
+      const zip = await JSZip.loadAsync(await file.arrayBuffer());
+      inspectOfflineBundleZip(zip, null);
+      const manifestFile = zip.file('manifest.json');
+      const manifestSize = Number(manifestFile?._data?.uncompressedSize);
+      const manifestCompressed = Number(manifestFile?._data?.compressedSize) || 0;
+      if (!manifestFile || !Number.isFinite(manifestSize) || manifestSize > 16 * 1024 * 1024 || (manifestCompressed > 0 && manifestSize / manifestCompressed > 100)) throw new Error('Portable backup manifest is missing or too large.');
+      const bundle = JSON.parse(await manifestFile.async('text'));
+      inspectOfflineBundleZip(zip, bundle);
+      const json = JSON.stringify(bundle.metadata);
+      const jsonFile = { name: 'manifest-metadata.json', size: new Blob([json]).size, text: async () => json };
+      const inspection = await inspectBackupFile(jsonFile);
+      if (!inspection.ok) throw new Error(inspection.error);
+      return { ...inspection, offlineBundle: { zip, bundle } };
+    } catch (error) {
+      return { ok: false, error: error?.message || 'Could not inspect this portable backup.' };
+    }
+  }
+
+  async function restoreOfflineBundle(inspection) {
+    const { zip, bundle } = inspection.offlineBundle;
+    const desktop = window.noveraDesktop || window.liruneDesktop;
+    if (!desktop?.saveBookToStorage) throw new Error('Managed book storage is unavailable in this app.');
+    const existing = await NoveraDB.getAllBooks();
+    const existingIds = new Set(existing.map(book => book.id));
+    const existingFingerprints = new Set(existing.map(book => String(book.fingerprint || '').toLowerCase()).filter(Boolean));
+    const createdStorageIds = [];
+    let applied = false;
+    try {
+      for (const book of inspection.document.books) {
+        book.storageId = null;
+        book.availability = 'needs-file';
+      }
+      for (const item of bundle.bookFiles) {
+        const book = inspection.document.books.find(value => value.id === item.bookId);
+        if (!book || existingIds.has(book.id) || (book.fingerprint && existingFingerprints.has(String(book.fingerprint).toLowerCase()))) continue;
+        const data = await zip.file(item.entry).async('arraybuffer');
+        const fileName = String(item.originalName || '').split(/[\\/]/).pop() || 'restored-book';
+        const saved = await desktop.saveBookToStorage(fileName, data);
+        if (!saved?.success || !saved.storageId || (item.fingerprint && saved.fingerprint !== item.fingerprint)) {
+          throw new Error(`Could not restore book file: ${fileName}`);
+        }
+        book.storageId = saved.storageId;
+        book.fingerprint = saved.fingerprint;
+        book.fileSize = saved.fileSize;
+        book.availability = 'available';
+        book._bundleFileRestored = true;
+        createdStorageIds.push(saved.storageId);
+      }
+
+      const result = await applyBackup(inspection, { includePreferences: true });
+      if (!result.ok) throw new Error(result.error || 'Could not restore library metadata.');
+      applied = true;
+
+      const importedFonts = [];
+      for (const item of bundle.fontFiles) {
+        const base64 = await zip.file(item.entry).async('base64');
+        const mime = item.format === 'woff2' ? 'font/woff2' : item.format === 'opentype' ? 'font/otf' : 'font/ttf';
+        importedFonts.push({ id: item.id, name: item.name, family: item.family, format: item.format, dataUrl: `data:${mime};base64,${base64}` });
+      }
+      if (importedFonts.length) {
+        const existingFonts = await NoveraDB.getPref('customFonts', []);
+        const combined = new Map((Array.isArray(existingFonts) ? existingFonts : []).map(font => [font.id, font]));
+        importedFonts.forEach(font => combined.set(font.id, font));
+        await NoveraDB.setPref('customFonts', [...combined.values()].slice(0, 12));
+      }
+      return result;
+    } catch (error) {
+      if (!applied) await Promise.all(createdStorageIds.map(id => desktop.deleteBookFromStorage?.(id)));
+      throw error;
+    }
+  }
+
+  async function restoreBackupInspection(inspection) {
+    if (!inspection?.ok) return { ok: false, error: 'The backup was not validated.' };
+    return inspection.offlineBundle
+      ? restoreOfflineBundle(inspection)
+      : applyBackup(inspection, { includePreferences: true });
+  }
+
   /** Restores a backup end to end. Prefer inspectBackupFile then applyBackup. */
   async function restoreMetadata(event) {
     const file = event.target.files?.[0];
@@ -2838,11 +3253,14 @@ const RENDER_BATCH_SIZE = 50;
       Utils.toast(inspection.error, 'error', 6000);
       return null;
     }
-    const result = await applyBackup(inspection, { includePreferences: true });
-    if (result.ok) {
-      Utils.toast(`Restored ${result.booksAdded} books and ${result.annotationsAdded} annotations`, 'success');
+    try {
+      const result = await restoreBackupInspection(inspection);
+      if (result.ok) Utils.toast(`Restored ${result.booksAdded} books and ${result.annotationsAdded} annotations`, 'success');
+      return result;
+    } catch (error) {
+      Utils.toast(error?.message || 'Could not restore the backup', 'error', 6000);
+      return null;
     }
-    return result;
   }
 
   // Context Menu & Book Details Modal
@@ -2945,6 +3363,10 @@ const RENDER_BATCH_SIZE = 50;
     const closeDetailsBtn = document.getElementById('close-details-btn');
     const detailsReadBtn = document.getElementById('details-read-btn');
     const detailsDeleteBtn = document.getElementById('details-delete-btn');
+    const detailsEditBtn = document.getElementById('details-edit-btn');
+    const detailsCancelBtn = document.getElementById('details-cancel-btn');
+    const detailsSaveBtn = document.getElementById('details-save-btn');
+    const detailsCoverInput = document.getElementById('details-edit-cover');
     const detailsModal = document.getElementById('book-details-modal');
 
     if (closeDetailsBtn) {
@@ -2958,6 +3380,60 @@ const RENDER_BATCH_SIZE = 50;
         if (e.target === detailsModal) detailsModal.classList.add('hidden');
       });
     }
+
+    detailsEditBtn?.addEventListener('click', () => setBookDetailsEditing(true));
+    detailsCancelBtn?.addEventListener('click', () => {
+      if (activeContextBook) openBookDetails(activeContextBook);
+      setBookDetailsEditing(false);
+    });
+    detailsCoverInput?.addEventListener('change', () => {
+      const file = detailsCoverInput.files?.[0];
+      if (!file) return;
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+        Utils.toast('Choose a JPG, PNG, or WebP image smaller than 8 MB.', 'error');
+        detailsCoverInput.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => { detailsCoverDraft = typeof reader.result === 'string' ? reader.result : null; };
+      reader.onerror = () => Utils.toast('The cover image could not be read.', 'error');
+      reader.readAsDataURL(file);
+    });
+    detailsSaveBtn?.addEventListener('click', async () => {
+      if (!activeContextBook) return;
+      const value = id => document.getElementById(id)?.value || '';
+      const title = value('details-edit-title').trim();
+      const author = value('details-edit-author').trim();
+      const publisher = value('details-edit-publisher').trim();
+      const series = value('details-edit-series').trim();
+      const seriesIndexRaw = value('details-edit-series-index').trim();
+      const parsedSeriesIndex = Number(seriesIndexRaw);
+      const tags = value('details-edit-tags').split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 50);
+      const description = value('details-edit-description').trim();
+      const metadata = { ...(activeContextBook.metadata || {}), publisher, series, tags };
+      const fields = {
+        title: title || activeContextBook.title,
+        author: author || activeContextBook.author,
+        description,
+        series,
+        seriesIndex: seriesIndexRaw && Number.isFinite(parsedSeriesIndex) ? parsedSeriesIndex : undefined,
+        metadata,
+        ...(detailsCoverDraft ? { coverDataUrl: detailsCoverDraft } : {})
+      };
+      try {
+        const updated = await NoveraDB.updateBookMetadata(activeContextBook.id, fields);
+        if (!updated) throw new Error('Book metadata was not updated');
+        activeContextBook = updated;
+        detailsCoverDraft = null;
+        await loadAndRenderBooks();
+        openBookDetails(updated);
+        setBookDetailsEditing(false);
+        Utils.toast('Book details saved', 'success');
+      } catch (error) {
+        Utils.toast('Book details could not be saved.', 'error');
+        console.error('Failed to update book metadata:', error);
+      }
+    });
 
     if (detailsReadBtn) {
       detailsReadBtn.addEventListener('click', () => {
@@ -2990,6 +3466,7 @@ const RENDER_BATCH_SIZE = 50;
 
   function openBookDetails(book) {
     activeContextBook = book;
+    detailsCoverDraft = null;
     const modal = document.getElementById('book-details-modal');
     if (!modal) return;
 
@@ -3001,6 +3478,12 @@ const RENDER_BATCH_SIZE = 50;
     const progressEl = document.getElementById('details-meta-progress');
     const sizeEl = document.getElementById('details-meta-size');
     const addedEl = document.getElementById('details-meta-added');
+    const extrasEl = document.getElementById('details-book-extras');
+    const metadata = book.metadata || {};
+    const setValue = (id, value) => {
+      const input = document.getElementById(id);
+      if (input) input.value = value ?? '';
+    };
 
     if (book.coverDataUrl) {
       if (coverImg) {
@@ -3019,30 +3502,69 @@ const RENDER_BATCH_SIZE = 50;
     if (progressEl) progressEl.textContent = `${book.progressPercent || 0}%`;
     if (sizeEl) sizeEl.textContent = Utils.formatBytes(book.fileSize);
     if (addedEl) addedEl.textContent = Utils.formatDate(book.dateAdded);
+    if (extrasEl) {
+      const tags = Array.isArray(metadata.tags) ? metadata.tags : [];
+      extrasEl.textContent = [
+        metadata.publisher && ('Publisher: ' + metadata.publisher),
+        (book.series || metadata.series) && ('Series: ' + (book.series || metadata.series)),
+        tags.length && ('Tags: ' + tags.join(', '))
+      ].filter(Boolean).join(' · ');
+    }
+    setValue('details-edit-title', book.title);
+    setValue('details-edit-author', book.author);
+    setValue('details-edit-publisher', metadata.publisher || '');
+    setValue('details-edit-series', book.series || metadata.series || '');
+    setValue('details-edit-series-index', book.seriesIndex ?? metadata.seriesIndex ?? '');
+    setValue('details-edit-tags', Array.isArray(metadata.tags) ? metadata.tags.join(', ') : '');
+    setValue('details-edit-description', book.description || '');
+    setValue('details-edit-cover', '');
+    setBookDetailsEditing(false);
 
     modal.classList.remove('hidden');
   }
 
-  async function deleteBook(id) {
-    if (!await confirmBookRemoval()) return;
+  function setBookDetailsEditing(editing) {
+    const editPanel = document.getElementById('details-metadata-edit');
+    const editButton = document.getElementById('details-edit-btn');
+    const cancelButton = document.getElementById('details-cancel-btn');
+    const saveButton = document.getElementById('details-save-btn');
+    const deleteButton = document.getElementById('details-delete-btn');
+    const readButton = document.getElementById('details-read-btn');
+    for (const id of ['details-book-title', 'details-book-author', 'details-book-desc', 'details-book-extras']) {
+      document.getElementById(id)?.classList.toggle('hidden', editing);
+    }
+    editPanel?.classList.toggle('hidden', !editing);
+    editButton?.classList.toggle('hidden', editing);
+    cancelButton?.classList.toggle('hidden', !editing);
+    saveButton?.classList.toggle('hidden', !editing);
+    deleteButton?.classList.toggle('hidden', editing);
+    readButton?.classList.toggle('hidden', editing);
+  }
+
+  async function deleteBook(id, options = {}) {
+    const { confirmed = false, refresh = true } = options;
+    if (!confirmed && !await confirmBookRemoval()) return false;
     const book = await NoveraDB.getBook(id);
     try {
       await NoveraDB.deleteBook(id);
     } catch (error) {
       Utils.toast('The book could not be removed from the library.', 'error');
       console.error('Failed to delete book metadata:', error);
-      return;
+      return false;
     }
     if (book?.storageId && window.noveraDesktop?.deleteBookFromStorage) {
       const deleted = await window.noveraDesktop.deleteBookFromStorage(book.storageId);
       if (!deleted) {
         Utils.toast('Book removed from the library. Its managed file remains and can be recovered from the data folder.', 'info', 5000);
-        await loadAndRenderBooks();
-        return;
+        if (refresh) await loadAndRenderBooks();
+        return true;
       }
     }
-    Utils.toast('Book removed from library', 'info');
-    await loadAndRenderBooks();
+    if (refresh) {
+      Utils.toast('Book removed from library', 'info');
+      await loadAndRenderBooks();
+    }
+    return true;
   }
 
   function confirmBookRemoval() {
@@ -3729,8 +4251,10 @@ a { color: inherit; text-decoration: underline; }
     exportAnnotations,
     createMetadataBackup,
     backupMetadata,
+    backupArchive,
     inspectBackupFile,
     applyBackup,
+    restoreBackupInspection,
     restoreMetadata,
     getBookStats,
     deleteAllBooks,

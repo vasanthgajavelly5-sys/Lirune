@@ -245,3 +245,102 @@ test('RtfAdapter unescapes backslash and brace escapes in a single pass without 
   assert.ok(sections[0].html.includes('Escaped \\ 123'), `Expected single backslash, got: ${sections[0].html}`);
   assert.ok(sections[0].html.includes('Literal \\{kept'), `Expected single-pass unescaped \\{kept, got: ${sections[0].html}`);
 });
+
+function createMockUtils() {
+  return {
+    escapeHTML: s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    escapeAttr: s => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+    decodeXmlEntities: s => String(s ?? '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"'),
+    stripTagsToText: s => String(s ?? '').replace(/<[^>]+>/g, ''),
+  };
+}
+
+test('PresentationAdapter renders PPTX speaker notes and structured tables', async () => {
+  const Utils = createMockUtils();
+  const presSrc = fs.readFileSync(path.join(__dirname, '../../js/reader/presentationAdapter.js'), 'utf8');
+  const PresentationAdapter = new Function(`
+    const Utils = arguments[0];
+    const DocumentAdapter = arguments[1];
+    const JSZip = arguments[2];
+    ${presSrc}
+    return PresentationAdapter;
+  `)(Utils, DocumentAdapter, JSZip);
+
+  const zip = new JSZip();
+  zip.file('ppt/presentation.xml', '<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>');
+  zip.file('ppt/_rels/presentation.xml.rels', '<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/></Relationships>');
+  zip.file('ppt/slides/slide1.xml', '<p:sld><p:cSld><p:spTree><a:p><a:r><a:t>Quarter Review</a:t></a:r></a:p><a:tbl><a:tr><a:tc><a:txBody><a:p><a:r><a:t>Metric</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>99%</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl></p:spTree></p:cSld></p:sld>');
+  zip.file('ppt/slides/_rels/slide1.xml.rels', '<Relationships><Relationship Id="rId2" Target="../notesSlides/notesSlide1.xml"/></Relationships>');
+  zip.file('ppt/notesSlides/notesSlide1.xml', '<p:notes><a:t>Remind audience about offline safety.</a:t></p:notes>');
+
+  const adapter = new PresentationAdapter.Adapter({}, { format: 'pptx', title: 'Deck' });
+  adapter.loadBytes = async () => zip.generateAsync({ type: 'uint8array' });
+  const sections = await adapter.buildSections();
+  assert.equal(sections.length, 1);
+  assert.ok(sections[0].label.includes('Quarter Review'));
+  assert.ok(sections[0].html.includes('<td>Metric</td><td>99%</td>'));
+  assert.ok(sections[0].html.includes('Remind audience about offline safety.'));
+});
+
+test('EmailAdapter decodes multipart Quoted-Printable UTF-8, cid images, and MBOX messages', async () => {
+  const Utils = createMockUtils();
+  const expSrc = fs.readFileSync(path.join(__dirname, '../../js/reader/expansionAdapters.js'), 'utf8');
+  const ExpansionAdapters = new Function(`
+    const Utils = arguments[0];
+    const DocumentAdapter = arguments[1];
+    ${expSrc}
+    return ExpansionAdapters;
+  `)(Utils, DocumentAdapter);
+
+  const mbox = [
+    'From alice@example.com Mon Dec 01 10:00:00 2026',
+    'Subject: First',
+    'Content-Type: multipart/related; boundary="b1"',
+    '',
+    '--b1',
+    'Content-Type: text/html; charset=utf-8',
+    'Content-Transfer-Encoding: quoted-printable',
+    '',
+    '<p>Caf=C3=A9 <img src="cid:img1"></p>',
+    '--b1',
+    'Content-Type: image/png',
+    'Content-Transfer-Encoding: base64',
+    'Content-ID: <img1>',
+    '',
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    '--b1--',
+    'From bob@example.com Mon Dec 01 11:00:00 2026',
+    'Subject: Second',
+    '',
+    'Plain second body'
+  ].join('\r\n');
+
+  const adapter = new ExpansionAdapters.MboxAdapter({}, { format: 'mbox', title: 'Inbox' });
+  adapter.loadBytes = async () => Buffer.from(mbox, 'utf8');
+  const sections = await adapter.buildSections();
+  assert.equal(sections.length, 2);
+  assert.equal(sections[0].label, 'First');
+  assert.ok(sections[0].html.includes('Café'));
+  assert.ok(sections[0].html.includes('data:image/png;base64,'));
+  assert.equal(sections[1].label, 'Second');
+});
+
+test('XpsAdapter groups Glyphs lines by OriginY in reading order', async () => {
+  const Utils = createMockUtils();
+  const xpsSrc = fs.readFileSync(path.join(__dirname, '../../js/reader/xpsAdapter.js'), 'utf8');
+  const XpsAdapter = new Function(`
+    const Utils = arguments[0];
+    const DocumentAdapter = arguments[1];
+    const JSZip = arguments[2];
+    ${xpsSrc}
+    return XpsAdapter;
+  `)(Utils, DocumentAdapter, JSZip);
+
+  const zip = new JSZip();
+  zip.file('Documents/1/Pages/1.fpage', '<FixedPage><Glyphs OriginY="200" UnicodeString="Second line"/><Glyphs OriginY="100" UnicodeString="First"/><Glyphs OriginY="102" UnicodeString="line"/></FixedPage>');
+  const adapter = new XpsAdapter.Adapter({}, { format: 'xps', title: 'Sample XPS' });
+  adapter.loadBytes = async () => zip.generateAsync({ type: 'uint8array' });
+  const sections = await adapter.buildSections();
+  assert.equal(sections.length, 1);
+  assert.ok(sections[0].html.includes('<p>First line</p><p>Second line</p>'));
+});

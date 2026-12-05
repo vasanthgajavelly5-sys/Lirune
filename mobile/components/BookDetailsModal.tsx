@@ -3,7 +3,7 @@
  * Matching the desktop Lirune Book Details experience.
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Modal,
   View,
@@ -13,6 +13,7 @@ import {
   Pressable,
   Image,
   ScrollView,
+  TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Book } from '@/models/Book';
@@ -26,6 +27,8 @@ export interface BookDetailsModalProps {
   onRead: (book: Book) => void;
   onToggleFavorite: (book: Book) => void;
   onDelete: (book: Book) => void;
+  onSaveMetadata: (book: Book) => Promise<void>;
+  onChangeCover: (book: Book) => Promise<void>;
 }
 
 export function BookDetailsModal({
@@ -35,9 +38,35 @@ export function BookDetailsModal({
   onRead,
   onToggleFavorite,
   onDelete,
+  onSaveMetadata,
+  onChangeCover,
 }: BookDetailsModalProps) {
   const { colors, scheme } = useThemeContext();
   const isDark = scheme === 'dark';
+  const [editing, setEditing] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ title: '', author: '', description: '', publisher: '', series: '', tags: '' });
+  const draftBookId = book?.id;
+  const draftTitle = book?.title || '';
+  const draftAuthor = book?.author || '';
+  const draftDescription = book?.description || '';
+  const draftPublisher = String(book?.metadata?.publisher || '');
+  const draftSeries = String(book?.metadata?.series || '');
+  const draftTags = Array.isArray(book?.metadata?.tags) ? book.metadata.tags.map(String).join(', ') : '';
+
+  useEffect(() => {
+    if (!draftBookId) return;
+    setEditing(false);
+    setSaveError(null);
+    setDraft({
+      title: draftTitle,
+      author: draftAuthor,
+      description: draftDescription,
+      publisher: draftPublisher,
+      series: draftSeries,
+      tags: draftTags,
+    });
+  }, [draftBookId, draftTitle, draftAuthor, draftDescription, draftPublisher, draftSeries, draftTags, visible]);
 
   if (!visible || !book) return null;
 
@@ -78,9 +107,14 @@ export function BookDetailsModal({
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>
             <Text style={[styles.headerTitle, { color: colors.text }]}>Book Details</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <TouchableOpacity onPress={() => setEditing((value) => !value)} style={styles.closeBtn} accessibilityLabel={editing ? 'Cancel metadata edit' : 'Edit book metadata'}>
+                <Ionicons name={editing ? 'close-circle-outline' : 'create-outline'} size={20} color={colors.accent} />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close details">
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
           </View>
 
           <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -104,12 +138,17 @@ export function BookDetailsModal({
               </View>
 
               <View style={styles.mainInfo}>
-                <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
-                  {book.title}
-                </Text>
-                <Text style={[styles.author, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {book.author}
-                </Text>
+                {editing ? (
+                  <>
+                    <TextInput value={draft.title} onChangeText={(title) => setDraft((value) => ({ ...value, title }))} placeholder="Title" placeholderTextColor={colors.textMuted} style={[styles.editInput, { color: colors.text, borderColor: colors.borderSubtle }]} accessibilityLabel="Book title" />
+                    <TextInput value={draft.author} onChangeText={(author) => setDraft((value) => ({ ...value, author }))} placeholder="Author" placeholderTextColor={colors.textMuted} style={[styles.editInput, { color: colors.text, borderColor: colors.borderSubtle }]} accessibilityLabel="Book author" />
+                  </>
+                ) : (
+                  <>
+                    <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>{book.title}</Text>
+                    <Text style={[styles.author, { color: colors.textSecondary }]} numberOfLines={1}>{book.author}</Text>
+                  </>
+                )}
 
                 <View style={styles.badgeRow}>
                   <View style={[styles.formatBadge, { backgroundColor: colors.accentSoft }]}>
@@ -153,9 +192,21 @@ export function BookDetailsModal({
               <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
                 Description
               </Text>
-              <Text style={[styles.description, { color: colors.text }]}>
-                {book.description || 'No description available for this book.'}
-              </Text>
+              {editing ? (
+                <>
+                  <TextInput value={draft.publisher} onChangeText={(publisher) => setDraft((value) => ({ ...value, publisher }))} placeholder="Publisher" placeholderTextColor={colors.textMuted} style={[styles.editInput, { color: colors.text, borderColor: colors.borderSubtle }]} accessibilityLabel="Publisher" />
+                  <TextInput value={draft.series} onChangeText={(series) => setDraft((value) => ({ ...value, series }))} placeholder="Series" placeholderTextColor={colors.textMuted} style={[styles.editInput, { color: colors.text, borderColor: colors.borderSubtle }]} accessibilityLabel="Series" />
+                  <TextInput value={draft.tags} onChangeText={(tags) => setDraft((value) => ({ ...value, tags }))} placeholder="Tags, separated by commas" placeholderTextColor={colors.textMuted} style={[styles.editInput, { color: colors.text, borderColor: colors.borderSubtle }]} accessibilityLabel="Custom tags" />
+                  <TouchableOpacity style={[styles.coverEditButton, { borderColor: colors.borderSubtle }]} onPress={() => void onChangeCover(book)} accessibilityLabel="Choose a custom cover image">
+                    <Ionicons name="image-outline" size={17} color={colors.accent} />
+                    <Text style={{ color: colors.accent, fontSize: 13 }}>Choose cover image</Text>
+                  </TouchableOpacity>
+                  <TextInput value={draft.description} onChangeText={(description) => setDraft((value) => ({ ...value, description }))} placeholder="Description" placeholderTextColor={colors.textMuted} multiline style={[styles.editInput, styles.descriptionInput, { color: colors.text, borderColor: colors.borderSubtle }]} accessibilityLabel="Book description" />
+                  {saveError ? <Text style={[styles.saveError, { color: colors.error }]}>{saveError}</Text> : null}
+                </>
+              ) : (
+                <Text style={[styles.description, { color: colors.text }]}>{book.description || 'No description available for this book.'}</Text>
+              )}
             </View>
 
             {/* Metadata Stats */}
@@ -192,6 +243,25 @@ export function BookDetailsModal({
 
           {/* Footer Actions */}
           <View style={[styles.footer, { borderTopColor: colors.borderSubtle }]}>
+            {editing ? (
+              <TouchableOpacity
+                style={[styles.readButton, { backgroundColor: colors.accent }]}
+                onPress={async () => {
+                  try {
+                    const metadata = { ...(book.metadata || {}), publisher: draft.publisher.trim(), series: draft.series.trim(), tags: draft.tags.split(',').map((tag) => tag.trim()).filter(Boolean) };
+                    await onSaveMetadata({ ...book, title: draft.title.trim() || book.title, author: draft.author.trim() || book.author, description: draft.description.trim(), metadata });
+                    setSaveError(null);
+                    setEditing(false);
+                  } catch {
+                    setSaveError('Could not save these details. Try again.');
+                  }
+                }}
+              >
+                <Ionicons name="save-outline" size={18} color={colors.accentForeground} />
+                <Text style={[styles.readText, { color: colors.accentForeground }]}>Save details</Text>
+              </TouchableOpacity>
+            ) : (
+              <>
             <TouchableOpacity
               style={[styles.deleteButton, { borderColor: colors.error }]}
               onPress={() => {
@@ -215,6 +285,8 @@ export function BookDetailsModal({
                 Read Now
               </Text>
             </TouchableOpacity>
+              </>
+            )}
           </View>
         </View>
       </View>
@@ -255,6 +327,7 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
   },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   closeBtn: {
     padding: 4,
   },
@@ -330,6 +403,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
+  editInput: { minHeight: 40, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginBottom: 8, fontSize: 14 },
+  descriptionInput: { minHeight: 84, textAlignVertical: 'top' },
+  saveError: { fontSize: 12, marginBottom: 8 },
+  coverEditButton: { minHeight: 40, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   metaGrid: {
     flexDirection: 'row',
     borderRadius: 14,

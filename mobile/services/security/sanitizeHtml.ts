@@ -30,6 +30,8 @@ const REMOVED_CONTENT_TAGS = new Set([
   'embed',
   'applet',
   'noscript',   // often contains hostile fallback markup
+  'audio',
+  'video',
 ]);
 
 /** Tags removed but whose children are kept. */
@@ -87,7 +89,7 @@ const SMIL_ELEMENTS = new Set(['animate', 'animatetransform', 'animatemotion', '
 const SMIL_DRIVER_ATTRIBUTES = ['to', 'from', 'values', 'by'];
 
 const ACTIVE_STYLE =
-  /expression\s*\(|javascript\s*:|-moz-binding|behavior\s*:|@import|<\s*\//i;
+  /expression\s*\(|javascript\s*:|-moz-binding|behavior\s*:|@import|image-set\s*\(|<\s*\//i;
 
 function decodeUrlEntities(value: string): string {
   return value
@@ -138,29 +140,32 @@ function escapeAttributeValue(value: string): string {
  * relative `url(…)` never reaches this point and is rejected.
  */
 function isSafeStyleValue(value: string): boolean {
-  if (ACTIVE_STYLE.test(value)) return false;
+  // CSS accepts escaped identifiers and embedded control characters. Decode
+  // those before checking so `u\\72l(...)` cannot bypass the URL policy.
+  const normalized = value
+    .replace(CONTROL_CHARS, '')
+    .replace(/\\([\da-f]{1,6})\s?|\\(.)/gi, (_match, hex: string | undefined, char: string | undefined) =>
+      hex ? String.fromCodePoint(parseInt(hex, 16)) : (char ?? '')
+    );
+  if (ACTIVE_STYLE.test(normalized)) return false;
 
   let cursor = 0;
-  const lower = value.toLowerCase();
-  while (cursor < value.length) {
+  const lower = normalized.toLowerCase();
+  while (cursor < normalized.length) {
     const at = lower.indexOf('url(', cursor);
     if (at === -1) return true;
     let j = at + 4;
     let quote: string | null = null;
-    while (j < value.length) {
-      const ch = value[j];
+    while (j < normalized.length) {
+      const ch = normalized[j];
       if (quote) {
-        if (ch === '\\') {
-          j += 2;
-          continue;
-        }
         if (ch === quote) quote = null;
       } else if (ch === '"' || ch === "'") quote = ch;
       else if (ch === ')') break;
       j++;
     }
-    if (j >= value.length) return false; // unterminated url()
-    const raw = decodeUrlEntities(decodeAttributeEntities(value.slice(at + 4, j).trim()))
+    if (j >= normalized.length) return false; // unterminated url()
+    const raw = decodeUrlEntities(decodeAttributeEntities(normalized.slice(at + 4, j).trim()))
       .replace(/^['"]|['"]$/g, '')
       .trim();
     if (!raw) return false;
@@ -219,7 +224,7 @@ function sanitizeAttributes(source: string, tagName: string): string {
       if (value === undefined || !isSafeResource(value, true)) continue;
     }
 
-    if (lowerName === 'srcset' || lowerName === 'poster' || lowerName === 'action') continue;
+    if (lowerName === 'srcset' || lowerName === 'poster' || lowerName === 'action' || lowerName === 'formaction' || lowerName === 'ping' || lowerName === 'background') continue;
 
 if (lowerName === 'style' && value !== undefined) {
       if (!isSafeStyleValue(value)) continue;

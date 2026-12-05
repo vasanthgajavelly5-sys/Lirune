@@ -113,6 +113,8 @@ const ImageAdapter = (() => {
     getLocation() { return 'page:1'; }
     next() { return false; }
     prev() { return false; }
+    supportsAutoScroll() { return { supported: false, reason: 'Single-image view does not support continuous vertical Auto-Scroll.' }; }
+    getScrollContainer() { return null; }
     applySettings() {}
     destroy() {
       this.image?.remove();

@@ -20,7 +20,7 @@ const ExpansionAdapters = (() => {
   }
 
   function jsonPathButton(path) {
-    return `<button type="button" data-json-path="${escape(path)}">Copy path</button>`;
+    return `<button type="button" data-json-path="${Utils.escapeAttr(String(path ?? ''))}">Copy path</button>`;
   }
 
   function renderJsonTree(value, key, depth, state, path = '$') {
@@ -35,7 +35,7 @@ const ExpansionAdapters = (() => {
     const kind = Array.isArray(value) ? 'array' : 'object';
     const visible = entries.slice(0, Math.max(0, 2000 - state.nodes));
     const truncated = visible.length < entries.length ? '<div class="json-tree-value">Remaining items omitted for performance.</div>' : '';
-    return `<details class="json-tree-node"${depth === 0 ? ' open' : ''}><summary><span>${escape(label)}</span><small>${entries.length} ${kind === 'array' ? 'items' : 'keys'}</small><button type="button" data-json-path="${escape(path)}">Copy path</button></summary><div class="json-tree-children">${visible.map(([childKey, child]) => renderJsonTree(child, childKey, depth + 1, state, `${path}/${String(childKey).replace(/~/g, '~0').replace(/\//g, '~1')}`)).join('')}${truncated}</div></details>`;
+    return `<details class="json-tree-node"${depth === 0 ? ' open' : ''}><summary><span>${escape(label)}</span><small>${entries.length} ${kind === 'array' ? 'items' : 'keys'}</small><button type="button" data-json-path="${Utils.escapeAttr(String(path ?? ''))}">Copy path</button></summary><div class="json-tree-children">${visible.map(([childKey, child]) => renderJsonTree(child, childKey, depth + 1, state, `${path}/${String(childKey).replace(/~/g, '~0').replace(/\//g, '~1')}`)).join('')}${truncated}</div></details>`;
   }
 
   class TextAdapter extends DocumentAdapter.Adapter {

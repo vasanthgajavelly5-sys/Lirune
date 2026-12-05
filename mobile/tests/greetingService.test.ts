@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 
 import {
   getGreetingPeriod,
+  isWelcomeBack,
   rememberGreeting,
   selectGreeting,
+  shouldRefreshGreeting,
 } from '../services/greetings/greetingService.ts';
 
 test('greeting periods cross midnight and all boundaries correctly', () => {
@@ -28,4 +30,19 @@ test('recent greeting state prevents repeats and advances session count', () => 
   const second = selectGreeting({ empty: false, returning: false, inProgress: false }, morning, remembered);
   assert.equal(remembered.sessionCount, 1);
   assert.notEqual(first.title, second.title);
+});
+
+test('greetings refresh on a local date or period change, not every foreground event', () => {
+  const evening = new Date(2026, 0, 1, 18, 0);
+  const greeting = selectGreeting({ empty: false, returning: false, inProgress: false }, evening);
+  const persisted = rememberGreeting({}, greeting.title, evening);
+
+  assert.equal(shouldRefreshGreeting(greeting, new Date(2026, 0, 1, 19, 0), persisted), false);
+  assert.equal(shouldRefreshGreeting(greeting, new Date(2026, 0, 1, 21, 0), persisted), true);
+  assert.equal(shouldRefreshGreeting(greeting, new Date(2026, 0, 2, 19, 0), persisted), true);
+});
+
+test('welcome-back threshold is thirty minutes', () => {
+  assert.equal(isWelcomeBack(30 * 60 * 1000 - 1), false);
+  assert.equal(isWelcomeBack(30 * 60 * 1000), true);
 });

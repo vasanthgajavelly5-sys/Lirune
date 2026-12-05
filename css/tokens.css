@@ -357,6 +357,7 @@
   --progress-h: 3px;
   --sidebar-w:  355px;
   --panel-w:    355px;
+  --touch-target-min: 44px;
 
   /* Transitions — V5 restrained, responsive, calm motion */
   --dur-instant: 70ms;

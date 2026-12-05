@@ -11,6 +11,7 @@ export interface PersistedGreetingState {
   sessionCount?: number;
   lastActive?: number;
   period?: GreetingPeriod;
+  localDate?: string;
 }
 
 export interface GreetingContent {
@@ -19,12 +20,26 @@ export interface GreetingContent {
   supporting: string;
 }
 
+export const WELCOME_BACK_AFTER_MS = 30 * 60 * 1000;
+
+export function isWelcomeBack(absenceMs: number): boolean {
+  return absenceMs >= WELCOME_BACK_AFTER_MS;
+}
+
 export function getGreetingPeriod(date: Date): GreetingPeriod {
   const hour = date.getHours();
   if (hour >= 5 && hour < 12) return 'morning';
   if (hour >= 12 && hour < 17) return 'afternoon';
   if (hour >= 17 && hour < 21) return 'evening';
   return 'lateNight';
+}
+
+export function shouldRefreshGreeting(
+  current: GreetingContent,
+  date: Date,
+  persisted: PersistedGreetingState
+): boolean {
+  return current.period !== getGreetingPeriod(date) || persisted.localDate !== date.toDateString();
 }
 
 const POOLS: Record<GreetingPeriod, string[]> = {
@@ -110,5 +125,6 @@ export function rememberGreeting(
     sessionCount: (persisted.sessionCount || 0) + 1,
     lastActive: date.getTime(),
     period: getGreetingPeriod(date),
+    localDate: date.toDateString(),
   };
 }

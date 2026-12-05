@@ -320,11 +320,7 @@ function LiruneSlideDrawer({
                 style={[
                   styles.navItem,
                   {
-                    backgroundColor: isActive
-                      ? isDark
-                        ? 'rgba(238, 236, 248, 0.12)'
-                        : 'rgba(76, 70, 102, 0.1)'
-                      : 'transparent',
+                    backgroundColor: isActive ? colors.accentSoft : 'transparent',
                     borderColor: isActive ? colors.accent : 'transparent',
                   },
                 ]}
@@ -346,7 +342,7 @@ function LiruneSlideDrawer({
                   <Ionicons
                     name={isActive ? item.activeIcon : item.icon}
                     size={20}
-                    color={isActive ? colors.accent : colors.textSecondary}
+                    color={isActive ? colors.text : colors.textSecondary}
                   />
                 </View>
                 <Text
@@ -431,11 +427,7 @@ function LiruneSideRail() {
               style={[
                 styles.railNavItem,
                 {
-                  backgroundColor: isActive
-                    ? isDark
-                      ? 'rgba(238, 236, 248, 0.12)'
-                      : 'rgba(76, 70, 102, 0.1)'
-                    : 'transparent',
+                  backgroundColor: isActive ? colors.accentSoft : 'transparent',
                   borderColor: isActive ? colors.accent : 'transparent',
                 },
               ]}
@@ -446,7 +438,7 @@ function LiruneSideRail() {
               <Ionicons
                 name={isActive ? item.activeIcon : item.icon}
                 size={22}
-                color={isActive ? colors.accent : colors.textSecondary}
+                color={isActive ? colors.text : colors.textSecondary}
               />
               <Text
                 style={[
@@ -481,8 +473,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   menuButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',

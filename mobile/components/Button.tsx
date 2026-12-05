@@ -43,7 +43,7 @@ export const Button = React.forwardRef<React.ElementRef<typeof Pressable>, Butto
         justifyContent: 'center',
         borderRadius: theme.borderRadius.lg,
         flex: fullWidth ? 1 : 0,
-        minHeight: size === 'sm' ? 36 : size === 'lg' ? 52 : 44,
+        minHeight: size === 'sm' ? 44 : size === 'lg' ? 52 : 48,
         paddingHorizontal: size === 'sm' ? 12 : size === 'lg' ? 24 : 16,
         gap: 8,
       },

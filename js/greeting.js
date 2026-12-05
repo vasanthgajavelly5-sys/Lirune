@@ -101,11 +101,40 @@ const LiruneGreetings = (() => {
   }
 
   function refresh(context, now, storage) {
-    const result = select(context, now || new Date(), storage);
+    const date = now || new Date();
+    const current = readState(storage);
+    const period = getPeriod(date);
+    const empty = Boolean(context.empty);
+    const inProgress = Boolean(context.inProgress);
+    if (
+      current.title &&
+      current.period === period &&
+      current.localDate === date.toDateString() &&
+      current.empty === empty &&
+      current.inProgress === inProgress &&
+      !context.returning
+    ) {
+      return {
+        period,
+        title: current.title,
+        supporting: empty
+          ? 'Import a book or open a supported file to begin.'
+          : inProgress
+            ? 'Your current chapter is ready when you are.'
+            : 'Choose a book and make a little reading time.'
+      };
+    }
+
+    const result = select(context, date, storage);
     const nextState = {
       ...result.state,
       sessionCount: (result.state.sessionCount || 0) + 1,
-      lastActive: (now || new Date()).getTime()
+      lastActive: date.getTime(),
+      localDate: date.toDateString(),
+      period,
+      title: result.title,
+      empty,
+      inProgress
     };
     saveState(nextState, storage);
     return { period: result.period, title: result.title, supporting: result.supporting };

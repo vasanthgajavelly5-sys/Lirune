@@ -196,7 +196,6 @@ const Library = (() => {
     renderLibraryUI();
   }
 
-  let greetingTimer = null;
   let greetingListenersBound = false;
 
   function refreshGreeting() {
@@ -227,22 +226,27 @@ const Library = (() => {
     if (!greetingListenersBound) {
       greetingListenersBound = true;
       const markActive = () => localStorage.setItem('liruneLibrarySession', JSON.stringify({ lastActive: Date.now() }));
-      window.addEventListener('focus', markActive);
+      window.addEventListener('focus', () => {
+        refreshGreeting();
+        markActive();
+      });
+      window.addEventListener('blur', markActive);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
           refreshGreeting();
+          markActive();
+        } else {
           markActive();
         }
       });
     }
 
-    if (greetingTimer) window.clearTimeout(greetingTimer);
-    greetingTimer = window.setTimeout(refreshGreeting, 60 * 60 * 1000);
     localStorage.setItem('liruneLibrarySession', JSON.stringify({ lastActive: now.getTime(), period: greeting.period }));
   }
 
   function renderLibraryUI() {
     if (isLoading) return;
+    refreshGreeting();
 
     const dropZone = document.getElementById('drop-zone');
     const libHeader = document.getElementById('lib-header');

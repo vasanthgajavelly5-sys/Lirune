@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { getBookRepository } from '@/repositories';
+import { logger } from '@/utils/logger';
 import {
   getGreetingPeriod,
+  isWelcomeBack,
   rememberGreeting,
   selectGreeting,
+  shouldRefreshGreeting,
   type GreetingContent,
   type PersistedGreetingState,
 } from '@/services/greetings/greetingService';
 
 const STATE_KEY = 'liruneGreetingState';
+const TAG = 'LibraryGreeting';
 
 export function useLibraryGreeting(context: { empty: boolean; inProgress: boolean }) {
   const [persisted, setPersisted] = useState<PersistedGreetingState>({});
@@ -17,70 +21,132 @@ export function useLibraryGreeting(context: { empty: boolean; inProgress: boolea
     selectGreeting({ ...context, returning: false }, new Date())
   );
   const [welcomeBackToast, setWelcomeBackToast] = useState<string | null>(null);
-  const activeSinceRef = useRef(0);
   const contextRef = useRef(context);
+  const greetingRef = useRef(greeting);
   const persistedRef = useRef<PersistedGreetingState>({});
+  const returningRef = useRef(false);
+  const initializedRef = useRef(false);
+  const inactiveAtRef = useRef<number | null>(null);
+
   contextRef.current = context;
+  greetingRef.current = greeting;
   persistedRef.current = persisted;
 
   useEffect(() => {
     let mounted = true;
-    void getBookRepository().getPreference<PersistedGreetingState>(STATE_KEY, {}).then((saved) => {
-      if (!mounted) return;
+
+    const save = async (state: PersistedGreetingState) => {
+      try {
+        await getBookRepository().setPreference(STATE_KEY, state);
+      } catch (error) {
+        logger.warn(TAG, 'Failed to save greeting preferences', error);
+      }
+    };
+
+    const subscription = AppState.addEventListener('change', (appState) => {
+      if (appState !== 'active') {
+        if (initializedRef.current && inactiveAtRef.current === null) {
+          const inactiveAt = Date.now();
+          inactiveAtRef.current = inactiveAt;
+          const nextState = { ...persistedRef.current, lastActive: inactiveAt };
+          persistedRef.current = nextState;
+          setPersisted(nextState);
+          void save(nextState);
+        }
+        return;
+      }
+
+      if (!initializedRef.current) return;
+
       const now = new Date();
-      activeSinceRef.current = now.getTime();
-      const absence = saved.lastActive ? now.getTime() - saved.lastActive : 0;
-      const returning = absence >= 30 * 60 * 1000;
-      const next = selectGreeting({ ...contextRef.current, returning }, now, saved);
-      const nextState = rememberGreeting(saved, next.title, now);
+      const nowMs = now.getTime();
+      const absence = inactiveAtRef.current !== null
+        ? nowMs - inactiveAtRef.current
+        : nowMs - (persistedRef.current.lastActive || nowMs);
+      const returning = isWelcomeBack(absence);
+      inactiveAtRef.current = null;
+      returningRef.current = returning;
+
+      if (returning) {
+        setWelcomeBackToast('Welcome back. Ready for your next chapter?');
+      }
+
+      if (!returning && !shouldRefreshGreeting(greetingRef.current, now, persistedRef.current)) {
+        const nextState = { ...persistedRef.current, lastActive: nowMs };
+        persistedRef.current = nextState;
+        setPersisted(nextState);
+        void save(nextState);
+        return;
+      }
+
+      const nextGreeting = selectGreeting(
+        { ...contextRef.current, returning },
+        now,
+        persistedRef.current
+      );
+      const nextState = rememberGreeting(persistedRef.current, nextGreeting.title, now);
+      persistedRef.current = nextState;
+      greetingRef.current = nextGreeting;
+      setGreeting(nextGreeting);
       setPersisted(nextState);
-      setGreeting(next);
-      void getBookRepository().setPreference(STATE_KEY, nextState);
-    }).catch(() => {});
-    return () => { mounted = false; };
+      void save(nextState);
+    });
+
+    const initialize = async () => {
+      try {
+        const saved = await getBookRepository().getPreference<PersistedGreetingState>(STATE_KEY, {});
+        if (!mounted) return;
+
+        const now = new Date();
+        const absence = saved.lastActive ? now.getTime() - saved.lastActive : 0;
+        const returning = isWelcomeBack(absence);
+        const nextGreeting = selectGreeting(
+          { ...contextRef.current, returning },
+          now,
+          saved
+        );
+        const nextState = rememberGreeting(saved, nextGreeting.title, now);
+
+        initializedRef.current = true;
+        returningRef.current = returning;
+        persistedRef.current = nextState;
+        greetingRef.current = nextGreeting;
+        setPersisted(nextState);
+        setGreeting(nextGreeting);
+        if (returning) setWelcomeBackToast('Welcome back. Ready for your next chapter?');
+        await save(nextState);
+      } catch (error) {
+        logger.warn(TAG, 'Failed to load greeting preferences', error);
+        initializedRef.current = true;
+      }
+    };
+
+    void initialize();
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
   }, []);
 
   useEffect(() => {
     const now = new Date();
-    const next = selectGreeting(
-      { empty: context.empty, inProgress: context.inProgress, returning: false },
+    const nextGreeting = selectGreeting(
+      {
+        empty: context.empty,
+        inProgress: context.inProgress,
+        returning: returningRef.current,
+      },
       now,
       persistedRef.current
     );
-    setGreeting(next);
-  }, [context.empty, context.inProgress, persisted.period, persisted.recent, persisted.sessionCount]);
+    greetingRef.current = nextGreeting;
+    setGreeting(nextGreeting);
+  }, [context.empty, context.inProgress]);
 
-  useEffect(() => {
-    const refresh = (appState: string) => {
-      if (appState !== 'active') return;
-      const now = new Date();
-      const absence = activeSinceRef.current
-        ? now.getTime() - activeSinceRef.current
-        : now.getTime();
-      if (absence >= 30 * 60 * 1000) {
-        setWelcomeBackToast('Welcome back. Ready for your next chapter?');
-      }
-      activeSinceRef.current = now.getTime();
-      const next = selectGreeting(
-        { ...contextRef.current, returning: absence >= 30 * 60 * 1000 },
-        now,
-        persistedRef.current
-      );
-      setGreeting(next);
-    };
-    const subscription = AppState.addEventListener('change', refresh);
-    const timer = setInterval(() => {
-      if (AppState.currentState === 'active') refresh('active');
-    }, 60 * 60 * 1000);
-    return () => {
-      subscription.remove();
-      clearInterval(timer);
-    };
-  }, []);
-
+  const period = getGreetingPeriod(new Date());
   return {
     ...greeting,
-    periodLabel: getGreetingPeriod(new Date()) === 'lateNight' ? 'Late night' : getGreetingPeriod(new Date()),
+    periodLabel: period === 'lateNight' ? 'Late night' : period,
     welcomeBackToast,
     dismissWelcomeBackToast: () => setWelcomeBackToast(null),
   };

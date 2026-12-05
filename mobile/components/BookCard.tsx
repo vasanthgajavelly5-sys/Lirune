@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Book, ViewMode } from '@/models/Book';
+import { BorderRadius, Spacing, Typography } from '@/theme';
 import { useThemeContext } from '@/theme/ThemeContext';
 import { getListCoverUri } from '@/services/storage/ThumbnailService';
 
@@ -362,8 +363,8 @@ function BookCardComponent({
 const styles = StyleSheet.create({
   // Grid
   gridCard: {
-    borderRadius: 16,
-    marginBottom: 16,
+    borderRadius: BorderRadius.lg,
+    marginBottom: Spacing.md,
     borderWidth: 1,
     overflow: 'hidden',
     elevation: 3,
@@ -412,7 +413,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(26, 26, 29, 0.85)',
     paddingHorizontal: 7,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: BorderRadius.sm,
     borderWidth: 0.5,
     borderColor: 'rgba(255, 255, 255, 0.15)',
   },
@@ -438,17 +439,16 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.15)',
   },
   gridInfoContainer: {
-    padding: 12,
+    padding: Spacing.sm,
   },
   gridTitle: {
-    fontSize: 14,
+    ...Typography.titleSmall,
     fontWeight: '700',
-    lineHeight: 19,
-    marginBottom: 4,
+    marginBottom: Spacing.xs,
   },
   gridAuthor: {
-    fontSize: 12,
-    marginBottom: 8,
+    ...Typography.bodySmall,
+    marginBottom: Spacing.sm,
   },
   progressRow: {
     flexDirection: 'row',
@@ -474,9 +474,9 @@ const styles = StyleSheet.create({
   listCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
-    borderRadius: 16,
-    marginBottom: 10,
+    padding: Spacing.sm,
+    borderRadius: BorderRadius.lg,
+    marginBottom: Spacing.sm,
     borderWidth: 1,
     elevation: 2,
     shadowColor: '#000',
@@ -485,9 +485,9 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   listCoverWrapper: {
-    width: 50,
-    height: 70,
-    borderRadius: 8,
+    width: 52,
+    height: 72,
+    borderRadius: BorderRadius.sm,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',

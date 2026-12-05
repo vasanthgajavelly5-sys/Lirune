@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   FlatList,
   TouchableOpacity,
@@ -27,8 +28,10 @@ import { useLibraryStore } from '@/state/libraryStore';
 import { useReaderStore } from '@/state/readerStore';
 import { useSettingsStore } from '@/state/settingsStore';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { BorderRadius, Spacing, Typography } from '@/theme';
 import { BookCard } from '@/components/BookCard';
 import { ThumbnailService } from '@/services/storage/ThumbnailService';
+import { getStoredCoverUri } from '@/utils/thumbnailUtils';
 import { Book, FilterType } from '@/models/Book';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
 import { BookContextSheet } from '@/components/BookContextSheet';
@@ -380,6 +383,7 @@ export default function LibraryScreen() {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const windowLayout = classifyLayout({ width: windowWidth, height: windowHeight });
   const isTablet = windowLayout !== 'compact';
+  const isCompactLayout = windowLayout === 'compact';
   const gridColumns = useMemo(() => {
     return getLibraryGridColumns(windowLayout, viewMode);
   }, [viewMode, windowLayout]);
@@ -437,6 +441,11 @@ export default function LibraryScreen() {
       .sort((a, b) => (b.lastReadDate || 0) - (a.lastReadDate || 0))[0] || null,
     [books]
   );
+  const continueCoverUri = continueBook ? getStoredCoverUri(continueBook) : undefined;
+  const [continueCoverFailed, setContinueCoverFailed] = useState(false);
+  useEffect(() => {
+    setContinueCoverFailed(false);
+  }, [continueBook?.id, continueCoverUri]);
   const libraryGreeting = useLibraryGreeting({
     empty: books.length === 0,
     inProgress: Boolean(continueBook),
@@ -460,65 +469,82 @@ export default function LibraryScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
       {/* Lirune Header */}
-      <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>
-        <View style={styles.headerLeft}>
-          <LiruneNavButton />
-          <View style={styles.titleBlock}>
+      <View style={[styles.header, isCompactLayout && styles.headerCompact, { borderBottomColor: colors.borderSubtle }]}>
+        <View style={styles.headerTopRow}>
+          <View style={styles.headerLeft}>
+            <LiruneNavButton />
+            {!isCompactLayout && (
+              <View style={styles.titleBlock}>
+                <LibraryGreetingHeader
+                  title={libraryGreeting.title}
+                  supporting={`${libraryGreeting.supporting} · ${books.length} ${books.length === 1 ? 'book' : 'books'} in library`}
+                  periodLabel={libraryGreeting.periodLabel}
+                />
+              </View>
+            )}
+          </View>
+
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={[styles.headerIconButton, { backgroundColor: selectionMode ? colors.accentSoft : colors.surfaceElevated }]}
+              onPress={() => {
+                setSelectionMode((value) => !value);
+                setSelectedBookIds([]);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={selectionMode ? 'Exit book selection' : 'Select multiple books'}
+              accessibilityState={{ selected: selectionMode }}
+              activeOpacity={0.7}
+            >
+              <Ionicons name={selectionMode ? 'checkbox-outline' : 'checkmark-circle-outline'} size={18} color={selectionMode ? colors.accent : colors.text} />
+            </TouchableOpacity>
+            {/* View Mode Toggle (Grid -> List -> Compact) */}
+            <TouchableOpacity
+              style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
+              onPress={() => setViewMode(viewMode === 'grid' ? 'list' : viewMode === 'list' ? 'compact' : 'grid')}
+              accessibilityRole="button"
+              accessibilityLabel={`Current view: ${viewMode}. Tap to change.`}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name={viewMode === 'grid' ? 'grid-outline' : viewMode === 'list' ? 'list-outline' : 'menu-outline'}
+                size={18}
+                color={colors.text}
+              />
+            </TouchableOpacity>
+
+            {/* Import Button */}
+            <TouchableOpacity
+              style={[styles.importButton, { backgroundColor: colors.accent }]}
+              onPress={handleImport}
+              disabled={isImporting}
+              accessibilityRole="button"
+              accessibilityLabel="Import book"
+              activeOpacity={0.8}
+            >
+              {isImporting ? (
+                <ActivityIndicator size="small" color={colors.accentForeground} />
+              ) : (
+                <>
+                  <Ionicons name="add" size={18} color={colors.accentForeground} />
+                  <Text style={[styles.importButtonText, { color: colors.accentForeground }]}>
+                    Import
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {isCompactLayout && (
+          <View style={styles.compactGreeting}>
             <LibraryGreetingHeader
               title={libraryGreeting.title}
               supporting={`${libraryGreeting.supporting} · ${books.length} ${books.length === 1 ? 'book' : 'books'} in library`}
               periodLabel={libraryGreeting.periodLabel}
             />
           </View>
-        </View>
-
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            style={[styles.headerIconButton, { backgroundColor: selectionMode ? colors.accentSoft : colors.surfaceElevated }]}
-            onPress={() => {
-              setSelectionMode((value) => !value);
-              setSelectedBookIds([]);
-            }}
-            accessibilityLabel={selectionMode ? 'Exit book selection' : 'Select multiple books'}
-            accessibilityState={{ selected: selectionMode }}
-            activeOpacity={0.7}
-          >
-            <Ionicons name={selectionMode ? 'checkbox-outline' : 'checkmark-circle-outline'} size={18} color={selectionMode ? colors.accent : colors.text} />
-          </TouchableOpacity>
-          {/* View Mode Toggle (Grid -> List -> Compact) */}
-          <TouchableOpacity
-            style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
-            onPress={() => setViewMode(viewMode === 'grid' ? 'list' : viewMode === 'list' ? 'compact' : 'grid')}
-            accessibilityLabel={`Current view: ${viewMode}. Tap to change.`}
-            activeOpacity={0.7}
-          >
-            <Ionicons
-              name={viewMode === 'grid' ? 'grid-outline' : viewMode === 'list' ? 'list-outline' : 'menu-outline'}
-              size={18}
-              color={colors.text}
-            />
-          </TouchableOpacity>
-
-          {/* Import Button */}
-          <TouchableOpacity
-            style={[styles.importButton, { backgroundColor: colors.accent }]}
-            onPress={handleImport}
-            disabled={isImporting}
-            accessibilityLabel="Import book"
-            activeOpacity={0.8}
-          >
-            {isImporting ? (
-              <ActivityIndicator size="small" color={colors.accentForeground} />
-            ) : (
-              <>
-                <Ionicons name="add" size={18} color={colors.accentForeground} />
-                <Text style={[styles.importButtonText, { color: colors.accentForeground }]}>
-                  Import
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
+        )}
       </View>
 
       <View style={[styles.searchBox, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
@@ -560,14 +586,25 @@ export default function LibraryScreen() {
           onPress={() => void handleOpenBook(continueBook)}
           activeOpacity={0.82}
           accessibilityRole="button"
-          accessibilityLabel={`Continue reading ${continueBook.title}`}
+          accessibilityLabel={`Continue reading ${continueBook.title}, by ${continueBook.author || 'Unknown author'}, ${Math.round(continueBook.progress)} percent complete`}
         >
-          <View style={styles.continueIcon}>
-            <Ionicons name="book-outline" size={20} color={colors.accent} />
+          <View style={[styles.continueCover, { backgroundColor: colors.surfaceElevated }]}>
+            {continueCoverUri && !continueCoverFailed ? (
+              <Image
+                source={{ uri: continueCoverUri }}
+                style={styles.continueCoverImage}
+                resizeMode="cover"
+                onError={() => setContinueCoverFailed(true)}
+                accessible={false}
+              />
+            ) : (
+              <Ionicons name="book-outline" size={22} color={colors.accent} />
+            )}
           </View>
           <View style={styles.continueInfo}>
-            <Text style={[styles.continueKicker, { color: colors.accent }]}>Continue reading</Text>
+            <Text style={[styles.continueKicker, { color: colors.textSecondary }]}>Continue reading</Text>
             <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>{continueBook.title}</Text>
+            <Text style={[styles.continueAuthor, { color: colors.textSecondary }]} numberOfLines={1}>{continueBook.author || 'Unknown author'}</Text>
             <View style={styles.continueProgressRow}>
               <View style={[styles.continueProgressTrack, { backgroundColor: colors.borderSubtle }]}>
                 <View style={[styles.continueProgressFill, { width: `${Math.max(0, Math.min(100, continueBook.progress))}%`, backgroundColor: colors.accent }]} />
@@ -677,8 +714,8 @@ export default function LibraryScreen() {
                 style={[styles.sortChip, { backgroundColor: active ? colors.accentSoft : colors.surfaceElevated, borderColor: active ? colors.accent : colors.borderSubtle }]}
                 accessibilityLabel={`Sort by ${label}${active ? `, ${sortDirection === 'asc' ? 'ascending' : 'descending'}` : ''}`}
               >
-                <Text style={{ color: active ? colors.accent : colors.textSecondary, fontSize: 12, fontWeight: active ? '700' : '500' }}>{label}</Text>
-                {active && <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={13} color={colors.accent} />}
+                <Text style={{ color: active ? colors.text : colors.textSecondary, fontSize: 12, fontWeight: active ? '700' : '500' }}>{label}</Text>
+                {active && <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={13} color={colors.textSecondary} />}
               </TouchableOpacity>
             );
           })}
@@ -691,8 +728,8 @@ export default function LibraryScreen() {
         accessibilityRole="switch"
         accessibilityState={{ checked: groupMode !== 'off' }}
       >
-        <Ionicons name="albums-outline" size={15} color={groupMode !== 'off' ? colors.accent : colors.textSecondary} />
-        <Text style={{ color: groupMode !== 'off' ? colors.accent : colors.textSecondary, fontSize: 12, fontWeight: groupMode !== 'off' ? '700' : '500' }}>Group: {groupMode === 'off' ? 'Off' : groupMode === 'format' ? 'Format' : 'Series'}</Text>
+        <Ionicons name="albums-outline" size={15} color={colors.textSecondary} />
+        <Text style={{ color: colors.text, fontSize: 12, fontWeight: groupMode !== 'off' ? '700' : '500' }}>Group: {groupMode === 'off' ? 'Off' : groupMode === 'format' ? 'Format' : 'Series'}</Text>
       </TouchableOpacity>
 
       {selectionMode && (
@@ -991,12 +1028,21 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headerCompact: {
+    gap: 8,
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
+  compactGreeting: {
+    paddingTop: 4,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -1008,15 +1054,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   greetingToast: {
-    marginHorizontal: 16,
-    marginTop: 8,
+    marginHorizontal: Spacing.md,
+    marginTop: Spacing.sm,
     minHeight: 44,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: BorderRadius.md,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
   },
   greetingToastText: {
     flex: 1,
@@ -1024,43 +1070,53 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   continueCard: {
-    marginHorizontal: 16,
-    marginTop: 10,
-    minHeight: 74,
+    marginHorizontal: Spacing.md,
+    marginTop: Spacing.sm,
+    minHeight: 96,
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: BorderRadius.xl,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 12,
+    gap: Spacing.md,
+    padding: Spacing.md,
   },
-  continueIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+  continueCover: {
+    width: 52,
+    height: 72,
+    borderRadius: BorderRadius.sm,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+    flexShrink: 0,
+  },
+  continueCoverImage: {
+    width: '100%',
+    height: '100%',
   },
   continueInfo: {
     flex: 1,
     minWidth: 0,
   },
   continueKicker: {
-    fontSize: 10,
+    ...Typography.labelSmall,
     fontWeight: '800',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
   continueTitle: {
     marginTop: 2,
-    fontSize: 14,
+    ...Typography.titleSmall,
     fontWeight: '800',
   },
+  continueAuthor: {
+    ...Typography.bodySmall,
+    marginTop: 1,
+  },
   continueProgressRow: {
-    marginTop: 7,
+    marginTop: Spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: Spacing.sm,
   },
   continueProgressTrack: {
     flex: 1,
@@ -1104,8 +1160,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerIconButton: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1114,7 +1170,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    minHeight: 44,
     borderRadius: 11,
     gap: 4,
   },
@@ -1146,7 +1202,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   sortChip: {
-    minHeight: 30,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -1159,7 +1215,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 6,
     paddingHorizontal: 10,
-    minHeight: 30,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -1210,7 +1266,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
-    minHeight: 38,
+    minHeight: 44,
   },
   filterChipActive: {
     elevation: 3,

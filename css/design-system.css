@@ -169,6 +169,12 @@ textarea { font-family: var(--font-ui); }
   .home-title { font-size: clamp(1.9rem, 9vw, 2.5rem); }
   .home-visual { min-height: 220px; }
 }
+@media (any-pointer: coarse) {
+  .btn { min-height: var(--touch-target-min); }
+  .icon-btn,
+  .btn-icon,
+  .window-control { min-width: var(--touch-target-min); min-height: var(--touch-target-min); }
+}
 @media (prefers-reduced-motion: reduce) {
   .book-card,
   .card-cover-wrap,

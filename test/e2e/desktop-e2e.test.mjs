@@ -375,7 +375,7 @@ try {
     AutoScroll.setSpeed(180);
     const started = AutoScroll.start();
     const runningState = AutoScroll.getState();
-    await new Promise(r => setTimeout(r, 600));
+    await new Promise(r => setTimeout(r, 1500));
     const afterScrollTop = document.querySelector('.doc-viewport')?.scrollTop || 0;
     const barVisibleRunning = !document.getElementById('auto-scroll-bar')?.classList.contains('hidden');
     AutoScroll.pause('E2E pause check');

@@ -822,6 +822,26 @@ body.focus-mode .focus-toc-btn {
   }
 }
 
+@media (max-width: 1040px) {
+  .toolbar-left {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+  .toolbar-center {
+    position: static;
+    transform: none;
+    flex: 0 1 auto;
+    max-width: 34%;
+    overflow: hidden;
+  }
+  .toolbar-right {
+    margin-left: auto;
+  }
+  #progress-chapter {
+    max-width: 180px;
+  }
+}
+
 @media (max-width: 900px) {
   .toolbar-book-author {
     display: none;
@@ -830,8 +850,9 @@ body.focus-mode .focus-toc-btn {
     max-width: 140px;
     font-size: 0.8125rem;
   }
-  #progress-chapter {
-    max-width: min(180px, 25vw);
+  #progress-chapter,
+  .toolbar-sep {
+    display: none;
   }
   .toolbar-divider {
     margin: 0 2px;
@@ -839,12 +860,11 @@ body.focus-mode .focus-toc-btn {
 }
 
 @media (max-width: 780px) {
-  #progress-chapter,
-  .toolbar-sep {
+  .toolbar-center {
     display: none;
   }
   .toolbar-book-title {
-    max-width: 110px;
+    max-width: 120px;
   }
   .toolbar-actions {
     padding: 1px 2px;

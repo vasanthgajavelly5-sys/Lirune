@@ -26,14 +26,35 @@
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .lib-nav-right {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--sp-2);
   flex-shrink: 0;
+  margin-left: auto;
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  #lib-nav {
+    padding: 0 var(--sp-3);
+    gap: var(--sp-2);
+  }
+  .logo-tagline {
+    display: none;
+  }
+  .lib-nav-right {
+    gap: var(--sp-1);
+  }
+  .lib-nav-right .window-control {
+    width: 28px;
+    height: 28px;
+  }
 }
 
 /* ── Library main scrollable area ───────────────────────── */
@@ -266,11 +287,12 @@
 
 /* ── Library section header ──────────────────────────────── */
 #lib-header {
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
   padding: var(--sp-6) var(--sp-8) var(--sp-4);
-  display: none;
 }
 
 #lib-header.visible {
@@ -281,6 +303,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--sp-3);
+  min-width: 0;
 }
 
 .lib-title {
@@ -289,17 +312,30 @@
   font-weight: 700;
   color: var(--text-primary);
   letter-spacing: -0.03em;
+  white-space: nowrap;
 }
 
 .lib-count {
   font-size: 0.8125rem;
   color: var(--text-tertiary);
+  white-space: nowrap;
 }
 
 .lib-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--sp-2);
+  max-width: 100%;
+}
+
+@media (max-width: 900px) {
+  #lib-header {
+    padding-inline: var(--sp-5);
+  }
+  .lib-controls {
+    width: 100%;
+  }
 }
 
 /* ── Home / empty library ─────────────────────────────────── */

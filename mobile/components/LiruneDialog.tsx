@@ -11,6 +11,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Pressable,
+  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeContext } from '@/theme/ThemeContext';
@@ -112,16 +113,18 @@ export function LiruneDialog({
             </View>
           )}
 
-          {/* Title & Message */}
-          <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
-          {message ? (
-            <Text style={[styles.message, { color: colors.textSecondary }]}>
-              {message}
-            </Text>
-          ) : null}
+          {/* Title, Message & Custom Body */}
+          <ScrollView style={styles.scrollBody} showsVerticalScrollIndicator={false}>
+            <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
+            {message ? (
+              <Text style={[styles.message, { color: colors.textSecondary }]}>
+                {message}
+              </Text>
+            ) : null}
 
-          {/* Custom Body Content */}
-          {children ? <View style={styles.body}>{children}</View> : null}
+            {/* Custom Body Content */}
+            {children ? <View style={styles.body}>{children}</View> : null}
+          </ScrollView>
 
           {/* Action Buttons */}
           <View style={styles.actionsContainer}>
@@ -196,6 +199,7 @@ const styles = StyleSheet.create({
   dialogContainer: {
     width: '100%',
     maxWidth: 380,
+    maxHeight: '86%',
     borderRadius: 22,
     borderWidth: 1,
     padding: 24,
@@ -204,6 +208,9 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
     shadowRadius: 16,
+  },
+  scrollBody: {
+    flexShrink: 1,
   },
   iconCircle: {
     width: 52,
@@ -232,12 +239,15 @@ const styles = StyleSheet.create({
   },
   actionsContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     gap: 12,
     marginTop: 8,
   },
   actionButton: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 110,
     minHeight: 46,
     borderRadius: 14,
     borderWidth: 1,

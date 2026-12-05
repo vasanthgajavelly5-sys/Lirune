@@ -419,17 +419,15 @@
   top: calc(var(--sp-4) * -1);
   z-index: 10;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-2);
-  overflow-x: auto;
   margin: calc(var(--sp-4) * -1) calc(var(--sp-5) * -1) var(--sp-3);
   padding: var(--sp-3) var(--sp-5);
   background: var(--bg-glass-nav);
   backdrop-filter: var(--blur-md);
   -webkit-backdrop-filter: var(--blur-md);
   border-bottom: 1px solid var(--border-subtle);
-  scrollbar-width: none;
 }
-.full-settings-nav::-webkit-scrollbar { display: none; }
 .full-settings-nav-item {
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
@@ -1187,7 +1185,9 @@
 
 @media (max-width: 640px) {
   #toc-panel,
-  #settings-panel { width: min(var(--panel-w), 94vw); }
+  #settings-panel,
+  #annotations-panel { width: min(var(--panel-w), 94vw); }
+  #settings-panel.panel-expanded { width: min(720px, 96vw); }
   .settings-body { gap: var(--sp-4); padding: var(--sp-4); }
   .theme-choice { min-height: 68px; }
   .theme-choice-icon { width: 46px; height: 46px; flex-basis: 46px; }
@@ -1195,7 +1195,7 @@
 
 /* ── Annotations Panel ───────────────────────────────────── */
 #annotations-panel {
-  width: var(--panel-w);
+  width: min(var(--panel-w), 94vw);
   box-shadow: var(--shadow-lg);
 }
 
@@ -1250,6 +1250,7 @@
   color: var(--text-primary);
   line-height: 1.55;
   margin-bottom: var(--sp-2);
+  overflow-wrap: anywhere;
 }
 .ann-note-text {
   font-size: 0.8rem;
@@ -1258,15 +1259,22 @@
   border-left: 2px solid var(--border-accent);
   padding-left: var(--sp-2);
   margin-bottom: var(--sp-2);
+  overflow-wrap: anywhere;
 }
 .ann-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
 }
-.ann-chapter { font-size: 0.72rem; color: var(--text-tertiary); }
-.ann-actions { display: flex; gap: 4px; opacity: 0; transition: opacity var(--dur-fast); }
-.ann-item:hover .ann-actions { opacity: 1; }
+.ann-chapter { font-size: 0.72rem; color: var(--text-tertiary); min-width: 0; overflow-wrap: anywhere; }
+.ann-actions { display: flex; gap: 4px; flex-shrink: 0; opacity: 0.72; transition: opacity var(--dur-fast); }
+.ann-item:hover .ann-actions,
+.ann-item:focus-within .ann-actions { opacity: 1; }
+@media (hover: none) {
+  .ann-actions { opacity: 1; }
+}
 
 /* Bookmark items */
 .bookmark-item {
@@ -1285,12 +1293,31 @@
 
 /* ── Book Details Panel ──────────────────────────────────── */
 #book-details-modal .modal-box {
-  max-width: 680px;
+  max-width: min(680px, 100%);
 }
 .book-details-layout {
   display: flex;
   gap: var(--sp-6);
   padding: var(--sp-6);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  align-items: flex-start;
+  box-sizing: border-box;
+}
+@media (max-width: 640px) {
+  .book-details-layout {
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--sp-4);
+    gap: var(--sp-4);
+  }
+  .book-details-cover-col {
+    align-self: center;
+  }
+  .book-details-info {
+    width: 100%;
+  }
 }
 .book-details-cover-col { flex-shrink: 0; }
 .book-details-cover {
@@ -1389,7 +1416,14 @@
 .book-details-progress-pct { font-size: 0.875rem; font-weight: 600; color: var(--accent-text); }
 
 /* ── Note add modal ──────────────────────────────────────── */
-#note-modal .modal-box { max-width: 480px; }
+#note-modal .modal-box { max-width: min(480px, 100%); }
+.note-modal-body {
+  padding: var(--sp-5) var(--sp-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  box-sizing: border-box;
+}
 .note-quote {
   background: var(--accent-subtle);
   border-left: 3px solid var(--accent);
@@ -1398,13 +1432,18 @@
   color: var(--text-secondary);
   line-height: 1.6;
   font-style: italic;
-  margin: var(--sp-5) var(--sp-6) 0;
+  margin: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
   border-radius: 0 var(--r-md) var(--r-md) 0;
 }
 #note-textarea {
   display: block;
-  width: calc(100% - var(--sp-12));
-  margin: var(--sp-4) var(--sp-6);
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
   background: var(--bg-input);
   border: 1px solid var(--border-default);
   border-radius: var(--r-lg);
@@ -1414,9 +1453,13 @@
   font-size: 0.9rem;
   line-height: 1.6;
   resize: vertical;
-  min-height: 120px;
+  min-height: 110px;
   outline: none;
   transition: border-color var(--dur-fast);
+}
+@media (max-width: 640px) {
+  .note-modal-body { padding: var(--sp-4); }
+  .note-quote { max-height: 110px; }
 }
 #note-textarea:focus { border-color: var(--accent); }
 #note-textarea::placeholder { color: var(--text-tertiary); }
@@ -1454,8 +1497,11 @@
 }
 
 /* ── Keyboard shortcut panel (? key) ────────────────────── */
-#shortcuts-modal .modal-box { max-width: 560px; }
-.shortcuts-body { padding: var(--sp-5) var(--sp-6); columns: 2; gap: var(--sp-6); }
+#shortcuts-modal .modal-box { max-width: min(560px, 100%); }
+.shortcuts-body { padding: var(--sp-5) var(--sp-6); columns: 2; gap: var(--sp-6); overflow-y: auto; flex: 1; min-height: 0; }
+@media (max-width: 560px) {
+  .shortcuts-body { columns: 1; padding: var(--sp-4); }
+}
 .shortcut-row {
   display: flex;
   align-items: center;

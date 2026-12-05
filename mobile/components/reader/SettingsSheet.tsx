@@ -1054,12 +1054,16 @@ const styles = StyleSheet.create({
   },
   controlRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   controlLabel: {
     fontSize: 13,
     fontWeight: '600',
+    flexShrink: 1,
+    minWidth: 0,
   },
   controlLabelGroup: {
     flex: 1,

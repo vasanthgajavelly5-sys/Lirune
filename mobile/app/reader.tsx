@@ -15,6 +15,7 @@ import {
   AccessibilityInfo,
   Alert,
   AppState,
+  useWindowDimensions,
 } from 'react-native';
 import { useStableInsets } from '@/hooks/useStableInsets';
 import { Ionicons } from '@expo/vector-icons';
@@ -89,6 +90,7 @@ export default function ReaderScreen() {
   const { bookId } = useLocalSearchParams<{ bookId: string }>();
   const { colors } = useThemeContext();
   const insets = useStableInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const isExitingRef = useRef(false);
 
   const { books, bookOverrides, setBookOverride, clearBookOverride } = useLibraryStore();
@@ -1305,34 +1307,54 @@ export default function ReaderScreen() {
             styles.highlightBar,
             {
               backgroundColor: palette.surface ?? colors.surface,
+              borderColor: palette.muted ? `${palette.muted}33` : colors.borderSubtle,
               bottom: Math.max(insets.bottom, 16) + 16,
+              left: Math.max(12, insets.left),
+              right: Math.max(12, insets.right),
+              maxWidth: 520,
+              alignSelf: windowWidth > 544 ? 'center' : undefined,
             },
           ]}
         >
-          {HIGHLIGHT_COLORS.map((color) => (
+          <View style={styles.highlightSwatchesRow}>
+            {HIGHLIGHT_COLORS.map((color) => (
+              <TouchableOpacity
+                key={color}
+                accessibilityRole="button"
+                accessibilityLabel={`Highlight in ${color}`}
+                style={[styles.highlightSwatch, { backgroundColor: color }]}
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                onPress={() => handleCreateHighlight(color)}
+              />
+            ))}
+          </View>
+          <View style={styles.highlightActionsRow}>
             <TouchableOpacity
-              key={color}
-              accessibilityLabel={`Highlight in ${color}`}
-              style={[styles.highlightSwatch, { backgroundColor: color }]}
-              onPress={() => handleCreateHighlight(color)}
-            />
-          ))}
-          <TouchableOpacity
-            accessibilityLabel="Look up word definition"
-            onPress={() => setIsDictionaryVisible(true)}
-            style={styles.defineActionBtn}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="book-outline" size={15} color={palette.text} style={{ marginRight: 4 }} />
-            <Text style={{ color: palette.text, fontSize: 13, fontWeight: '600' }}>Define</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityLabel="Dismiss selection"
-            onPress={() => setSelection({ text: '', top: 0 })}
-            style={styles.highlightCancel}
-          >
-            <Text style={{ color: palette.muted ?? colors.textSecondary, fontSize: 13 }}>Cancel</Text>
-          </TouchableOpacity>
+              accessibilityRole="button"
+              accessibilityLabel="Look up word definition"
+              onPress={() => setIsDictionaryVisible(true)}
+              style={[
+                styles.defineActionBtn,
+                { backgroundColor: isDarkReaderTheme(effectiveSettings.theme) ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)' },
+              ]}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="book-outline" size={15} color={palette.text} style={{ marginRight: 4 }} />
+              <Text style={{ color: palette.text, fontSize: 13, fontWeight: '600' }}>Define</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss selection"
+              onPress={() => setSelection({ text: '', top: 0 })}
+              style={[
+                styles.highlightCancel,
+                { borderColor: palette.muted ? `${palette.muted}40` : colors.borderSubtle },
+              ]}
+              activeOpacity={0.7}
+            >
+              <Text style={{ color: palette.text ?? colors.text, fontSize: 13, fontWeight: '600' }}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       )}
 
@@ -1573,36 +1595,53 @@ const styles = StyleSheet.create({
   },
   highlightBar: {
     position: 'absolute',
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    left: 12,
+    right: 12,
+    flexDirection: 'column',
+    gap: 10,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 24,
+    paddingVertical: 12,
+    borderRadius: 20,
+    borderWidth: 1,
     elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 6,
   },
+  highlightSwatchesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  highlightActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
   highlightSwatch: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
   },
   defineActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 36,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: 'rgba(128,128,128,0.15)',
+    borderRadius: 18,
   },
   highlightCancel: {
-    marginLeft: 'auto',
-    paddingHorizontal: 10,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
     paddingVertical: 6,
+    borderRadius: 18,
+    borderWidth: 1,
   },
 });

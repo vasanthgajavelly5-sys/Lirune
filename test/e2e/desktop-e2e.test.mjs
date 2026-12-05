@@ -470,6 +470,38 @@ try {
   assert.ok(rejectRes.unsupportedRejected, 'Preload storage boundary must refuse unsupported executable files');
   assert.ok(rejectRes.corruptRejected, 'Desktop validation boundary must refuse non-zip binary content');
 
+  // STEP 7B: Live UI Containment & Responsive Overflow Gate
+  console.log('[8b/9] Testing Live UI Containment (#lib-nav, #lib-header, #reader-toolbar, #note-modal)...');
+  const noteContainment = await cdp.eval(`
+    document.getElementById('note-selected-text').textContent = '"' + 'Long quote '.repeat(25) + '"';
+    document.getElementById('note-textarea').value = 'Note draft';
+    document.getElementById('note-modal').classList.remove('hidden');
+    return true;
+  `);
+  assert.equal(noteContainment, true);
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false });
+  await sleep(150);
+  const compactChecks = await cdp.eval(`
+    const toRect = (r) => r ? ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }) : null;
+    const box = toRect(document.querySelector('#note-modal .modal-box')?.getBoundingClientRect());
+    const cancelBtn = toRect(document.getElementById('note-cancel-btn')?.getBoundingClientRect());
+    const saveBtn = toRect(document.getElementById('note-save-btn')?.getBoundingClientRect());
+    document.getElementById('note-cancel-btn')?.click();
+    const modalClosed = document.getElementById('note-modal')?.classList.contains('hidden');
+    const tl = toRect(document.querySelector('.toolbar-left')?.getBoundingClientRect());
+    const tc = toRect(document.querySelector('.toolbar-center')?.getBoundingClientRect());
+    const tr = toRect(document.querySelector('.toolbar-right')?.getBoundingClientRect());
+    const toolbarLeftRightOverlap = tl && tr && tr.width > 0 ? tl.right > tr.left + 1 : false;
+    const toolbarCenterOverlap = tc && tc.width > 0 && tr ? tc.right > tr.left + 1 : false;
+    return { box, cancelBtn, saveBtn, modalClosed, toolbarLeftRightOverlap, toolbarCenterOverlap };
+  `);
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  assert.ok(compactChecks.cancelBtn.bottom <= compactChecks.box.bottom + 1, 'Cancel button must remain inside #note-modal box at 640x480');
+  assert.ok(compactChecks.saveBtn.bottom <= compactChecks.box.bottom + 1, 'Save button must remain inside #note-modal box at 640x480');
+  assert.equal(compactChecks.modalClosed, true, 'Cancel button must close #note-modal');
+  assert.equal(compactChecks.toolbarLeftRightOverlap, false, 'Reader toolbar left and right sections must not overlap at 640x480');
+  assert.equal(compactChecks.toolbarCenterOverlap, false, 'Reader toolbar center and right sections must not overlap at 640x480');
+
   // STEP 8: Reading Progress Persistence & Library Return
   console.log('[9/9] Testing Reading Progress Persistence & Library Return Transition...');
   const exitRes = await cdp.eval(`

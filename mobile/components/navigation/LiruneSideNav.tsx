@@ -14,6 +14,7 @@ import {
   Animated,
   useWindowDimensions,
   BackHandler,
+  ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, usePathname } from 'expo-router';
@@ -417,7 +418,11 @@ function LiruneSideRail() {
       </View>
 
       {/* Nav Buttons */}
-      <View style={styles.railNavList}>
+      <ScrollView
+        style={styles.railNavScroll}
+        contentContainerStyle={styles.railNavList}
+        showsVerticalScrollIndicator={false}
+      >
         {NAV_ITEMS.map((item) => {
           const isActive = isNavRouteActive(item.route, pathname);
 
@@ -454,7 +459,7 @@ function LiruneSideRail() {
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
 
       {/* Bottom Rail Actions */}
       <View style={styles.railBottom}>
@@ -622,12 +627,17 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
+    marginBottom: 12,
+    flexShrink: 0,
+  },
+  railNavScroll: {
+    flex: 1,
+    minHeight: 0,
+    width: '100%',
   },
   railNavList: {
-    flex: 1,
-    gap: 12,
-    width: '100%',
+    gap: 10,
+    paddingBottom: 12,
     alignItems: 'center',
   },
   railNavItem: {
@@ -645,6 +655,8 @@ const styles = StyleSheet.create({
   },
   railBottom: {
     gap: 12,
+    paddingTop: 8,
+    flexShrink: 0,
     alignItems: 'center',
   },
   railIconBtn: {

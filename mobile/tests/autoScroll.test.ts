@@ -12,7 +12,7 @@ import {
   stepAutoScrollSpeed,
   computeElapsedScrollStep,
   computeReducedMotionStepIntervalMs,
-  getAndroidAutoScrollCapability,
+  getMobileAutoScrollCapability,
   buildWebViewAutoScrollScript,
 } from '../services/reader/autoScroll.ts';
 import { DEFAULT_READER_SETTINGS, validateReaderSettings } from '../models/Book.ts';
@@ -58,13 +58,13 @@ test('validateReaderSettings handles invalid and persisted Auto-Scroll settings 
   assert.equal(clamped.autoScrollRememberSpeed, false);
 });
 
-test('getAndroidAutoScrollCapability accurately classifies paginated, image, and continuous engines', () => {
-  assert.equal(getAndroidAutoScrollCapability('epub', 'paginated').supported, false);
-  assert.equal(getAndroidAutoScrollCapability('epub', 'scrolled').supported, true);
-  assert.equal(getAndroidAutoScrollCapability('kepub', 'scrolled').supported, true);
+test('getMobileAutoScrollCapability accurately classifies paginated, image, and continuous engines', () => {
+  assert.equal(getMobileAutoScrollCapability('epub', 'paginated').supported, false);
+  assert.equal(getMobileAutoScrollCapability('epub', 'scrolled').supported, true);
+  assert.equal(getMobileAutoScrollCapability('kepub', 'scrolled').supported, true);
 
   for (const disabledFormat of ['pdf', 'djvu', 'cbz', 'cbr', 'cbt', 'cb7', 'jpg', 'png', 'svg', 'heic']) {
-    const cap = getAndroidAutoScrollCapability(disabledFormat, 'scrolled');
+    const cap = getMobileAutoScrollCapability(disabledFormat, 'scrolled');
     assert.equal(cap.supported, false, `${disabledFormat} must be disabled on Android`);
     assert.ok(cap.reason && cap.reason.length > 0);
   }
@@ -74,7 +74,7 @@ test('getAndroidAutoScrollCapability accurately classifies paginated, image, and
     'chm', 'xlsx', 'xls', 'csv', 'pptx', 'odp', 'eml', 'msg', 'mbox', 'pst', 'json',
     'xml', 'yaml', 'pages', 'numbers', 'key', 'xps', 'vcf', 'ics',
   ]) {
-    assert.equal(getAndroidAutoScrollCapability(scrollableFormat, 'paginated').supported, true);
+    assert.equal(getMobileAutoScrollCapability(scrollableFormat, 'paginated').supported, true);
   }
 });
 

@@ -2,9 +2,9 @@ name: Security, Lint & CI Gate
 
 on:
   push:
-    branches: [ lirune-store-home, main, master, android ]
+    branches: [ lirune-store-home, main, master, android, feature/ios-support ]
   pull_request:
-    branches: [ lirune-store-home, main, master, android ]
+    branches: [ lirune-store-home, main, master, android, feature/ios-support ]
   workflow_dispatch:
 
 concurrency:

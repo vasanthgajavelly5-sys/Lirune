@@ -32,14 +32,14 @@ export interface AutoScrollCapability {
 }
 
 const NON_SCROLLABLE_FORMATS: Record<string, string> = {
-  pdf: 'PDF uses page-by-page viewing on Android.',
+  pdf: 'PDF uses page-by-page viewing.',
   djvu: 'DjVu uses page-by-page viewing.',
-  cbz: 'Comic reader uses page-by-page viewing on Android.',
-  cbt: 'Comic reader uses page-by-page viewing on Android.',
-  cbr: 'Comic reader uses page-by-page viewing on Android.',
-  cb7: 'Comic reader uses page-by-page viewing on Android.',
-  zip: 'Comic archive uses page-by-page viewing on Android.',
-  rar: 'Comic archive uses page-by-page viewing on Android.',
+  cbz: 'Comic reader uses page-by-page viewing.',
+  cbt: 'Comic reader uses page-by-page viewing.',
+  cbr: 'Comic reader uses page-by-page viewing.',
+  cb7: 'Comic reader uses page-by-page viewing.',
+  zip: 'Comic archive uses page-by-page viewing.',
+  rar: 'Comic archive uses page-by-page viewing.',
   jpg: 'Single-image view does not scroll vertically.',
   png: 'Single-image view does not scroll vertically.',
   webp: 'Single-image view does not scroll vertically.',
@@ -84,7 +84,7 @@ export function computeReducedMotionStepIntervalMs(speedPxPerSec: number, stepPx
   return Math.max(250, Math.min(12000, Math.round((safeStep / safeSpeed) * 1000)));
 }
 
-export function getAndroidAutoScrollCapability(
+export function getMobileAutoScrollCapability(
   format: string | undefined,
   flow: 'paginated' | 'scrolled'
 ): AutoScrollCapability {

@@ -5,16 +5,33 @@
     "version": "5.1.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#1A1A1D"
-    },
     "userInterfaceStyle": "automatic",
     "scheme": "lirune",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.lirune.reader"
+      "bundleIdentifier": "com.lirune.reader",
+      "infoPlist": {
+        "UIRequiresFullScreen": false,
+        "LSSupportsOpeningDocumentsInPlace": true,
+        "UISupportsDocumentBrowser": true,
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "E-book",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "org.idpf.epub-container",
+              "com.adobe.pdf",
+              "org.openxmlformats.wordprocessingml.document",
+              "org.oasis.opendocument.text",
+              "public.plain-text",
+              "public.rtf",
+              "public.image",
+              "com.pkware.zip-archive"
+            ]
+          }
+        ]
+      }
     },
     "android": {
       "package": "com.lirune.reader",

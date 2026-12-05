@@ -46,6 +46,7 @@ import {
 import { perf, scheduleAfterPaint } from '@/utils/perf';
 import { ImportQueuePill } from '@/components/ImportQueuePill';
 import { fileStorage } from '@/services/storage/FileStorage';
+import { classifyLayout, getLibraryGridColumns } from '@/services/layout/responsiveLayout';
 
 export default function LibraryScreen() {
   const router = useRouter();
@@ -374,15 +375,12 @@ export default function LibraryScreen() {
     if (updated) setSelectedBook(updated);
   };
 
-  const { width: windowWidth } = useWindowDimensions();
-  const isTablet = windowWidth >= 680;
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const windowLayout = classifyLayout({ width: windowWidth, height: windowHeight });
+  const isTablet = windowLayout !== 'compact';
   const gridColumns = useMemo(() => {
-    if (viewMode !== 'grid') return 1;
-    if (windowWidth >= 1200) return 5;
-    if (windowWidth >= 960) return 4;
-    if (windowWidth >= 680) return 3;
-    return 2;
-  }, [viewMode, windowWidth]);
+    return getLibraryGridColumns(windowLayout, viewMode);
+  }, [viewMode, windowLayout]);
 
   const availableCardWidth = isTablet ? windowWidth - 84 : windowWidth;
 

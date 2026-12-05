@@ -70,7 +70,7 @@ import {
   type AutoScrollStatus,
   type AutoScrollWebViewEvent,
   clampAutoScrollSpeed,
-  getAndroidAutoScrollCapability,
+  getMobileAutoScrollCapability,
 } from '@/services/reader/autoScroll';
 import type { SelectionPayload } from '@/services/reader/selectionBridge';
 import { SourceUnavailableError, UnsupportedFormatError } from '@/utils/errors';
@@ -183,7 +183,7 @@ export default function ReaderScreen() {
 
   const reducedMotion = Boolean(accessibility.reduceMotion || systemReduceMotion);
   const autoScrollCapability = useMemo(
-    () => getAndroidAutoScrollCapability(currentBook?.format, effectiveSettings.flow),
+    () => getMobileAutoScrollCapability(currentBook?.format, effectiveSettings.flow),
     [currentBook?.format, effectiveSettings.flow]
   );
 

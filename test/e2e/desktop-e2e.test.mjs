@@ -224,6 +224,40 @@ try {
   assert.ok(appStatus.hasEpubLoader, 'EpubLoader must be defined');
   assert.ok(appStatus.hasDesktopPreload, 'noveraDesktop IPC preload bridge must be exposed');
 
+  const libraryGreetingUi = await cdp.eval(`
+    let greetingText = '';
+    for (let i = 0; i < 20 && !greetingText; i++) {
+      greetingText = document.getElementById('library-greeting-title')?.textContent?.trim() || '';
+      if (!greetingText) await new Promise(resolve => setTimeout(resolve, 250));
+    }
+
+    const greeting = document.getElementById('library-greeting');
+    const searchRow = document.getElementById('lib-search-input')?.closest('.library-search-row');
+    const libraryControls = document.getElementById('lib-header');
+    const continueSection = document.getElementById('continue-section');
+    const booksGrid = document.getElementById('books-grid');
+    const sections = [greeting, searchRow, libraryControls, continueSection, booksGrid];
+    const isInOrder = sections.every((element, index) =>
+      element && (index === sections.length - 1 ||
+        (element.compareDocumentPosition(sections[index + 1]) & Node.DOCUMENT_POSITION_FOLLOWING))
+    );
+    const filterValues = Array.from(document.getElementById('filter-select').options)
+      .map(option => option.value);
+
+    return {
+      approvedFirstLaunch: greetingText === window.LiruneGreetings?.SITUATIONS?.firstLaunch?.text,
+      singleHeading: greeting?.children.length === 1 &&
+        greeting.children[0].id === 'library-greeting-title' &&
+        greeting.children[0].tagName === 'H1',
+      isInOrder,
+      filterValues
+    };
+  `);
+  assert.equal(libraryGreetingUi.approvedFirstLaunch, true, 'First launch must use the centrally approved greeting');
+  assert.equal(libraryGreetingUi.singleHeading, true, 'Greeting section must contain only one heading');
+  assert.equal(libraryGreetingUi.isInOrder, true, 'Greeting, search, controls, Continue Reading, and collection must retain order');
+  assert.deepEqual(libraryGreetingUi.filterValues, ['all', 'reading', 'favorites']);
+
   // STEP 2: Theme Switching & Reader Theme
   console.log('[3/9] Testing Theme Management (App & Reader Themes)...');
   const themeRes = await cdp.eval(`

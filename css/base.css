@@ -213,28 +213,6 @@ textarea:focus-visible,
   40%         { opacity: 1; }
 }
 
-/* ── Book loading animation ──────────────────────────────── */
-.loading-book {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  height: 50px;
-}
-.loading-page {
-  width: 10px;
-  border-radius: 3px;
-  background: var(--accent-subtle);
-  animation: bookPulse 1.2s ease-in-out infinite;
-}
-.loading-page.p1 { height: 100%; animation-delay: 0s; }
-.loading-page.p2 { height: 75%;  animation-delay: 0.15s; }
-.loading-page.p3 { height: 55%;  animation-delay: 0.3s; }
-
-@keyframes bookPulse {
-  0%,100%{ opacity:0.3; transform:scaleY(0.85); }
-  50%    { opacity:1;   transform:scaleY(1); }
-}
-
 /* ── Reduced motion ──────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

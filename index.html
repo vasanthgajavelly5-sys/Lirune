@@ -56,14 +56,6 @@
         </div>
       </div>
 
-      <div class="lib-nav-center">
-        <div class="glass-input search-box" role="search">
-          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="lib-search-input" placeholder="Search title or author..." autocomplete="off" aria-label="Search library">
-          <kbd id="search-kbd-hint">Ctrl+K</kbd>
-        </div>
-      </div>
-
       <div class="lib-nav-right">
         <!-- Background Import Queue Pill -->
         <button id="import-queue-pill" class="import-queue-pill hidden" type="button" aria-label="View background import queue" title="Background imports active">
@@ -121,26 +113,16 @@
       </div>
 
       <section id="library-greeting" class="library-greeting" aria-live="polite">
-        <div>
-          <p id="library-greeting-kicker" class="library-greeting-kicker">Lirune Library</p>
-          <h1 id="library-greeting-title" class="library-greeting-title">Good to see you.</h1>
-          <p id="library-greeting-supporting" class="library-greeting-supporting">Choose a book and make a little reading time.</p>
-        </div>
-        <button id="library-greeting-import" class="btn btn-accent" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Import books
-        </button>
+        <h1 id="library-greeting-title" class="library-greeting-title"></h1>
       </section>
 
-      <!-- Continue Reading Strip -->
-      <section id="continue-section" aria-label="Continue reading">
-        <div class="continue-label">Continue Reading</div>
-        <div id="continue-cards" class="continue-cards">
-          <div id="continue-card" class="continue-card" tabindex="0" role="button" aria-label="Continue reading current book">
-            <!-- Dynamically filled by library.js -->
-          </div>
+      <div class="library-search-row">
+        <div class="glass-input search-box" role="search">
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="lib-search-input" placeholder="Search title or author..." autocomplete="off" aria-label="Search library">
+          <kbd id="search-kbd-hint">Ctrl+K</kbd>
         </div>
-      </section>
+      </div>
 
       <!-- Library Section Header -->
       <div id="lib-header">
@@ -150,10 +132,8 @@
         </div>
         <div class="lib-controls">
           <select id="filter-select" class="glass-select" aria-label="Filter books">
-            <option value="all">All books</option>
-            <option value="unread">Unread</option>
-            <option value="progress">In progress</option>
-            <option value="finished">Finished</option>
+            <option value="all">All</option>
+            <option value="reading">Reading</option>
             <option value="favorites">Favorites</option>
           </select>
           <select id="collection-select" class="glass-select" aria-label="Filter by collection">
@@ -170,9 +150,9 @@
             <option value="progress">Reading Progress</option>
           </select>
           <select id="group-select" class="glass-select" aria-label="Group books by">
-            <option value="none">No grouping</option>
-            <option value="format">Group by format</option>
-            <option value="series">Group by series</option>
+            <option value="none">Default order</option>
+            <option value="format">By format</option>
+            <option value="series">By series</option>
           </select>
           <button id="library-select-btn" class="btn btn-glass" type="button">Select</button>
         </div>
@@ -190,6 +170,16 @@
         <button id="library-batch-delete" class="btn btn-danger" type="button">Remove</button>
         <button id="library-batch-exit" class="btn btn-glass" type="button">Done</button>
       </div>
+
+      <!-- Continue Reading Strip -->
+      <section id="continue-section" aria-label="Continue reading">
+        <div class="continue-label">Continue Reading</div>
+        <div id="continue-cards" class="continue-cards">
+          <div id="continue-card" class="continue-card" tabindex="0" role="button" aria-label="Continue reading current book">
+            <!-- Dynamically filled by library.js -->
+          </div>
+        </div>
+      </section>
 
       <div id="drop-zone" role="region" aria-labelledby="home-title">
         <div class="home-layout">
@@ -448,14 +438,10 @@
         <div id="epub-container" role="main" aria-label="Book pages"></div>
         <div id="format-container" class="hidden" role="main" aria-label="Document pages"></div>
 
-        <!-- Sleek Page Turning / Loading Overlay -->
+        <!-- Minimal document loading state -->
         <div id="reader-loading" class="hidden">
-          <div class="loading-book" aria-hidden="true">
-            <div class="loading-page p1"></div>
-            <div class="loading-page p2"></div>
-            <div class="loading-page p3"></div>
-          </div>
-          <p id="reader-loading-text">Rendering book layout...</p>
+          <div class="reader-loading-spinner" role="status" aria-label="Opening book..."></div>
+          <p id="reader-loading-text">Opening book...</p>
         </div>
       </div>
 
@@ -1477,6 +1463,7 @@
   <script src="js/reader/zoomControl.js"></script>
   <script src="js/reader/readerController.js"></script>
   <script src="js/readAloud.js"></script>
+  <script src="js/autoScrollState.js"></script>
   <script src="js/autoScroll.js"></script>
 <script src="js/library/backgroundQueue.js"></script>
   <script src="js/greeting.js"></script>

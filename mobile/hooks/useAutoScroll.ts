@@ -47,7 +47,7 @@ export function useWebViewAutoScroll(
     (event: WebViewMessageEvent) => {
       try {
         const data = JSON.parse(event?.nativeEvent?.data || '');
-        if (data && data.type === 'autoScrollState') {
+        if (data && (data.type === 'autoScrollState' || data.type === 'autoScrollReady')) {
           onAutoScrollEvent?.(data as AutoScrollWebViewEvent);
           return;
         }
@@ -124,6 +124,7 @@ export function useScrollViewAutoScroll(
       const stepOnce = () => {
         if (cancelled) return;
         const m = metricsRef.current;
+        if (m.viewportHeight <= 0 || m.contentHeight <= 0) return;
         const maxY = Math.max(0, m.contentHeight - m.viewportHeight);
         const stepPx = Math.max(64, Math.round((m.viewportHeight || 600) * 0.28));
         if (maxY <= 1 || m.scrollY >= maxY - 1) {
@@ -153,6 +154,7 @@ export function useScrollViewAutoScroll(
     const tick = (now: number) => {
       if (cancelled) return;
       const m = metricsRef.current;
+      if (m.viewportHeight <= 0 || m.contentHeight <= 0) return;
       const maxY = Math.max(0, m.contentHeight - m.viewportHeight);
       if (maxY <= 1 || m.scrollY >= maxY - 1) {
         if (finishOrAdvance()) return;

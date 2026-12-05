@@ -18,6 +18,8 @@ import {
   ScrollView,
   TextInput,
   useWindowDimensions,
+  Modal,
+  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -52,6 +54,11 @@ import { fileStorage } from '@/services/storage/FileStorage';
 import { classifyLayout, getLibraryGridColumns } from '@/services/layout/responsiveLayout';
 import { useLibraryGreeting } from '@/hooks/useLibraryGreeting';
 import { LibraryGreetingHeader } from '@/components/LibraryGreetingHeader';
+import {
+  buildLibraryListItems,
+  getLibraryGroupLabel,
+  LIBRARY_SORT_OPTIONS,
+} from '@/services/library/grouping';
 
 export default function LibraryScreen() {
   const router = useRouter();
@@ -105,6 +112,7 @@ export default function LibraryScreen() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [groupMode, setGroupMode] = useState<'off' | 'format' | 'series'>('off');
+  const [isSortSheetVisible, setIsSortSheetVisible] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
@@ -150,12 +158,6 @@ export default function LibraryScreen() {
         break;
       case 'reading':
         result = result.filter((b) => b.progress > 0 && b.progress < 100);
-        break;
-      case 'unread':
-        result = result.filter((b) => b.progress <= 0);
-        break;
-      case 'finished':
-        result = result.filter((b) => b.progress >= 100);
         break;
       case 'all':
       default:
@@ -407,29 +409,9 @@ export default function LibraryScreen() {
   );
 
   const listItems = useMemo(() => {
-    if (groupMode === 'off') return filteredBooks.map((book) => ({ kind: 'book' as const, key: book.id, book }));
-    const groups = new Map<string, Book[]>();
-    filteredBooks.forEach((book) => {
-      const seriesName = String(book.metadata?.series || '').trim();
-      const label = groupMode === 'format'
-        ? String(book.format || 'other').toUpperCase()
-        : seriesName || 'No series';
-      const items = groups.get(label) || [];
-      items.push(book);
-      groups.set(label, items);
-    });
-    if (groupMode === 'series') {
-      groups.forEach((items) => items.sort((a, b) => {
-        const aIndex = Number(a.metadata?.seriesIndex ?? a.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
-        const bIndex = Number(b.metadata?.seriesIndex ?? b.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
-        return aIndex - bIndex || a.title.localeCompare(b.title);
-      }));
-    }
-    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).flatMap(([label, items]) => [
-      { kind: 'header' as const, key: `${groupMode}:${label}`, label },
-      ...items.map((book) => ({ kind: 'book' as const, key: book.id, book })),
-    ]);
+    return buildLibraryListItems(filteredBooks, groupMode);
   }, [filteredBooks, groupMode]);
+  const activeSortLabel = LIBRARY_SORT_OPTIONS.find((option) => option.id === sortCriterion)?.label || 'Recently read';
 
   const readingCount = useMemo(
     () => books.filter((b) => b.progress > 0 && b.progress < 100).length,
@@ -437,7 +419,7 @@ export default function LibraryScreen() {
   );
   const continueBook = useMemo(
     () => books
-      .filter((book) => book.progress > 0 && book.progress < 100)
+      .filter((book) => book.availability === 'available' && book.progress > 0 && book.progress < 100)
       .sort((a, b) => (b.lastReadDate || 0) - (a.lastReadDate || 0))[0] || null,
     [books]
   );
@@ -446,24 +428,17 @@ export default function LibraryScreen() {
   useEffect(() => {
     setContinueCoverFailed(false);
   }, [continueBook?.id, continueCoverUri]);
-  const libraryGreeting = useLibraryGreeting({
-    empty: books.length === 0,
-    inProgress: Boolean(continueBook),
-  });
+  const libraryGreeting = useLibraryGreeting({ books, enabled: isLibraryLoaded });
   const favoritesCount = useMemo(
     () => books.filter((b) => b.isFavorite).length,
     [books]
   );
-  const unreadCount = useMemo(() => books.filter((b) => b.progress <= 0).length, [books]);
-  const finishedCount = useMemo(() => books.filter((b) => b.progress >= 100).length, [books]);
 
   // Filter tabs with persisted status and favorite counts.
   const filterChips: { id: FilterType; label: string; count: number }[] = [
     { id: 'all', label: 'All', count: books.length },
     { id: 'reading', label: 'Reading', count: readingCount },
     { id: 'favorites', label: 'Favorites', count: favoritesCount },
-    { id: 'unread', label: 'Unread', count: unreadCount },
-    { id: 'finished', label: 'Finished', count: finishedCount },
   ];
 
   return (
@@ -476,9 +451,7 @@ export default function LibraryScreen() {
             {!isCompactLayout && (
               <View style={styles.titleBlock}>
                 <LibraryGreetingHeader
-                  title={libraryGreeting.title}
-                  supporting={`${libraryGreeting.supporting} · ${books.length} ${books.length === 1 ? 'book' : 'books'} in library`}
-                  periodLabel={libraryGreeting.periodLabel}
+                  title={libraryGreeting}
                 />
               </View>
             )}
@@ -539,9 +512,7 @@ export default function LibraryScreen() {
         {isCompactLayout && (
           <View style={styles.compactGreeting}>
             <LibraryGreetingHeader
-              title={libraryGreeting.title}
-              supporting={`${libraryGreeting.supporting} · ${books.length} ${books.length === 1 ? 'book' : 'books'} in library`}
-              periodLabel={libraryGreeting.periodLabel}
+              title={libraryGreeting}
             />
           </View>
         )}
@@ -564,57 +535,6 @@ export default function LibraryScreen() {
           </TouchableOpacity>
         )}
       </View>
-
-      {libraryGreeting.welcomeBackToast && (
-        <View style={[styles.greetingToast, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
-          <Ionicons name="sparkles-outline" size={16} color={colors.accent} />
-          <Text style={[styles.greetingToastText, { color: colors.text }]}>{libraryGreeting.welcomeBackToast}</Text>
-          <TouchableOpacity
-            onPress={libraryGreeting.dismissWelcomeBackToast}
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss greeting"
-            hitSlop={8}
-          >
-            <Ionicons name="close" size={16} color={colors.textSecondary} />
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {continueBook && (
-        <TouchableOpacity
-          style={[styles.continueCard, { backgroundColor: colors.card, borderColor: colors.borderSubtle }]}
-          onPress={() => void handleOpenBook(continueBook)}
-          activeOpacity={0.82}
-          accessibilityRole="button"
-          accessibilityLabel={`Continue reading ${continueBook.title}, by ${continueBook.author || 'Unknown author'}, ${Math.round(continueBook.progress)} percent complete`}
-        >
-          <View style={[styles.continueCover, { backgroundColor: colors.surfaceElevated }]}>
-            {continueCoverUri && !continueCoverFailed ? (
-              <Image
-                source={{ uri: continueCoverUri }}
-                style={styles.continueCoverImage}
-                resizeMode="cover"
-                onError={() => setContinueCoverFailed(true)}
-                accessible={false}
-              />
-            ) : (
-              <Ionicons name="book-outline" size={22} color={colors.accent} />
-            )}
-          </View>
-          <View style={styles.continueInfo}>
-            <Text style={[styles.continueKicker, { color: colors.textSecondary }]}>Continue reading</Text>
-            <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>{continueBook.title}</Text>
-            <Text style={[styles.continueAuthor, { color: colors.textSecondary }]} numberOfLines={1}>{continueBook.author || 'Unknown author'}</Text>
-            <View style={styles.continueProgressRow}>
-              <View style={[styles.continueProgressTrack, { backgroundColor: colors.borderSubtle }]}>
-                <View style={[styles.continueProgressFill, { width: `${Math.max(0, Math.min(100, continueBook.progress))}%`, backgroundColor: colors.accent }]} />
-              </View>
-              <Text style={[styles.continueProgressText, { color: colors.textSecondary }]}>{Math.round(continueBook.progress)}%</Text>
-            </View>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-        </TouchableOpacity>
-      )}
 
       {/* Status filters */}
       <View style={styles.chipsContainer}>
@@ -701,36 +621,40 @@ export default function LibraryScreen() {
         </ScrollView>
       </View>
 
-      <View style={styles.sortRow}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortScroll}>
-          {([
-            ['recent', 'Recent'], ['title', 'Title'], ['author', 'Author'], ['progress', 'Progress'], ['format', 'Format'], ['series', 'Series'], ['added', 'Added'],
-          ] as const).map(([criterion, label]) => {
-            const active = sortCriterion === criterion;
-            return (
-              <TouchableOpacity
-                key={criterion}
-                onPress={() => active ? setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc') : setSortCriterion(criterion)}
-                style={[styles.sortChip, { backgroundColor: active ? colors.accentSoft : colors.surfaceElevated, borderColor: active ? colors.accent : colors.borderSubtle }]}
-                accessibilityLabel={`Sort by ${label}${active ? `, ${sortDirection === 'asc' ? 'ascending' : 'descending'}` : ''}`}
-              >
-                <Text style={{ color: active ? colors.text : colors.textSecondary, fontSize: 12, fontWeight: active ? '700' : '500' }}>{label}</Text>
-                {active && <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={13} color={colors.textSecondary} />}
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+      <View style={styles.libraryControlsRow}>
+        <TouchableOpacity
+          style={[styles.sortButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
+          onPress={() => setIsSortSheetVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Sort by ${activeSortLabel}, ${sortDirection === 'asc' ? 'ascending' : 'descending'}`}
+        >
+          <Ionicons name="swap-vertical-outline" size={15} color={colors.textSecondary} />
+          <Text numberOfLines={1} style={[styles.libraryControlText, { color: colors.text }]}>
+            Sort: {activeSortLabel}
+          </Text>
+          <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} color={colors.textSecondary} />
+          <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+        </TouchableOpacity>
 
-      <TouchableOpacity
-        style={[styles.groupToggle, { borderColor: groupMode !== 'off' ? colors.accent : colors.borderSubtle, backgroundColor: groupMode !== 'off' ? colors.accentSoft : colors.surfaceElevated }]}
-        onPress={() => setGroupMode((value) => value === 'off' ? 'format' : value === 'format' ? 'series' : 'off')}
-        accessibilityRole="switch"
-        accessibilityState={{ checked: groupMode !== 'off' }}
-      >
-        <Ionicons name="albums-outline" size={15} color={colors.textSecondary} />
-        <Text style={{ color: colors.text, fontSize: 12, fontWeight: groupMode !== 'off' ? '700' : '500' }}>Group: {groupMode === 'off' ? 'Off' : groupMode === 'format' ? 'Format' : 'Series'}</Text>
-      </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.groupToggle,
+            {
+              borderColor: groupMode !== 'off' ? colors.accent : colors.borderSubtle,
+              backgroundColor: groupMode !== 'off' ? colors.accentSoft : colors.surfaceElevated,
+            },
+          ]}
+          onPress={() => setGroupMode((value) => value === 'off' ? 'format' : value === 'format' ? 'series' : 'off')}
+          accessibilityRole="button"
+          accessibilityLabel={`Grouping: ${getLibraryGroupLabel(groupMode)}. Tap to change.`}
+        >
+          <Ionicons name="albums-outline" size={15} color={colors.textSecondary} />
+          <Text numberOfLines={1} style={[styles.libraryControlText, { color: colors.text }]}>
+            {getLibraryGroupLabel(groupMode)}
+          </Text>
+          <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
 
       {selectionMode && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.batchActions}>
@@ -853,6 +777,42 @@ export default function LibraryScreen() {
         </View>
       )}
 
+      {continueBook && (
+        <TouchableOpacity
+          style={[styles.continueCard, { backgroundColor: colors.card, borderColor: colors.borderSubtle }]}
+          onPress={() => void handleOpenBook(continueBook)}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel={`Continue reading ${continueBook.title}, by ${continueBook.author || 'Unknown author'}, ${Math.round(continueBook.progress)} percent complete`}
+        >
+          <View style={[styles.continueCover, { backgroundColor: colors.surfaceElevated }]}>
+            {continueCoverUri && !continueCoverFailed ? (
+              <Image
+                source={{ uri: continueCoverUri }}
+                style={styles.continueCoverImage}
+                resizeMode="cover"
+                onError={() => setContinueCoverFailed(true)}
+                accessible={false}
+              />
+            ) : (
+              <Ionicons name="book-outline" size={22} color={colors.accent} />
+            )}
+          </View>
+          <View style={styles.continueInfo}>
+            <Text style={[styles.continueKicker, { color: colors.textSecondary }]}>Continue reading</Text>
+            <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>{continueBook.title}</Text>
+            <Text style={[styles.continueAuthor, { color: colors.textSecondary }]} numberOfLines={1}>{continueBook.author || 'Unknown author'}</Text>
+            <View style={styles.continueProgressRow}>
+              <View style={[styles.continueProgressTrack, { backgroundColor: colors.borderSubtle }]}>
+                <View style={[styles.continueProgressFill, { width: `${Math.max(0, Math.min(100, continueBook.progress))}%`, backgroundColor: colors.accent }]} />
+              </View>
+              <Text style={[styles.continueProgressText, { color: colors.textSecondary }]}>{Math.round(continueBook.progress)}%</Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+        </TouchableOpacity>
+      )}
+
       {/* Book List / Grid / Empty States */}
       {(!isLibraryLoaded || isLoading) && books.length === 0 ? (
         <View style={styles.centered}>
@@ -916,6 +876,61 @@ export default function LibraryScreen() {
       )}
 
       {/* Book Context Sheet (Long Press) */}
+      <Modal
+        visible={isSortSheetVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setIsSortSheetVisible(false)}
+      >
+        <View style={styles.sortModalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setIsSortSheetVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Close sorting options"
+          />
+          <View style={[styles.sortModalSheet, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
+            <View style={styles.sortModalHeader}>
+              <Text style={[styles.sortModalTitle, { color: colors.text }]}>Sort books</Text>
+              <TouchableOpacity
+                onPress={() => setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')}
+                accessibilityRole="button"
+                accessibilityLabel={`Sort ${sortDirection === 'asc' ? 'descending' : 'ascending'}`}
+                style={[styles.sortDirectionButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
+              >
+                <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={15} color={colors.textSecondary} />
+                <Text style={[styles.libraryControlText, { color: colors.text }]}>
+                  {sortDirection === 'asc' ? 'Ascending' : 'Descending'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {LIBRARY_SORT_OPTIONS.map((option) => {
+                const selected = sortCriterion === option.id;
+                return (
+                  <TouchableOpacity
+                    key={option.id}
+                    style={[styles.sortOption, { borderBottomColor: colors.borderSubtle }]}
+                    onPress={() => {
+                      setSortCriterion(option.id);
+                      setIsSortSheetVisible(false);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`Sort by ${option.label}${selected ? ', selected' : ''}`}
+                  >
+                    <Text style={[styles.libraryControlText, { color: selected ? colors.accent : colors.text }]}>
+                      {option.label}
+                    </Text>
+                    {selected && <Ionicons name="checkmark" size={18} color={colors.accent} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       <BookContextSheet
         visible={isContextSheetVisible}
         book={selectedBook}
@@ -1053,22 +1068,6 @@ const styles = StyleSheet.create({
   titleBlock: {
     flex: 1,
   },
-  greetingToast: {
-    marginHorizontal: Spacing.md,
-    marginTop: Spacing.sm,
-    minHeight: 44,
-    borderWidth: 1,
-    borderRadius: BorderRadius.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
-  },
-  greetingToastText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '700',
-  },
   continueCard: {
     marginHorizontal: Spacing.md,
     marginTop: Spacing.sm,
@@ -1194,26 +1193,30 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     fontSize: 14,
   },
-  sortRow: {
+  libraryControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
     paddingBottom: 8,
   },
-  sortScroll: {
-    paddingHorizontal: 16,
-    gap: 7,
-  },
-  sortChip: {
+  sortButton: {
+    flex: 1,
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
     paddingHorizontal: 10,
     borderWidth: 1,
     borderRadius: 10,
   },
+  libraryControlText: {
+    flexShrink: 1,
+    fontSize: 12,
+    fontWeight: '600',
+  },
   groupToggle: {
-    alignSelf: 'flex-start',
-    marginHorizontal: 16,
-    marginBottom: 6,
+    flexShrink: 1,
     paddingHorizontal: 10,
     minHeight: 44,
     flexDirection: 'row',
@@ -1221,6 +1224,45 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: 10,
     borderWidth: 1,
+  },
+  sortModalBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.48)',
+  },
+  sortModalSheet: {
+    maxHeight: '75%',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 28,
+  },
+  sortModalHeader: {
+    gap: 12,
+    paddingBottom: 10,
+  },
+  sortModalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  sortDirectionButton: {
+    alignSelf: 'flex-start',
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderRadius: 10,
+  },
+  sortOption: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   batchActions: {
     paddingHorizontal: 16,

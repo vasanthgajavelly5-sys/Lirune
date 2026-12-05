@@ -71,6 +71,7 @@ import {
   type AutoScrollWebViewEvent,
   clampAutoScrollSpeed,
   getMobileAutoScrollCapability,
+  toggleAutoScrollStatus,
 } from '@/services/reader/autoScroll';
 import type { SelectionPayload } from '@/services/reader/selectionBridge';
 import { SourceUnavailableError, UnsupportedFormatError } from '@/utils/errors';
@@ -171,6 +172,33 @@ export default function ReaderScreen() {
   const [isTabsVisible, setIsTabsVisible] = useState(false);
   const [fontCssVersion, setFontCssVersion] = useState(0);
   const [autoScrollStatus, setAutoScrollStatus] = useState<AutoScrollStatus>('inactive');
+  const autoScrollStatusRef = useRef<AutoScrollStatus>('inactive');
+  const setAutoScrollStatusSynced = useCallback((status: AutoScrollStatus) => {
+    autoScrollStatusRef.current = status;
+    setAutoScrollStatus(status);
+  }, []);
+  const [autoScrollReadiness, setAutoScrollReadiness] = useState<{
+    bookId: string | null;
+    flow: typeof effectiveSettings.flow;
+    ready: boolean;
+  }>({ bookId: null, flow: effectiveSettings.flow, ready: false });
+  const autoScrollReadinessRef = useRef(autoScrollReadiness);
+  const updateAutoScrollReadiness = useCallback((ready: boolean) => {
+    const next = {
+      bookId: currentBook?.id || null,
+      flow: effectiveSettings.flow,
+      ready,
+    };
+    const previous = autoScrollReadinessRef.current;
+    if (previous.bookId === next.bookId && previous.flow === next.flow && previous.ready === next.ready) return;
+    autoScrollReadinessRef.current = next;
+    setAutoScrollReadiness(next);
+    setAutoScrollRevision((revision) => revision + 1);
+  }, [currentBook?.id, effectiveSettings.flow]);
+  const autoScrollReady =
+    autoScrollReadiness.bookId === currentBook?.id &&
+    autoScrollReadiness.flow === effectiveSettings.flow &&
+    autoScrollReadiness.ready;
   const [isAutoScrollBarVisible, setIsAutoScrollBarVisible] = useState(false);
   const [autoScrollPauseReason, setAutoScrollPauseReason] = useState('');
   const [autoScrollRevision, setAutoScrollRevision] = useState(0);
@@ -186,6 +214,9 @@ export default function ReaderScreen() {
     () => getMobileAutoScrollCapability(currentBook?.format, effectiveSettings.flow),
     [currentBook?.format, effectiveSettings.flow]
   );
+  const autoScrollAvailable = autoScrollCapability.supported && autoScrollReady;
+  const autoScrollUnavailableReason = autoScrollCapability.reason
+    || 'Waiting for scrollable content.';
 
   useEffect(() => {
     let active = true;
@@ -210,31 +241,35 @@ export default function ReaderScreen() {
   }, [baseReaderSettings.autoScrollSpeed, autoScrollStatus]);
 
   useEffect(() => {
-    setAutoScrollStatus('inactive');
+    setAutoScrollStatusSynced('inactive');
     setIsAutoScrollBarVisible(false);
     setAutoScrollPauseReason('');
     setAutoScrollSpeed(defaultAutoScrollSpeedRef.current);
-  }, [currentBook?.id]);
+  }, [currentBook?.id, setAutoScrollStatusSynced]);
 
   useEffect(() => {
-    if (!autoScrollCapability.supported && autoScrollStatus !== 'inactive') {
-      setAutoScrollStatus('inactive');
+    updateAutoScrollReadiness(false);
+  }, [currentBook?.id, effectiveSettings.flow, updateAutoScrollReadiness]);
+
+  useEffect(() => {
+    if ((!autoScrollCapability.supported || !autoScrollReady) && autoScrollStatus !== 'inactive') {
+      setAutoScrollStatusSynced('inactive');
       setIsAutoScrollBarVisible(false);
       setAutoScrollPauseReason('');
       setAutoScrollRevision((r) => r + 1);
     }
-  }, [autoScrollCapability.supported, autoScrollStatus]);
+  }, [autoScrollCapability.supported, autoScrollReady, autoScrollStatus, setAutoScrollStatusSynced]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState !== 'active' && autoScrollStatus === 'running') {
-        setAutoScrollStatus('paused');
+      if (nextState !== 'active' && autoScrollStatusRef.current === 'running') {
+        setAutoScrollStatusSynced('paused');
         setAutoScrollPauseReason('Paused in background');
         setAutoScrollRevision((r) => r + 1);
       }
     });
     return () => sub.remove();
-  }, [autoScrollStatus]);
+  }, [setAutoScrollStatusSynced]);
 
   useEffect(() => {
     const hasOverlay =
@@ -248,7 +283,7 @@ export default function ReaderScreen() {
       isTabsVisible ||
       selection.text.trim().length > 0;
     if (hasOverlay && autoScrollStatus === 'running') {
-      setAutoScrollStatus('paused');
+      setAutoScrollStatusSynced('paused');
       setAutoScrollPauseReason('Paused while panel is open');
       setAutoScrollRevision((r) => r + 1);
     }
@@ -263,61 +298,73 @@ export default function ReaderScreen() {
     isTabsVisible,
     selection.text,
     autoScrollStatus,
+    setAutoScrollStatusSynced,
   ]);
 
   const handleAutoScrollEvent = useCallback((event: AutoScrollWebViewEvent) => {
+    if (event.type === 'autoScrollReady') {
+      updateAutoScrollReadiness(event.ready);
+      return;
+    }
     if (event.status === 'paused') {
-      setAutoScrollStatus('paused');
+      setAutoScrollStatusSynced('paused');
       setAutoScrollPauseReason(event.reason || 'Paused');
     } else if (event.status === 'ended') {
-      setAutoScrollStatus('inactive');
+      setAutoScrollStatusSynced('inactive');
       setIsAutoScrollBarVisible(false);
       setAutoScrollPauseReason('');
       Alert.alert('Auto-Scroll', event.reason || 'Reached the end of the document.');
     }
-  }, []);
+  }, [setAutoScrollStatusSynced, updateAutoScrollReadiness]);
 
   const handleToggleAutoScrollToolbar = useCallback(() => {
-    if (!autoScrollCapability.supported) {
+    if (!autoScrollAvailable) {
       Alert.alert(
         'Auto-Scroll Unavailable',
-        autoScrollCapability.reason || 'Auto-Scroll is not available for this format.'
+        autoScrollUnavailableReason
       );
       return;
     }
-    if (autoScrollStatus === 'inactive') {
+    const nextStatus = toggleAutoScrollStatus(autoScrollStatusRef.current);
+    if (nextStatus === 'running') {
       ttsService.stop();
       setAutoScrollPauseReason('');
-      setAutoScrollStatus('running');
-      setIsAutoScrollBarVisible(true);
-      setAutoScrollRevision((r) => r + 1);
-      return;
+    } else {
+      setAutoScrollPauseReason('Paused');
     }
-    setIsAutoScrollBarVisible((visible) => !visible);
-  }, [autoScrollCapability, autoScrollStatus]);
+    setAutoScrollStatusSynced(nextStatus);
+    setIsAutoScrollBarVisible(true);
+    setAutoScrollRevision((r) => r + 1);
+  }, [autoScrollAvailable, autoScrollUnavailableReason, setAutoScrollStatusSynced, setAutoScrollRevision]);
 
   const handleToggleAutoScrollPlayPause = useCallback(() => {
-    if (!autoScrollCapability.supported) return;
-    if (autoScrollStatus === 'running') {
-      setAutoScrollStatus('paused');
-      setAutoScrollPauseReason('Paused');
-    } else {
+    if (!autoScrollAvailable) return;
+    const nextStatus = toggleAutoScrollStatus(autoScrollStatusRef.current);
+    if (nextStatus === 'running') {
       ttsService.stop();
       setAutoScrollPauseReason('');
-      setAutoScrollStatus('running');
+    } else {
+      setAutoScrollPauseReason('Paused');
     }
+    setAutoScrollStatusSynced(nextStatus);
+    setIsAutoScrollBarVisible(true);
     setAutoScrollRevision((r) => r + 1);
-  }, [autoScrollCapability.supported, autoScrollStatus]);
+  }, [autoScrollAvailable, setAutoScrollStatusSynced, setAutoScrollRevision]);
 
   const handleStopAutoScroll = useCallback(() => {
-    setAutoScrollStatus('inactive');
+    setAutoScrollStatusSynced('inactive');
     setIsAutoScrollBarVisible(false);
     setAutoScrollPauseReason('');
     if (baseReaderSettings.autoScrollRememberSpeed === false) {
       setAutoScrollSpeed(clampAutoScrollSpeed(baseReaderSettings.autoScrollSpeed));
     }
     setAutoScrollRevision((r) => r + 1);
-  }, [baseReaderSettings.autoScrollRememberSpeed, baseReaderSettings.autoScrollSpeed]);
+  }, [
+    baseReaderSettings.autoScrollRememberSpeed,
+    baseReaderSettings.autoScrollSpeed,
+    setAutoScrollStatusSynced,
+    setAutoScrollRevision,
+  ]);
 
   const handleAutoScrollSpeedChange = useCallback(
     (nextSpeed: number) => {
@@ -328,7 +375,7 @@ export default function ReaderScreen() {
         handleReaderSettingsChange({ autoScrollSpeed: clamped });
       }
     },
-    [baseReaderSettings.autoScrollRememberSpeed, handleReaderSettingsChange]
+    [baseReaderSettings.autoScrollRememberSpeed, handleReaderSettingsChange, setAutoScrollRevision]
   );
 
   const autoScrollCommand: AutoScrollCommand = useMemo(
@@ -363,8 +410,8 @@ export default function ReaderScreen() {
 
   const handleOpenTTS = useCallback(() => {
     if (!currentBook) return;
-    if (autoScrollStatus === 'running') {
-      setAutoScrollStatus('paused');
+    if (autoScrollStatusRef.current === 'running') {
+      setAutoScrollStatusSynced('paused');
       setAutoScrollPauseReason('Paused for Read Aloud');
       setAutoScrollRevision((r) => r + 1);
     }
@@ -372,7 +419,7 @@ export default function ReaderScreen() {
 
     ttsService.loadText(textToSpeak || `${currentBook.title}. By ${currentBook.author || 'Unknown'}.`);
     setIsTtsVisible(true);
-  }, [autoScrollStatus, currentBook, readerContentText, selection.text]);
+  }, [currentBook, readerContentText, selection.text, setAutoScrollStatusSynced, setAutoScrollRevision]);
 
   const handleCreateHighlight = useCallback(
     async (color: string) => {
@@ -557,7 +604,7 @@ export default function ReaderScreen() {
         return true;
       }
 
-      setAutoScrollStatus('inactive');
+      setAutoScrollStatusSynced('inactive');
       ttsService.stop();
       try {
         await closeBook();
@@ -588,6 +635,7 @@ export default function ReaderScreen() {
     isAutoScrollBarVisible,
     closeBook,
     router,
+    setAutoScrollStatusSynced,
     setTOCVisible,
     setSearchVisible,
     setSettingsVisible,
@@ -684,16 +732,20 @@ export default function ReaderScreen() {
     [currentBook, openBook, router]
   );
 
-  // Construct active book with resolved local path
+  // Keep the Library record available to the reader controls while its local path resolves.
+  const loadingBook = currentBook || (
+    resolutionStatus === 'resolving' && bookId ? books.find((book) => book.id === bookId) || null : null
+  );
   const resolvedPath =
-    resolvedSource && currentBook && resolvedSource.bookId === currentBook.id ? resolvedSource.path : null;
+    resolvedSource && loadingBook && resolvedSource.bookId === loadingBook.id ? resolvedSource.path : null;
   const activeBook: Book | null = useMemo(() => {
-    if (!currentBook) return null;
+    if (!loadingBook) return null;
     return {
-      ...currentBook,
-      filePath: resolvedPath || currentBook.filePath || currentBook.uri,
+      ...loadingBook,
+      filePath: resolvedPath || loadingBook.filePath || loadingBook.uri,
     };
-  }, [currentBook, resolvedPath]);
+  }, [loadingBook, resolvedPath]);
+  const isResolvingBook = Boolean(activeBook && !activeBook.filePath && resolutionStatus === 'resolving');
 
   const ttsAdvanceContextRef = useRef({ activeBook, currentCfi, updateProgress });
   ttsAdvanceContextRef.current = { activeBook, currentCfi, updateProgress };
@@ -722,20 +774,12 @@ export default function ReaderScreen() {
     void ttsService.play();
   }, [readerContentRevision, readerContentText]);
 
-  // Status Screen: Resolving / Loading (lightweight themed first frame)
-  // Only display full-screen status if there is no book or the book has no local file path yet.
-  // During warm book switching with existing file paths, the reader stays mounted and transitions smoothly.
-  if (!currentBook || (!activeBook?.filePath && resolutionStatus === 'resolving')) {
-    const displayBook = currentBook || (bookId ? books.find((b) => b.id === bookId) : null);
+  // No book record is available yet, so only the centered minimal loading state can be shown.
+  if (!activeBook) {
     return (
       <View style={[styles.statusContainer, { backgroundColor: palette.bg, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <ActivityIndicator size="large" color={palette.link || colors.accent} />
-        <Text style={[styles.statusTitle, { color: palette.text }]}>
-          {displayBook ? displayBook.title : 'Opening book...'}
-        </Text>
-        <Text style={[styles.statusSubtitle, { color: palette.muted, marginTop: 4 }]}>
-          {displayBook?.author || 'Preparing document reader...'}
-        </Text>
+        <ActivityIndicator size="small" color={palette.link || colors.accent} />
+        <Text style={[styles.statusSubtitle, { color: palette.muted, marginTop: 12 }]}>Opening book...</Text>
       </View>
     );
   }
@@ -747,7 +791,7 @@ export default function ReaderScreen() {
         <View style={styles.errorIconOrb}>
           <Ionicons name="folder-open-outline" size={42} color={colors.warning} />
         </View>
-        <Text style={[styles.statusTitle, { color: palette.text }]}>{currentBook.title}</Text>
+        <Text style={[styles.statusTitle, { color: palette.text }]}>{activeBook.title}</Text>
         <Text style={[styles.statusSubtitle, { color: palette.muted }]}>
           Source File Unavailable
         </Text>
@@ -785,7 +829,7 @@ export default function ReaderScreen() {
         <View style={[styles.errorIconOrb, { backgroundColor: 'rgba(255, 171, 0, 0.12)' }]}>
           <Ionicons name="document-text-outline" size={42} color={colors.warning} />
         </View>
-        <Text style={[styles.statusTitle, { color: palette.text }]}>{currentBook.title}</Text>
+        <Text style={[styles.statusTitle, { color: palette.text }]}>{activeBook.title}</Text>
         <Text style={[styles.statusSubtitle, { color: palette.muted }]}>
           Document Format Unsupported
         </Text>
@@ -815,7 +859,7 @@ export default function ReaderScreen() {
         <View style={[styles.errorIconOrb, { backgroundColor: 'rgba(255, 107, 107, 0.12)' }]}>
           <Ionicons name="alert-circle-outline" size={42} color={colors.error} />
         </View>
-        <Text style={[styles.statusTitle, { color: palette.text }]}>{currentBook.title}</Text>
+        <Text style={[styles.statusTitle, { color: palette.text }]}>{activeBook.title}</Text>
         <Text style={[styles.statusSubtitle, { color: palette.muted }]}>
           Unable to Open Document
         </Text>
@@ -831,7 +875,7 @@ export default function ReaderScreen() {
               style={[styles.primaryRecoveryBtn, { backgroundColor: palette.link || colors.accent }]}
               onPress={() => {
                 setRetryCount((prev) => prev + 1);
-                resolveCurrentBook(currentBook);
+                resolveCurrentBook(activeBook);
               }}
               activeOpacity={0.8}
             >
@@ -893,9 +937,11 @@ export default function ReaderScreen() {
         themeBg={palette.bg}
         textColor={palette.text}
         accentColor={palette.link}
-        onRetry={() => resolveCurrentBook(currentBook)}
+        onRetry={() => resolveCurrentBook(activeBook)}
         onExit={handleExitReader}
       >
+        {!isResolvingBook && (
+          <>
         {/* Format-Specific Engine View */}
         {(activeBook.format === 'epub' || activeBook.format === 'kepub') && (
           <EpubReaderView
@@ -946,6 +992,7 @@ export default function ReaderScreen() {
             searchQuery={searchQuery}
             autoScroll={autoScrollCommand}
             onAutoScrollEvent={handleAutoScrollEvent}
+            onAutoScrollReady={updateAutoScrollReadiness}
           />
         )}
 
@@ -1240,7 +1287,16 @@ export default function ReaderScreen() {
             onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
+          </>
+        )}
       </ReaderErrorBoundary>
+
+      {isResolvingBook && (
+        <View style={[styles.statusContainer, { backgroundColor: palette.bg }]}>
+          <ActivityIndicator size="small" color={palette.link || colors.accent} />
+          <Text style={[styles.statusSubtitle, { color: palette.muted, marginTop: 12 }]}>Opening book...</Text>
+        </View>
+      )}
 
       {/* Highlight action bar, shown while text is selected */}
       {selection.text.trim().length > 0 && (
@@ -1283,7 +1339,7 @@ export default function ReaderScreen() {
       {/* Edge brightness gesture + screen wake lock. Rendered before the
           navigation bars so those stay on top and fully tappable. */}
       <BrightnessEdgeOverlay
-        isReading={!isSheetOpen}
+        isReading={!isSheetOpen && !isResolvingBook}
         brightness={brightness}
         onBrightnessChange={handleBrightnessChange}
         keepAwake={effectiveSettings.keepScreenAwake !== false}
@@ -1293,7 +1349,7 @@ export default function ReaderScreen() {
 
       {/* Floating Auto-Scroll Controller */}
       <AutoScrollBar
-        visible={isAutoScrollBarVisible && autoScrollCapability.supported && !isSheetOpen}
+        visible={isAutoScrollBarVisible && autoScrollAvailable && !isSheetOpen}
         status={autoScrollStatus}
         speed={autoScrollSpeed}
         reducedMotion={reducedMotion}
@@ -1308,7 +1364,7 @@ export default function ReaderScreen() {
       />
 
       {/* Overlay Navigation Controls */}
-      {isControlsVisible && (
+      {(isControlsVisible || isResolvingBook) && (
         <ReaderControls
           book={activeBook}
           themeName={effectiveSettings.theme}
@@ -1325,8 +1381,8 @@ export default function ReaderScreen() {
           onOpenAnnotations={() => setAnnotationsVisible(true)}
           onOpenTabs={() => setIsTabsVisible(true)}
           onToggleAutoScroll={handleToggleAutoScrollToolbar}
-          autoScrollStatus={autoScrollCapability.supported ? autoScrollStatus : 'disabled'}
-          autoScrollReason={autoScrollCapability.reason}
+          autoScrollStatus={autoScrollAvailable ? autoScrollStatus : 'disabled'}
+          autoScrollReason={autoScrollUnavailableReason}
           onOpenTTS={
             ['epub', 'kepub', 'txt', 'md', 'html', 'fb2', 'fbz', 'mobi', 'azw', 'azw3', 'docx', 'odt', 'rtf', 'doc', 'ppt', 'pps', 'wps', 'chm', 'djvu', 'csv', 'tsv', 'xlsx', 'xls', 'xlsb', 'xlsm', 'xltx', 'xltm', 'ods', 'pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'odp', 'xml', 'json', 'yaml', 'yml', 'log', 'eml', 'msg', 'mbox', 'mht', 'mhtml', 'pst', 'ost', 'vcf', 'ics', 'pages', 'numbers', 'key', 'xps', 'oxps'].includes(activeBook.format)
               ? handleOpenTTS

@@ -29,9 +29,11 @@ test('the document is streamed in chunks instead of pasted into the HTML', () =>
   assert.match(source, /chunkBytes = new Uint8Array\(byteLength\)/);
 });
 
-test('loading progress is real, not an indefinite spinner', () => {
-  assert.match(source, /Loading document…/);
+test('loading UI stays minimal while document progress still gates the first render', () => {
+  assert.match(source, /Opening book\.\.\./);
+  assert.doesNotMatch(source, /Loading document…|Math\.round\(loadProgress \* 100\).*%/);
   assert.match(source, /setLoadProgress\(\(index \+ 1\) \/ totalChunks\)/);
+  assert.match(source, /const isLoading = !webViewReady \|\| loadProgress < 1/);
 });
 
 test('layout is pushed to the page instead of interpolated into the document', () => {

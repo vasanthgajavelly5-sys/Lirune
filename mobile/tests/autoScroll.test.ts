@@ -14,6 +14,7 @@ import {
   computeReducedMotionStepIntervalMs,
   getMobileAutoScrollCapability,
   buildWebViewAutoScrollScript,
+  toggleAutoScrollStatus,
 } from '../services/reader/autoScroll.ts';
 import { DEFAULT_READER_SETTINGS, validateReaderSettings } from '../models/Book.ts';
 
@@ -46,6 +47,16 @@ test('Mobile Auto-Scroll elapsed-time stepping preserves subpixel speed across r
   assert.ok(Math.abs(simulate(16.6667, 60, 12) - 12) < 0.25);
   assert.ok(Math.abs(simulate(8.3333, 120, 12) - 12) < 0.25);
   assert.equal(computeReducedMotionStepIntervalMs(50, 100), 2000);
+});
+
+test('Auto-Scroll toolbar state toggles running and paused without changing the active session', () => {
+  const transitions = [
+    toggleAutoScrollStatus('inactive'),
+    toggleAutoScrollStatus('running'),
+    toggleAutoScrollStatus('paused'),
+    toggleAutoScrollStatus('running'),
+  ];
+  assert.deepEqual(transitions, ['running', 'paused', 'running', 'paused']);
 });
 
 test('validateReaderSettings handles invalid and persisted Auto-Scroll settings safely', () => {
@@ -89,6 +100,7 @@ test('WebView Auto-Scroll script prevents duplicate loops, preserves speed, paus
   const win: any = {
     innerHeight: 500,
     scrollY: 0,
+    addEventListener: () => {},
     scrollBy: (xOrOpts: number | { top?: number }, y?: number) => {
       const dy = typeof xOrOpts === 'object' ? (xOrOpts.top || 0) : (y || 0);
       win.scrollY = Math.min(400, Math.max(0, win.scrollY + dy));
@@ -125,6 +137,7 @@ test('WebView Auto-Scroll script prevents duplicate loops, preserves speed, paus
     ctx
   );
   assert.equal(rafs.size, 1);
+  assert.ok(posted.some((event) => event.type === 'autoScrollReady' && event.ready));
 
   // Speed change updates rate without creating a second RAF loop.
   vm.runInNewContext(
@@ -172,6 +185,54 @@ test('WebView Auto-Scroll script prevents duplicate loops, preserves speed, paus
   assert.equal(posted[posted.length - 1]?.status, 'ended');
 });
 
+test('WebView Auto-Scroll readiness changes with document layout without polling', () => {
+  const posted: any[] = [];
+  const observers: { callback: () => void }[] = [];
+  const win: any = {
+    innerHeight: 500,
+    scrollY: 0,
+    addEventListener: () => {},
+    scrollBy: () => {},
+    ReactNativeWebView: {
+      postMessage: (raw: string) => posted.push(JSON.parse(raw)),
+    },
+  };
+  const body = { scrollHeight: 500 };
+  class TestResizeObserver {
+    callback: () => void;
+    constructor(callback: () => void) {
+      this.callback = callback;
+      observers.push(this);
+    }
+    observe() {}
+  }
+  const ctx: any = {
+    window: win,
+    document: {
+      documentElement: { scrollHeight: 500 },
+      body,
+      addEventListener: () => {},
+    },
+    ResizeObserver: TestResizeObserver,
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+    performance: { now: () => 1000 },
+    setTimeout,
+    clearTimeout,
+  };
+
+  vm.runInNewContext(
+    buildWebViewAutoScrollScript({ status: 'inactive', speed: 55, reducedMotion: false, revision: 1 }),
+    ctx
+  );
+  assert.equal(posted[posted.length - 1]?.ready, false);
+
+  body.scrollHeight = 900;
+  observers.forEach((observer) => observer.callback());
+  assert.equal(posted[posted.length - 1]?.ready, true);
+  assert.equal(posted.filter((event) => event.type === 'autoScrollReady' && event.ready).length, 1);
+});
+
 test('Android UI components wire AutoScrollBar, ReaderControls, SettingsSheet, and all WebView readers cleanly', () => {
   const mobileRoot = path.resolve(import.meta.dirname, '..');
   const readerScreen = fs.readFileSync(path.join(mobileRoot, 'app', 'reader.tsx'), 'utf8');
@@ -180,6 +241,9 @@ test('Android UI components wire AutoScrollBar, ReaderControls, SettingsSheet, a
 
   assert.ok(readerScreen.includes('<AutoScrollBar'));
   assert.ok(readerScreen.includes('onToggleAutoScroll={handleToggleAutoScrollToolbar}'));
+  assert.ok(readerScreen.includes('toggleAutoScrollStatus(autoScrollStatusRef.current)'));
+  assert.ok(readerScreen.includes('autoScrollCapability.supported && autoScrollReady'));
+  assert.ok(!readerScreen.includes('setIsAutoScrollBarVisible((visible) => !visible)'));
   assert.ok(controls.includes('accessibilityHint={autoScrollReason}'));
   assert.ok(controls.includes('<Feather') && controls.includes('name="chevrons-down"'), 'Android toolbar must render Feather chevrons-down icon');
   assert.ok(!controls.includes('swap-vertical-outline'), 'Old swap-vertical-outline icon must be replaced');
@@ -190,6 +254,6 @@ test('Android UI components wire AutoScrollBar, ReaderControls, SettingsSheet, a
   // the book-switch reset effect must depend only on [currentBook?.id], not speed.
   assert.match(
     readerScreen,
-    /setAutoScrollStatus\('inactive'\);\s*setIsAutoScrollBarVisible\(false\);\s*setAutoScrollPauseReason\(''\);\s*setAutoScrollSpeed\(defaultAutoScrollSpeedRef\.current\);\s*\}, \[currentBook\?\.id\]\);/
+    /setAutoScrollStatusSynced\('inactive'\);\s*setIsAutoScrollBarVisible\(false\);\s*setAutoScrollPauseReason\(''\);\s*setAutoScrollSpeed\(defaultAutoScrollSpeedRef\.current\);\s*\}, \[currentBook\?\.id, setAutoScrollStatusSynced\]\);/
   );
 });

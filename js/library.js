@@ -168,9 +168,6 @@ const Library = (() => {
       bindDropAndFileInput();
       bindSearchAndSort();
       bindModals();
-      document.getElementById('library-greeting-import')?.addEventListener('click', () => {
-        document.getElementById('add-book-btn')?.click();
-      });
       // The Storage & Data controls live in the settings panel and are owned by
       // SettingsUI, which needs to show progress, previews and confirmations that
       // a plain listener callback cannot.
@@ -198,50 +195,79 @@ const Library = (() => {
 
   let greetingListenersBound = false;
 
+  function readGreetingState() {
+    let state = {};
+    try {
+      const saved = JSON.parse(localStorage.getItem(window.LiruneGreetings.STORAGE_KEY) || '{}');
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) state = saved;
+      else if (saved !== null) console.warn('Persisted Library greeting state was not an object');
+    } catch (error) {
+      console.warn('Could not read persisted Library greeting state:', error);
+    }
+
+    try {
+      const legacy = JSON.parse(localStorage.getItem('liruneLibrarySession') || '{}');
+      if (!Number(state.lastVisitAt)) {
+        state.lastVisitAt = Number(state.lastActive) || Number(state.lastActiveAt) || Number(legacy.lastActive) || 0;
+      }
+      if (!Number(state.lastActiveAt)) {
+        state.lastActiveAt = Number(legacy.lastActive) || Number(state.lastActive) || 0;
+      }
+    } catch (error) {
+      console.warn('Could not migrate legacy Library greeting activity:', error);
+    }
+    return state;
+  }
+
+  function saveGreetingState(state) {
+    try {
+      localStorage.setItem(window.LiruneGreetings.STORAGE_KEY, JSON.stringify(state));
+    } catch (error) {
+      console.error('Could not persist Library greeting state:', error);
+    }
+  }
+
+  function getGreetingBooks() {
+    return allBooks.map(book => ({
+      format: book.format,
+      progress: Number(book.progressPercent ?? book.progress) || 0,
+      lastReadAt: Number(book.lastReadDate ?? book.lastRead) || 0,
+      availability: book.availability
+    }));
+  }
+
+  function markGreetingInactive() {
+    if (typeof window.LiruneGreetings !== 'object') return;
+    const result = window.LiruneGreetings.markInactive(readGreetingState(), new Date());
+    if (result.changed) saveGreetingState(result.state);
+  }
+
   function refreshGreeting() {
     if (typeof window.LiruneGreetings !== 'object') return;
     const now = new Date();
-    const seenRaw = localStorage.getItem('liruneLibrarySession');
-    let seen = null;
-    try {
-      seen = seenRaw ? JSON.parse(seenRaw) : null;
-    } catch (_) {}
-    const returning = Boolean(seen?.lastActive && now.getTime() - Number(seen.lastActive) >= 30 * 60 * 1000);
-    const inProgress = allBooks.some(book => {
-      const progress = Number(book.progressPercent ?? book.progress ?? 0);
-      return progress > 0 && progress < 100;
-    });
-    const greeting = window.LiruneGreetings.refresh({
-      empty: allBooks.length === 0,
-      returning,
-      inProgress
-    }, now);
+    const greeting = window.LiruneGreetings.resolveSession(
+      { books: getGreetingBooks() },
+      now,
+      readGreetingState()
+    );
     const title = document.getElementById('library-greeting-title');
-    const supporting = document.getElementById('library-greeting-supporting');
-    const kicker = document.getElementById('library-greeting-kicker');
-    if (title) title.textContent = greeting.title;
-    if (supporting) supporting.textContent = greeting.supporting;
-    if (kicker) kicker.textContent = `${greeting.period === 'lateNight' ? 'Late night' : greeting.period} · Lirune Library`;
+    if (title && title.textContent !== greeting.text) title.textContent = greeting.text;
+    if (greeting.changed) saveGreetingState(greeting.state);
 
     if (!greetingListenersBound) {
       greetingListenersBound = true;
-      const markActive = () => localStorage.setItem('liruneLibrarySession', JSON.stringify({ lastActive: Date.now() }));
+      window.addEventListener('blur', markGreetingInactive);
       window.addEventListener('focus', () => {
         refreshGreeting();
-        markActive();
       });
-      window.addEventListener('blur', markActive);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
           refreshGreeting();
-          markActive();
         } else {
-          markActive();
+          markGreetingInactive();
         }
       });
     }
-
-    localStorage.setItem('liruneLibrarySession', JSON.stringify({ lastActive: now.getTime(), period: greeting.period }));
   }
 
   function renderLibraryUI() {
@@ -259,9 +285,7 @@ const Library = (() => {
     let filtered = allBooks.filter(book => {
       const progress = Number(book.progressPercent) || 0;
       if (currentCollection !== 'all' && !book.collectionIds?.includes(currentCollection)) return false;
-      if (currentFilter === 'unread' && progress > 0) return false;
-      if (currentFilter === 'progress' && (progress <= 0 || progress >= 100)) return false;
-      if (currentFilter === 'finished' && progress < 100) return false;
+      if (currentFilter === 'reading' && (progress <= 0 || progress >= 100)) return false;
       if (currentFilter === 'favorites' && !book.favorite) return false;
       if (!searchQuery) return true;
       const q = searchQuery.toLowerCase();
@@ -343,8 +367,13 @@ const Library = (() => {
     const continueSection = document.getElementById('continue-section');
     if (!continueSection) return;
 
-    // Find books with recent lastReadDate > 0
-    const readBooks = allBooks.filter(b => b.lastReadDate && b.lastReadDate > 0);
+    const readBooks = allBooks.filter(b => {
+      const progress = Number(b.progressPercent ?? b.progress) || 0;
+      return b.availability !== 'missing'
+        && progress > 0
+        && progress < 100
+        && b.lastReadDate > 0;
+    });
     if (readBooks.length === 0) {
       continueSection.classList.remove('visible');
       return;
@@ -497,28 +526,10 @@ const RENDER_BATCH_SIZE = 50;
   }
 
   function renderGroupedBooks(grid, books, mode = 'format') {
-    const groups = new Map();
-    books.forEach(book => {
-      const seriesName = String(book.series || book.metadata?.series || '').trim();
-      const label = mode === 'series' ? (seriesName || 'No series') : (book.format || 'epub').toUpperCase();
-      if (!groups.has(label)) groups.set(label, []);
-      groups.get(label).push(book);
-    });
-
-    if (mode === 'series') {
-      groups.forEach(groupBooks => groupBooks.sort((a, b) => {
-        const numberA = Number(a.seriesIndex ?? a.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
-        const numberB = Number(b.seriesIndex ?? b.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
-        return numberA - numberB || String(a.title || '').localeCompare(String(b.title || ''));
-      }));
-    }
-
-    // Sort group keys deterministically
-    const sortedFormats = Array.from(groups.keys()).sort((a, b) => a.localeCompare(b));
+    const groups = groupBooksByLabel(books, mode);
     const fragment = document.createDocumentFragment();
 
-    sortedFormats.forEach(fmt => {
-      const groupBooks = groups.get(fmt);
+    groups.forEach(([label, groupBooks]) => {
       if (!groupBooks.length) return;
 
       const header = document.createElement('div');
@@ -526,7 +537,7 @@ const RENDER_BATCH_SIZE = 50;
       header.setAttribute('role', 'heading');
       header.setAttribute('aria-level', '2');
       header.innerHTML = `
-        <span class="library-group-title">${Utils.escapeHTML(fmt)}</span>
+        <span class="library-group-title">${Utils.escapeHTML(label)}</span>
         <span class="library-group-count">(${groupBooks.length})</span>
       `;
       fragment.appendChild(header);
@@ -535,6 +546,17 @@ const RENDER_BATCH_SIZE = 50;
     });
 
     grid.appendChild(fragment);
+  }
+
+  function groupBooksByLabel(books, mode = 'format') {
+    const groups = new Map();
+    books.forEach(book => {
+      const seriesName = String(book.series || book.metadata?.series || '').trim();
+      const label = mode === 'series' ? (seriesName || 'No series') : (book.format || 'epub').toUpperCase();
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(book);
+    });
+    return Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b));
   }
 
   function createBookCard(book) {
@@ -4295,6 +4317,7 @@ a { color: inherit; text-decoration: underline; }
     deleteBook,
     generateSampleBook,
     getViewState,
+    groupBooksByLabel,
     setView,
     resetView,
     runIntegrityCheck,

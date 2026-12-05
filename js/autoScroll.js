@@ -7,6 +7,10 @@
  */
 
 const AutoScroll = (() => {
+  const stateMachine = (typeof globalThis !== 'undefined' && globalThis.LiruneAutoScrollState) ||
+    (typeof require === 'function' ? require('./autoScrollState.js') : null);
+  if (!stateMachine) throw new Error('Auto-Scroll state machine must be loaded before its controller.');
+
   const MIN_SPEED = 10;
   const MAX_SPEED = 300;
   const DEFAULT_SPEED = 55;
@@ -26,6 +30,11 @@ const AutoScroll = (() => {
   let boundContainer = null;
   let boundDoc = null;
   let listenersAttached = false;
+  let readerReadinessObserver = null;
+  let containerReadinessObserver = null;
+  let containerResizeObserver = null;
+  let observedScrollContainer = null;
+  let observedResizeTargets = new Set();
 
   function clampSpeed(value) {
     const num = Number(value);
@@ -93,6 +102,14 @@ const AutoScroll = (() => {
         container: null
       };
     }
+    const metrics = getScrollMetrics(container);
+    if (!metrics || metrics.clientHeight <= 0 || metrics.maxScroll <= 1) {
+      return {
+        supported: false,
+        reason: 'Waiting for scrollable reading viewport.',
+        container
+      };
+    }
     return { supported: true, reason: '', container };
   }
 
@@ -138,6 +155,60 @@ const AutoScroll = (() => {
         return (container.scrollTop || 0) - before;
       }
     };
+  }
+
+  function observeReadiness(container) {
+    if (typeof document === 'undefined') return;
+
+    if (!readerReadinessObserver && typeof MutationObserver !== 'undefined') {
+      const readerRoot = document.getElementById('reader-content-wrap') || document.body;
+      if (readerRoot) {
+        readerReadinessObserver = new MutationObserver(syncAvailability);
+        readerReadinessObserver.observe(readerRoot, {
+          childList: true,
+          subtree: true,
+          characterData: true
+        });
+      }
+    }
+
+    if (container !== observedScrollContainer) {
+      containerReadinessObserver?.disconnect();
+      containerResizeObserver?.disconnect();
+      containerReadinessObserver = null;
+      containerResizeObserver = null;
+      observedResizeTargets = new Set();
+      observedScrollContainer = container;
+    }
+    if (!container) return;
+
+    const targets = container.window
+      ? [container.document?.documentElement, container.document?.body].filter(Boolean)
+      : [container, ...Array.from(container.children || [])];
+    if (typeof MutationObserver !== 'undefined' && targets.length && !containerReadinessObserver) {
+      containerReadinessObserver = new MutationObserver(syncAvailability);
+      const mutationTargets = container.window
+        ? targets
+        : [container];
+      mutationTargets.forEach(target => containerReadinessObserver.observe(target, {
+        childList: true,
+        subtree: true,
+        characterData: true
+      }));
+    }
+    if (typeof ResizeObserver !== 'undefined' && targets.length && !containerResizeObserver) {
+      containerResizeObserver = new ResizeObserver(syncAvailability);
+    }
+    if (containerResizeObserver) {
+      const nextTargets = new Set(targets);
+      observedResizeTargets.forEach(target => {
+        if (!nextTargets.has(target)) containerResizeObserver.unobserve(target);
+      });
+      nextTargets.forEach(target => {
+        if (!observedResizeTargets.has(target)) containerResizeObserver.observe(target);
+      });
+      observedResizeTargets = nextTargets;
+    }
   }
 
   function cancelLoop() {
@@ -358,9 +429,9 @@ const AutoScroll = (() => {
   }
 
   function togglePlayPause() {
-    if (status === 'running') return pause('Paused');
-    if (status === 'paused') return resume();
-    return start();
+    const nextStatus = stateMachine.toggleAutoScrollStatus(status);
+    if (nextStatus === 'paused') return pause('Paused');
+    return status === 'inactive' ? start() : resume();
   }
 
   function stop(options = {}) {
@@ -406,13 +477,10 @@ const AutoScroll = (() => {
     if (status === 'inactive') {
       return start({ openPanel: true });
     }
-    if (!panelVisible) {
-      panelVisible = true;
-      updateUI();
-      return true;
-    }
-    hidePanel();
-    return true;
+    panelVisible = true;
+    return stateMachine.toggleAutoScrollStatus(status) === 'paused'
+      ? pause('Paused')
+      : resume();
   }
 
   function setSpeed(nextSpeed, options = {}) {
@@ -440,6 +508,7 @@ const AutoScroll = (() => {
     status = 'inactive';
     panelVisible = false;
     loadPrefsFromSettings();
+    observeReadiness(getCapability().container);
     updateUI();
   }
 
@@ -451,6 +520,7 @@ const AutoScroll = (() => {
       rememberSpeed = settings.autoScrollRememberSpeed !== false;
     }
     const cap = getCapability();
+    observeReadiness(cap.container);
     if (!cap.supported && status !== 'inactive') {
       stop({ notify: false });
       return;
@@ -541,6 +611,7 @@ const AutoScroll = (() => {
     document.getElementById('autoscroll-slower-btn')?.addEventListener('click', () => adjustSpeed(-SPEED_STEP));
     document.getElementById('autoscroll-faster-btn')?.addEventListener('click', () => adjustSpeed(SPEED_STEP));
     document.getElementById('autoscroll-close-btn')?.addEventListener('click', hidePanel);
+    document.getElementById('reader-content-wrap')?.addEventListener('load', syncAvailability, true);
 
     document.getElementById('autoscroll-speed-slider')?.addEventListener('input', (event) => {
       setSpeed(event.target.value);
@@ -579,6 +650,7 @@ const AutoScroll = (() => {
   function init() {
     loadPrefsFromSettings();
     bindUI();
+    observeReadiness(null);
     updateUI();
   }
 

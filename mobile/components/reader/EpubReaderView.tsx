@@ -1751,8 +1751,8 @@ export function EpubReaderView({
         style={[styles.container, styles.centered, { backgroundColor: palette.bg }]}
         onLayout={handleContainerLayout}
       >
-        <ActivityIndicator size="large" color={palette.link} />
-        <Text style={[styles.loadingText, { color: palette.muted }]}>Opening book…</Text>
+        <ActivityIndicator size="small" color={palette.link} />
+        <Text style={[styles.loadingText, { color: palette.muted }]}>Opening book...</Text>
       </View>
     );
   }
@@ -1874,8 +1874,8 @@ export function EpubReaderView({
       {/* Loading overlay shown until first paint to prevent noise/grid artifacts */}
       {!webViewPainted && (
         <View style={[StyleSheet.absoluteFill, styles.centered, { backgroundColor: palette.bg }]}>
-          <ActivityIndicator size="large" color={palette.link} />
-          <Text style={[styles.loadingText, { color: palette.muted }]}>Opening book…</Text>
+          <ActivityIndicator size="small" color={palette.link} />
+          <Text style={[styles.loadingText, { color: palette.muted }]}>Opening book...</Text>
         </View>
       )}
 

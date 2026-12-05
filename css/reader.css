@@ -234,6 +234,20 @@
   color: var(--text-tertiary);
 }
 #reader-loading.hidden { display: none; }
+.reader-loading-spinner {
+  width: 28px;
+  height: 28px;
+  border: 2px solid currentColor;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: reader-loading-spin 0.8s linear infinite;
+}
+@keyframes reader-loading-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-loading-spinner { animation: none; }
+}
 
 /* ── Navigation arrows ───────────────────────────────────── */
 .nav-arrow {

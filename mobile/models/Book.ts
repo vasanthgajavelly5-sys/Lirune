@@ -457,7 +457,7 @@ export interface SearchResult {
 export type ViewMode = 'grid' | 'list' | 'compact';
 export type SortCriterion = 'recent' | 'title' | 'author' | 'progress' | 'added' | 'format' | 'series';
 export type SortDirection = 'asc' | 'desc';
-export type FilterType = 'all' | 'reading' | 'favorites' | 'unread' | 'finished';
+export type FilterType = 'all' | 'reading' | 'favorites';
 
 export interface LibraryPreferences {
   viewMode: ViewMode;

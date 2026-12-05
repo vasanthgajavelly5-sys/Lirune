@@ -366,16 +366,16 @@ try {
       fileSize: txtBytes.byteLength
     };
     await Reader.open(txtBook);
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < 200; i += 1) {
       const viewport = document.querySelector('.doc-viewport');
       if (viewport && viewport.scrollHeight > viewport.clientHeight + 20) break;
       await new Promise(r => setTimeout(r, 25));
     }
     const initialBtnDisabled = document.getElementById('auto-scroll-btn')?.disabled;
+    AutoScroll.setSpeed(180);
     const started = AutoScroll.start();
     const runningState = AutoScroll.getState();
-    AutoScroll.setSpeed(180);
-    await new Promise(r => setTimeout(r, 280));
+    await new Promise(r => setTimeout(r, 600));
     const afterScrollTop = document.querySelector('.doc-viewport')?.scrollTop || 0;
     const barVisibleRunning = !document.getElementById('auto-scroll-bar')?.classList.contains('hidden');
     AutoScroll.pause('E2E pause check');

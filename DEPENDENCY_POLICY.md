@@ -23,6 +23,25 @@ When touching a dependency:
 Do not perform broad upgrades during an unrelated bug fix. Critical security
 issues remain actionable regardless of task size.
 
+## Deferred transitive `glob` advisory
+
+As of 2026-12-05, the root development toolchain resolves vulnerable `glob`
+7.2.3 through `@electron/asar` 3.4.1 and legacy `rimraf` consumers. The
+advisory affects versions through 14.0.5 and describes absolute `ignore`
+patterns being bypassed when `root` or `cwd` contains braces. The root
+production audit is clean; this dependency is used by packaging and cleanup
+tooling, not by the shipped reader at runtime.
+
+There is no patched compatible `glob` 7.x release. Forcing `glob` 14 into the
+current ASAR 3 callback-based adapter or legacy `rimraf` consumers is not
+compatible. `app-builder-lib` 26.18.1 pins ASAR 3.4.1, while ASAR 4.3.4
+requires Node 22.12 or newer and the root project still supports Node 20.
+Replacing this pinned builder/ASAR chain therefore requires a major runtime
+and packaging compatibility review. Keep packaging workspaces on paths without
+brace characters, run builds only from trusted checkouts, and revisit this
+exception when Electron Builder provides a compatible dependency update. The
+mobile toolchain already resolves patched `glob` 14.0.6.
+
 ## Update priority
 
 - **Security updates:** prioritize immediately; run the affected production

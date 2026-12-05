@@ -168,6 +168,9 @@ const Library = (() => {
       bindDropAndFileInput();
       bindSearchAndSort();
       bindModals();
+      document.getElementById('library-greeting-import')?.addEventListener('click', () => {
+        document.getElementById('add-book-btn')?.click();
+      });
       // The Storage & Data controls live in the settings panel and are owned by
       // SettingsUI, which needs to show progress, previews and confirmations that
       // a plain listener callback cannot.
@@ -176,6 +179,7 @@ const Library = (() => {
       applyViewAttributes();
       syncViewControls();
       await loadAndRenderBooks();
+      refreshGreeting();
       libraryInitialized = true;
     } finally {
       resolveInit();
@@ -190,6 +194,51 @@ const Library = (() => {
       isLoading = false;
     }
     renderLibraryUI();
+  }
+
+  let greetingTimer = null;
+  let greetingListenersBound = false;
+
+  function refreshGreeting() {
+    if (typeof window.LiruneGreetings !== 'object') return;
+    const now = new Date();
+    const seenRaw = localStorage.getItem('liruneLibrarySession');
+    let seen = null;
+    try {
+      seen = seenRaw ? JSON.parse(seenRaw) : null;
+    } catch (_) {}
+    const returning = Boolean(seen?.lastActive && now.getTime() - Number(seen.lastActive) >= 30 * 60 * 1000);
+    const inProgress = allBooks.some(book => {
+      const progress = Number(book.progressPercent ?? book.progress ?? 0);
+      return progress > 0 && progress < 100;
+    });
+    const greeting = window.LiruneGreetings.refresh({
+      empty: allBooks.length === 0,
+      returning,
+      inProgress
+    }, now);
+    const title = document.getElementById('library-greeting-title');
+    const supporting = document.getElementById('library-greeting-supporting');
+    const kicker = document.getElementById('library-greeting-kicker');
+    if (title) title.textContent = greeting.title;
+    if (supporting) supporting.textContent = greeting.supporting;
+    if (kicker) kicker.textContent = `${greeting.period === 'lateNight' ? 'Late night' : greeting.period} · Lirune Library`;
+
+    if (!greetingListenersBound) {
+      greetingListenersBound = true;
+      const markActive = () => localStorage.setItem('liruneLibrarySession', JSON.stringify({ lastActive: Date.now() }));
+      window.addEventListener('focus', markActive);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          refreshGreeting();
+          markActive();
+        }
+      });
+    }
+
+    if (greetingTimer) window.clearTimeout(greetingTimer);
+    greetingTimer = window.setTimeout(refreshGreeting, 60 * 60 * 1000);
+    localStorage.setItem('liruneLibrarySession', JSON.stringify({ lastActive: now.getTime(), period: greeting.period }));
   }
 
   function renderLibraryUI() {

@@ -47,6 +47,8 @@ import { perf, scheduleAfterPaint } from '@/utils/perf';
 import { ImportQueuePill } from '@/components/ImportQueuePill';
 import { fileStorage } from '@/services/storage/FileStorage';
 import { classifyLayout, getLibraryGridColumns } from '@/services/layout/responsiveLayout';
+import { useLibraryGreeting } from '@/hooks/useLibraryGreeting';
+import { LibraryGreetingHeader } from '@/components/LibraryGreetingHeader';
 
 export default function LibraryScreen() {
   const router = useRouter();
@@ -429,6 +431,16 @@ export default function LibraryScreen() {
     () => books.filter((b) => b.progress > 0 && b.progress < 100).length,
     [books]
   );
+  const continueBook = useMemo(
+    () => books
+      .filter((book) => book.progress > 0 && book.progress < 100)
+      .sort((a, b) => (b.lastReadDate || 0) - (a.lastReadDate || 0))[0] || null,
+    [books]
+  );
+  const libraryGreeting = useLibraryGreeting({
+    empty: books.length === 0,
+    inProgress: Boolean(continueBook),
+  });
   const favoritesCount = useMemo(
     () => books.filter((b) => b.isFavorite).length,
     [books]
@@ -452,15 +464,11 @@ export default function LibraryScreen() {
         <View style={styles.headerLeft}>
           <LiruneNavButton />
           <View style={styles.titleBlock}>
-            <View style={styles.brandTitleRow}>
-              <View style={[styles.logoIconSmall, { backgroundColor: colors.accentSoft }]}>
-                <Ionicons name="bookmark" size={14} color={colors.accent} />
-              </View>
-              <Text style={[styles.appTitle, { color: colors.text }]}>Lirune Reader</Text>
-            </View>
-            <Text style={[styles.bookCountSubtitle, { color: colors.textSecondary }]}>
-              {books.length} {books.length === 1 ? 'book' : 'books'} in library
-            </Text>
+            <LibraryGreetingHeader
+              title={libraryGreeting.title}
+              supporting={`${libraryGreeting.supporting} · ${books.length} ${books.length === 1 ? 'book' : 'books'} in library`}
+              periodLabel={libraryGreeting.periodLabel}
+            />
           </View>
         </View>
 
@@ -530,6 +538,46 @@ export default function LibraryScreen() {
           </TouchableOpacity>
         )}
       </View>
+
+      {libraryGreeting.welcomeBackToast && (
+        <View style={[styles.greetingToast, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
+          <Ionicons name="sparkles-outline" size={16} color={colors.accent} />
+          <Text style={[styles.greetingToastText, { color: colors.text }]}>{libraryGreeting.welcomeBackToast}</Text>
+          <TouchableOpacity
+            onPress={libraryGreeting.dismissWelcomeBackToast}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss greeting"
+            hitSlop={8}
+          >
+            <Ionicons name="close" size={16} color={colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {continueBook && (
+        <TouchableOpacity
+          style={[styles.continueCard, { backgroundColor: colors.card, borderColor: colors.borderSubtle }]}
+          onPress={() => void handleOpenBook(continueBook)}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel={`Continue reading ${continueBook.title}`}
+        >
+          <View style={styles.continueIcon}>
+            <Ionicons name="book-outline" size={20} color={colors.accent} />
+          </View>
+          <View style={styles.continueInfo}>
+            <Text style={[styles.continueKicker, { color: colors.accent }]}>Continue reading</Text>
+            <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>{continueBook.title}</Text>
+            <View style={styles.continueProgressRow}>
+              <View style={[styles.continueProgressTrack, { backgroundColor: colors.borderSubtle }]}>
+                <View style={[styles.continueProgressFill, { width: `${Math.max(0, Math.min(100, continueBook.progress))}%`, backgroundColor: colors.accent }]} />
+              </View>
+              <Text style={[styles.continueProgressText, { color: colors.textSecondary }]}>{Math.round(continueBook.progress)}%</Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+        </TouchableOpacity>
+      )}
 
       {/* Status filters */}
       <View style={styles.chipsContainer}>
@@ -958,6 +1006,76 @@ const styles = StyleSheet.create({
   },
   titleBlock: {
     flex: 1,
+  },
+  greetingToast: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+  greetingToastText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  continueCard: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    minHeight: 74,
+    borderWidth: 1,
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+  },
+  continueIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  continueInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  continueKicker: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  continueTitle: {
+    marginTop: 2,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  continueProgressRow: {
+    marginTop: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  continueProgressTrack: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  continueProgressFill: {
+    height: 4,
+    borderRadius: 2,
+  },
+  continueProgressText: {
+    width: 32,
+    textAlign: 'right',
+    fontSize: 10,
   },
   brandTitleRow: {
     flexDirection: 'row',

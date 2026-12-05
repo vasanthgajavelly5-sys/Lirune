@@ -53,6 +53,57 @@
   visibility: hidden;
 }
 
+.library-greeting {
+  margin: var(--sp-6) var(--sp-8) 0;
+  min-height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-6);
+  padding: var(--sp-6) var(--sp-7);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-xl);
+  background:
+    linear-gradient(135deg, var(--gradient-accent-soft), transparent 68%),
+    var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+.library-greeting-kicker {
+  margin: 0 0 var(--sp-1);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.library-greeting-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 2vw, 2rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+
+.library-greeting-supporting {
+  margin: var(--sp-2) 0 0;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+
+@media (max-width: 760px) {
+  .library-greeting {
+    margin-inline: var(--sp-4);
+    padding: var(--sp-5);
+  }
+
+  .library-greeting-supporting {
+    max-width: 38rem;
+  }
+}
+
 .lib-loading {
   min-height: 260px;
   display: flex;

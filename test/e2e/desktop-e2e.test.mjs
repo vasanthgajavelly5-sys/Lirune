@@ -366,6 +366,11 @@ try {
       fileSize: txtBytes.byteLength
     };
     await Reader.open(txtBook);
+    for (let i = 0; i < 40; i += 1) {
+      const viewport = document.querySelector('.doc-viewport');
+      if (viewport && viewport.scrollHeight > viewport.clientHeight + 20) break;
+      await new Promise(r => setTimeout(r, 25));
+    }
     const initialBtnDisabled = document.getElementById('auto-scroll-btn')?.disabled;
     const started = AutoScroll.start();
     const runningState = AutoScroll.getState();

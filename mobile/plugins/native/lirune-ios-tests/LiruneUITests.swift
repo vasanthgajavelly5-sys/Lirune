@@ -23,6 +23,7 @@ final class LiruneUITests: XCTestCase {
     private func findAny(_ labelOrId: String, timeout: TimeInterval = 10) -> XCUIElement? {
         let candidates: [XCUIElementQuery] = [
             app.buttons,
+            app.tabs,
             app.otherElements,
             app.staticTexts,
             app.textFields,
@@ -31,11 +32,11 @@ final class LiruneUITests: XCTestCase {
         let predicate = NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH[c] %@", labelOrId, labelOrId, labelOrId)
         for q in candidates {
             let exact = q[labelOrId]
-            if exact.waitForExistence(timeout: min(2, timeout)) {
+            if exact.waitForExistence(timeout: min(1.5, timeout)) {
                 return exact
             }
             let match = q.matching(predicate).firstMatch
-            if match.waitForExistence(timeout: min(1.5, timeout)) {
+            if match.waitForExistence(timeout: min(1.0, timeout)) {
                 return match
             }
         }
@@ -81,13 +82,22 @@ final class LiruneUITests: XCTestCase {
         // 2. Empty Library, Search, Filter Chips & View Mode Toggle
         let welcomeHeader = app.staticTexts["Welcome to Lirune!"]
         XCTAssertTrue(welcomeHeader.waitForExistence(timeout: 12), "Expected Library greeting after dismissing guide")
+        sleep(1)
         capture("\(prefix)-02-library")
 
-        if let searchBox = findAny("Search library", timeout: 6) {
+        let searchBox = app.textFields["Search library"]
+        if searchBox.waitForExistence(timeout: 6) {
             searchBox.tap()
-            searchBox.typeText("SampleQuery\n")
-            if let clearBtn = findAny("Clear search", timeout: 4) {
-                clearBtn.tap()
+            sleep(1)
+            if (searchBox.value(forKey: "hasKeyboardFocus") as? Bool) != true {
+                searchBox.tap()
+                sleep(1)
+            }
+            if (searchBox.value(forKey: "hasKeyboardFocus") as? Bool) == true {
+                searchBox.typeText("SampleQuery\n")
+                if let clearBtn = findAny("Clear search", timeout: 4) {
+                    clearBtn.tap()
+                }
             }
         }
 
@@ -103,57 +113,44 @@ final class LiruneUITests: XCTestCase {
             viewBtn.tap()
         }
 
-        // 3. Import Picker Integration Check (verify UIDocumentPicker opens & dismisses cleanly)
-        if tapWhenVisible("Import book", timeout: 6) {
-            sleep(2)
-            capture("\(prefix)-03-import-picker")
-            let cancelBtn = app.buttons["Cancel"].firstMatch
-            if cancelBtn.waitForExistence(timeout: 6) {
-                cancelBtn.tap()
-            } else {
-                XCUIDevice.shared.press(.home)
-                app.activate()
-            }
-        }
-
-        // 4. Folders, Collections, and Side Rail / Drawer Navigation
-        if tapWhenVisible("Folders", timeout: 6) {
+        // 3. Folders, Collections, and Side Rail / Drawer Navigation
+        if tapWhenVisible("Folders tab", timeout: 4) || tapWhenVisible("Folders", timeout: 6) {
             sleep(1)
-            capture("\(prefix)-04-folders")
+            capture("\(prefix)-03-folders")
         }
-        if tapWhenVisible("Collections", timeout: 6) {
+        if tapWhenVisible("Collections tab", timeout: 4) || tapWhenVisible("Collections", timeout: 6) {
             sleep(1)
-            capture("\(prefix)-05-collections")
+            capture("\(prefix)-04-collections")
         }
 
         if isPad {
             for railItem in ["Annotations", "Vocabulary", "Statistics"] {
                 _ = tapWhenVisible(railItem, timeout: 6)
             }
-            capture("\(prefix)-06-ipad-rail-views")
+            capture("\(prefix)-05-ipad-rail-views")
         } else {
             if tapWhenVisible("Open navigation menu", timeout: 6) {
                 sleep(1)
-                capture("\(prefix)-06-iphone-drawer")
+                capture("\(prefix)-05-iphone-drawer")
                 _ = tapWhenVisible("Annotations", timeout: 5)
             }
         }
 
-        // 5. Settings Theme Switch & Orientation Toggle
+        // 4. Settings Theme Switch & Orientation Toggle
         if tapWhenVisible("Settings tab", timeout: 5) || tapWhenVisible("Settings", timeout: 6) {
             sleep(1)
             _ = tapWhenVisible("Dark", timeout: 5)
             sleep(1)
-            capture("\(prefix)-07-settings-dark")
+            capture("\(prefix)-06-settings-dark")
             XCUIDevice.shared.orientation = .landscapeLeft
             sleep(2)
-            capture("\(prefix)-08-settings-landscape")
+            capture("\(prefix)-07-settings-landscape")
             XCUIDevice.shared.orientation = .portrait
             sleep(1)
             _ = tapWhenVisible("System", timeout: 5) || tapWhenVisible("Light", timeout: 5)
         }
 
-        // 6. About & Offline Third-Party Legal Notices UI
+        // 5. About & Offline Third-Party Legal Notices UI
         let navigatedToAbout =
             scrollAndTap("settings-about-btn") ||
             scrollAndTap("About & Acknowledgements") ||
@@ -166,13 +163,26 @@ final class LiruneUITests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(licenseText.waitForExistence(timeout: 8), "Expected About license card")
-        capture("\(prefix)-09-about")
+        capture("\(prefix)-08-about")
 
         XCTAssertTrue(scrollAndTap("about-legal-notices-btn") || scrollAndTap("Third-Party Legal Notices"), "Expected Legal Notices button on About")
         XCTAssertTrue(app.staticTexts["Open-Source & Asset Attribution"].waitForExistence(timeout: 10), "Expected Legal Notices screen content")
-        _ = tapWhenVisible("license-toggle-jszip", timeout: 5)
-        capture("\(prefix)-10-legal-notices")
+        _ = scrollAndTap("license-toggle-jszip", maxSwipes: 3)
+        capture("\(prefix)-09-legal-notices")
         XCTAssertTrue(tapWhenVisible("legal-notices-back-btn", timeout: 6) || tapWhenVisible("Back to About", timeout: 6))
+
+        // 6. Import Picker Integration Check (verify UIDocumentPicker opens & dismisses cleanly)
+        if tapWhenVisible("Library tab", timeout: 4) || tapWhenVisible("Library", timeout: 4) {
+            if tapWhenVisible("Import book", timeout: 6) {
+                sleep(2)
+                capture("\(prefix)-10-import-picker")
+                if app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 5) {
+                    app.buttons["Cancel"].firstMatch.tap()
+                } else if app.buttons["Close"].firstMatch.waitForExistence(timeout: 3) {
+                    app.buttons["Close"].firstMatch.tap()
+                }
+            }
+        }
 
         // 7. Background -> Foreground & App Termination / Relaunch Persistence
         XCUIDevice.shared.press(.home)

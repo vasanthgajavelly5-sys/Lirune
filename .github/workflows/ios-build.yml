@@ -59,19 +59,22 @@ jobs:
       - name: Build iOS Simulator
         working-directory: mobile/ios
         run: |
-          SCHEME="$(xcodebuild -workspace *.xcworkspace -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["workspace"]["schemes"][0])')"
+          SCHEME="$(xcodebuild -project *.xcodeproj -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); targets=[t for t in d["project"].get("targets",[]) if "Test" not in t]; print(targets[0] if targets else "LiruneReader")')"
+          echo "Using iOS app scheme: $SCHEME"
           xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Debug build CODE_SIGNING_ALLOWED=NO
 
       - name: Build generic iOS device target
         working-directory: mobile/ios
         run: |
-          SCHEME="$(xcodebuild -workspace *.xcworkspace -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["workspace"]["schemes"][0])')"
+          SCHEME="$(xcodebuild -project *.xcodeproj -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); targets=[t for t in d["project"].get("targets",[]) if "Test" not in t]; print(targets[0] if targets else "LiruneReader")')"
+          echo "Using iOS app scheme: $SCHEME"
           xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphoneos -configuration Debug build CODE_SIGNING_ALLOWED=NO
 
       - name: Build Release iOS Simulator app and smoke launch in Simulator
         working-directory: mobile/ios
         run: |
-          SCHEME="$(xcodebuild -workspace *.xcworkspace -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["workspace"]["schemes"][0])')"
+          SCHEME="$(xcodebuild -project *.xcodeproj -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); targets=[t for t in d["project"].get("targets",[]) if "Test" not in t]; print(targets[0] if targets else "LiruneReader")')"
+          echo "Using iOS app scheme: $SCHEME"
           xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Release -derivedDataPath "${{ runner.temp }}/ios-derived" build CODE_SIGNING_ALLOWED=NO
           APP_PATH="$(python3 -c 'import glob,sys; apps=sorted(glob.glob(sys.argv[1] + "/Build/Products/Release-iphonesimulator/*.app")); print(apps[0] if apps else "")' "${{ runner.temp }}/ios-derived")"
           echo "Simulator app path: $APP_PATH"

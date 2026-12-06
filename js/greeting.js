@@ -60,7 +60,12 @@ function createSessionId() {
   const cryptoApi = typeof globalThis !== 'undefined' ? globalThis.crypto : null;
   if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID();
   sessionSequence += 1;
-  return `${Date.now()}-${sessionSequence}-${Math.random().toString(36).slice(2)}`;
+  if (typeof cryptoApi?.getRandomValues === 'function') {
+    const bytes = new Uint32Array(2);
+    cryptoApi.getRandomValues(bytes);
+    return `${Date.now()}-${sessionSequence}-${bytes[0].toString(36)}${bytes[1].toString(36)}`;
+  }
+  return `${Date.now()}-${sessionSequence}`;
 }
 
 let activeSessionId = createSessionId();

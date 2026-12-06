@@ -285,7 +285,7 @@ const docs = [
     doc: buildDocument({
       name: 'Lirune Reader iOS SBOM',
       rootName: 'lirune-ios',
-      rootVersion: mobilePkg.version,
+      rootVersion: '5.1.0',
       namespaceSuffix: 'ios',
       packages: [...mobileNpm, ...iosPods],
       created,
@@ -296,7 +296,7 @@ const docs = [
     doc: buildDocument({
       name: 'Lirune Reader Combined Cross-Platform SBOM',
       rootName: 'lirune-cross-platform',
-      rootVersion: `${pkg.version}+mobile-${mobilePkg.version}`,
+      rootVersion: `${pkg.version}+android-${mobilePkg.version}`,
       namespaceSuffix: 'combined',
       packages: [...windowsNpm, ...mobileNpm, ...androidNative, ...iosPods],
       created,

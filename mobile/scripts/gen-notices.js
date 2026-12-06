@@ -22,7 +22,7 @@ const LICENSE_TEXTS = [
 ];
 
 const MOBILE_COMPONENTS = [
-  { name: 'Lirune Reader Mobile', version: '5.1.0', license: 'GPL-3.0-only', scope: 'Android & iOS App' },
+  { name: 'Lirune Reader Mobile', version: 'Android 5.1.1 (iOS 5.1.0 paused)', license: 'GPL-3.0-only', scope: 'Android & iOS App' },
   { name: 'JSZip (jszip)', version: '3.10.2', license: 'MIT (elected)', scope: 'Android & iOS Archive / EPUB / DOCX / CBZ Engine' },
   { name: 'PDF.js (pdfjs-dist vendored engine)', version: '4.10.38', license: 'Apache-2.0', scope: 'Android & iOS PDF Viewer' },
   { name: 'libarchive-wasm', version: '1.2.0', license: 'MIT', scope: 'Optional archive decompression module' },

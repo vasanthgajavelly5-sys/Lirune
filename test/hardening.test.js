@@ -6,8 +6,8 @@ const path = require('path');
 test('Version consistency across package and lockfile', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
   const lock = JSON.parse(fs.readFileSync(path.join(__dirname, '../package-lock.json'), 'utf8'));
-  assert.equal(pkg.version, '6.1.0', 'package.json version must be 6.1.0');
-  assert.equal(lock.version, '6.1.0', 'package-lock.json version must be 6.1.0');
+  assert.equal(pkg.version, '6.1.1', 'package.json version must be 6.1.1');
+  assert.equal(lock.version, '6.1.1', 'package-lock.json version must be 6.1.1');
   assert.equal(pkg.build?.artifactName, '${productName}-${version}-Setup.${ext}');
 });
 

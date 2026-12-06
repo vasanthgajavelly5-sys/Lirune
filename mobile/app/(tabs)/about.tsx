@@ -59,7 +59,7 @@ export default function AboutScreen() {
           <Text style={[styles.wordmark, { color: colors.text }]}>Lirune Reader</Text>
           <Text style={[styles.tagline, { color: colors.textSecondary }]}>A calm, private home for your books</Text>
           <View style={[styles.versionBadge, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
-            <Text style={[styles.versionText, { color: colors.textSecondary }]}>Version {Constants.expoConfig?.version ?? 'Unknown'} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})</Text>
+            <Text style={[styles.versionText, { color: colors.textSecondary }]}>Version {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.1')} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})</Text>
           </View>
         </View>
 

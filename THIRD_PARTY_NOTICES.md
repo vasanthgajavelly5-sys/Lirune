@@ -1,10 +1,10 @@
 # Third-Party Notices
 
-Lirune Reader (Desktop v6.1.0, Mobile v5.1.0) is distributed under the GNU General Public License v3.0 (`GPL-3.0-only`, see [`LICENSE`](LICENSE)).
+Lirune Reader (Desktop v6.1.1, Android v5.1.1, iOS v5.1.0 paused) is distributed under the GNU General Public License v3.0 (`GPL-3.0-only`, see [`LICENSE`](LICENSE)).
 
 Complete verbatim license texts copied from upstream packages are stored in [`licenses/`](licenses/THIRD_PARTY_NOTICES.md), packaged inside the Windows Desktop distribution (`app.asar` + installed application folder), compiled into Mobile offline UI resources ([`mobile/services/compliance/thirdPartyNotices.ts`](mobile/services/compliance/thirdPartyNotices.ts)), and bundled into Android APK assets and iOS app resources.
 
-## 1. Windows Desktop Distributed Runtime Components (`6.1.0`)
+## 1. Windows Desktop Distributed Runtime Components (`6.1.1`)
 
 | Component | Version | Declared License | Notice / License Text |
 |---|---|---|---|
@@ -23,7 +23,7 @@ Complete verbatim license texts copied from upstream packages are stored in [`li
 | `@xmldom/xmldom` | `0.8.15` | MIT (transitive runtime dep of `epubjs`) | [`licenses/MIT-xmldom.txt`](licenses/MIT-xmldom.txt) |
 | `localforage` | `1.10.0` | Apache-2.0 (transitive runtime dep of `epubjs`) | [`licenses/Apache-2.0-localforage.txt`](licenses/Apache-2.0-localforage.txt) |
 
-## 2. Mobile Distributed Runtime Components (`5.1.0` — Android & iOS)
+## 2. Mobile Distributed Runtime Components (Android `5.1.1` / iOS `5.1.0` paused)
 
 | Component | Version | Declared License | Platform Scope |
 |---|---|---|---|

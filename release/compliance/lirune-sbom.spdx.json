@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "Lirune Reader Combined Cross-Platform SBOM",
-  "documentNamespace": "https://github.com/vasanthgajavelly5-sys/Lirune/spdx/combined-6.1.0+mobile-5.1.0",
+  "documentNamespace": "https://github.com/vasanthgajavelly5-sys/Lirune/spdx/combined-6.1.1+android-5.1.1",
   "creationInfo": {
     "created": "2026-12-06T12:00:00Z",
     "creators": [
@@ -19,7 +19,7 @@
     {
       "SPDXID": "SPDXRef-Root-lirune-cross-platform",
       "name": "lirune-cross-platform",
-      "versionInfo": "6.1.0+mobile-5.1.0",
+      "versionInfo": "6.1.1+android-5.1.1",
       "downloadLocation": "https://github.com/vasanthgajavelly5-sys/Lirune",
       "filesAnalyzed": false,
       "licenseConcluded": "GPL-3.0-only",

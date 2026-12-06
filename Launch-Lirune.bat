@@ -1,11 +1,11 @@
 @echo off
 setlocal
 set ELECTRON_RUN_AS_NODE=
-title Lirune Reader v6.1.0 - A calm home for your books
+title Lirune Reader v6.1.1 - A calm home for your books
 cd /d "%~dp0"
 
 echo ========================================================
-echo Launching Lirune Reader v6.1.0 (Desktop)...
+echo Launching Lirune Reader v6.1.1 (Desktop)...
 echo ========================================================
 
 set "DRY_RUN=0"
@@ -44,11 +44,11 @@ if "%DRY_RUN%"=="1" (
 
 if "%FORCE_SOURCE%"=="1" goto :launch_source
 
-REM 1. Check local packaged release build (v6.1.0) in dist\win-unpacked
+REM 1. Check local packaged release build (v6.1.1) in dist\win-unpacked
 if not exist "%~dp0dist\win-unpacked\Lirune Reader.exe" goto :check_installed
 
 if "%VALIDATE_ONLY%"=="1" (
-    echo [INFO] Found local packaged v6.1.0 release: dist\win-unpacked\Lirune Reader.exe
+    echo [INFO] Found local packaged v6.1.1 release: dist\win-unpacked\Lirune Reader.exe
     echo [INFO] Target executable verified: "%~dp0dist\win-unpacked\Lirune Reader.exe"
     exit /b 0
 )
@@ -76,8 +76,8 @@ if "%FORCE_REBUILD%"=="1" (
     )
 )
 
-echo [INFO] Found local packaged v6.1.0 release: dist\win-unpacked\Lirune Reader.exe
-echo Starting Lirune Reader v6.1.0...
+echo [INFO] Found local packaged v6.1.1 release: dist\win-unpacked\Lirune Reader.exe
+echo Starting Lirune Reader v6.1.1...
 start "" "%~dp0dist\win-unpacked\Lirune Reader.exe" %1 %2 %3 %4 %5 %6 %7 %8 %9
 goto :done
 
@@ -85,7 +85,7 @@ goto :done
 REM 2. Check installed desktop application in user or system program directories
 if exist "%LOCALAPPDATA%\Programs\Lirune Reader\Lirune Reader.exe" (
     echo [INFO] Found installed Lirune Reader in %LOCALAPPDATA%\Programs\Lirune Reader
-    echo Starting Lirune Reader v6.1.0...
+    echo Starting Lirune Reader v6.1.1...
     if "%VALIDATE_ONLY%"=="1" (
         echo [INFO] Target executable verified: "%LOCALAPPDATA%\Programs\Lirune Reader\Lirune Reader.exe"
         exit /b 0
@@ -96,7 +96,7 @@ if exist "%LOCALAPPDATA%\Programs\Lirune Reader\Lirune Reader.exe" (
 
 if exist "%LOCALAPPDATA%\Programs\lirune-reader\Lirune Reader.exe" (
     echo [INFO] Found installed Lirune Reader in %LOCALAPPDATA%\Programs\lirune-reader
-    echo Starting Lirune Reader v6.1.0...
+    echo Starting Lirune Reader v6.1.1...
     if "%VALIDATE_ONLY%"=="1" (
         echo [INFO] Target executable verified: "%LOCALAPPDATA%\Programs\lirune-reader\Lirune Reader.exe"
         exit /b 0
@@ -107,7 +107,7 @@ if exist "%LOCALAPPDATA%\Programs\lirune-reader\Lirune Reader.exe" (
 
 if exist "%ProgramFiles%\Lirune Reader\Lirune Reader.exe" (
     echo [INFO] Found installed Lirune Reader in %ProgramFiles%\Lirune Reader
-    echo Starting Lirune Reader v6.1.0...
+    echo Starting Lirune Reader v6.1.1...
     if "%VALIDATE_ONLY%"=="1" (
         echo [INFO] Target executable verified: "%ProgramFiles%\Lirune Reader\Lirune Reader.exe"
         exit /b 0
@@ -129,7 +129,7 @@ start "" "%PF86%\Lirune Reader\Lirune Reader.exe" %1 %2 %3 %4 %5 %6 %7 %8 %9
 goto :done
 
 :launch_source
-REM 3. Run directly from current repository source via Electron (v6.1.0)
+REM 3. Run directly from current repository source via Electron (v6.1.1)
 if "%FORCE_SOURCE%"=="0" (
     echo [INFO] Packaged binary not found in dist\win-unpacked or installed programs.
 )
@@ -168,7 +168,7 @@ if "%VALIDATE_ONLY%"=="1" (
     exit /b 0
 )
 
-echo Starting Lirune Reader v6.1.0 desktop client from source...
+echo Starting Lirune Reader v6.1.1 desktop client from source...
 if exist "%~dp0node_modules\.bin\electron.cmd" (
     call "%~dp0node_modules\.bin\electron.cmd" "%~dp0." %1 %2 %3 %4 %5 %6 %7 %8 %9
 ) else (

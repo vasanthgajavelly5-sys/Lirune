@@ -1,6 +1,6 @@
 # Consolidated Third-Party Notices — Lirune Reader
 
-This directory stores verbatim upstream license texts copied from installed `node_modules` dependencies shipped with Lirune Reader Desktop (`6.1.0`) and referenced by Mobile (`5.1.0`), along with this consolidated notice index.
+This directory stores verbatim upstream license texts copied from installed `node_modules` dependencies shipped with Lirune Reader Desktop (`6.1.1`) and referenced by Android (`5.1.1`) and paused iOS (`5.1.0`), along with this consolidated notice index.
 
 ## Copied Upstream License Texts
 

@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "Lirune Reader Android SBOM",
-  "documentNamespace": "https://github.com/vasanthgajavelly5-sys/Lirune/spdx/android-5.1.0",
+  "documentNamespace": "https://github.com/vasanthgajavelly5-sys/Lirune/spdx/android-5.1.1",
   "creationInfo": {
     "created": "2026-12-06T12:00:00Z",
     "creators": [
@@ -19,7 +19,7 @@
     {
       "SPDXID": "SPDXRef-Root-lirune-android",
       "name": "lirune-android",
-      "versionInfo": "5.1.0",
+      "versionInfo": "5.1.1",
       "downloadLocation": "https://github.com/vasanthgajavelly5-sys/Lirune",
       "filesAnalyzed": false,
       "licenseConcluded": "GPL-3.0-only",

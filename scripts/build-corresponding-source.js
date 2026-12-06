@@ -194,8 +194,8 @@ const bundles = [
   },
   {
     platform: 'iOS',
-    version: mobilePkg.version,
-    filename: `Lirune-Reader-${mobilePkg.version}-iOS-Corresponding-Source.zip`,
+    version: '5.1.0',
+    filename: `Lirune-Reader-5.1.0-iOS-Corresponding-Source.zip`,
     prefixes: IOS_PATHS,
   },
 ];

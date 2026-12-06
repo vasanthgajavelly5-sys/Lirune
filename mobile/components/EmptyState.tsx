@@ -6,6 +6,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ViewStyle, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BorderRadius, Spacing, Typography } from '@/theme';
 import { useThemeContext } from '@/theme/ThemeContext';
 
 export interface EmptyStateProps {
@@ -35,8 +36,7 @@ export function EmptyState({
   hint,
   style,
 }: EmptyStateProps) {
-  const { colors, scheme } = useThemeContext();
-  const isDark = scheme === 'dark';
+  const { colors } = useThemeContext();
 
   return (
     <View style={[styles.container, style]} accessibilityLiveRegion="polite">
@@ -45,7 +45,7 @@ export function EmptyState({
         style={[
           styles.iconOrb,
           {
-            backgroundColor: isDark ? 'rgba(238, 236, 248, 0.08)' : 'rgba(76, 70, 102, 0.08)',
+            backgroundColor: colors.accentSoft,
             borderColor: colors.borderSubtle,
           },
         ]}
@@ -108,7 +108,7 @@ export function EmptyLibraryState({
   return (
     <EmptyState
       title="Your Library is Empty"
-      message="A calm, private home for your books. Import any of our 18 supported formats including EPUB, PDF, MOBI, FB2, and CBZ to begin reading."
+      message="A calm, private home for your books. Import EPUB, PDF, TXT, or another format supported on this device to begin reading."
       icon="bookmark"
       action={{ label: 'Import Book', onPress: onImport }}
       secondaryAction={
@@ -173,42 +173,41 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 32,
+    padding: Spacing.xl,
     minHeight: 280,
   },
   iconOrb: {
     width: 76,
     height: 76,
-    borderRadius: 38,
+    borderRadius: BorderRadius.full,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 20,
+    marginBottom: Spacing.md,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '700',
+    ...Typography.titleMedium,
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: Spacing.sm,
     letterSpacing: -0.3,
   },
   message: {
-    fontSize: 14,
-    lineHeight: 21,
+    ...Typography.bodyMedium,
     textAlign: 'center',
-    marginBottom: 24,
+    marginBottom: Spacing.lg,
     maxWidth: 300,
   },
   actionContainer: {
     width: '100%',
     maxWidth: 260,
-    gap: 10,
-    marginBottom: 16,
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
   },
   primaryAction: {
-    paddingVertical: 13,
-    paddingHorizontal: 20,
-    borderRadius: 14,
+    minHeight: 44,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -218,9 +217,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.1,
   },
   secondaryAction: {
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 14,
+    minHeight: 44,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -232,6 +232,6 @@ const styles = StyleSheet.create({
   hint: {
     fontSize: 12,
     textAlign: 'center',
-    marginTop: 4,
+    marginTop: Spacing.xs,
   },
 });

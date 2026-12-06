@@ -8,8 +8,10 @@ export type ThemeColors = { [K in keyof typeof Colors.dark]: string };
 
 export interface ThemeContextValue {
   scheme: ColorScheme;
+  appTheme: AppThemeOption;
   colors: ThemeColors;
   setScheme: (scheme: ColorScheme) => void;
+  setAppThemeMode: (mode: AppThemeOption) => void;
   toggleScheme: () => void;
   getReaderPalette: (themeName: string) => ReaderThemePalette;
 }
@@ -42,6 +44,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [setAppTheme]
   );
 
+  const setAppThemeMode = useCallback(
+    (mode: AppThemeOption) => {
+      void setAppTheme(mode);
+    },
+    [setAppTheme]
+  );
+
   const toggleScheme = useCallback(() => {
     void setAppTheme(scheme === 'dark' ? 'light' : 'dark');
   }, [scheme, setAppTheme]);
@@ -55,13 +64,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const value: ThemeContextValue = useMemo(() => {
     const baseColors = Colors[scheme] as ThemeColors;
+    const isCustomAccent = /^#[\da-f]{6}$/i.test(accentColor) && accentColor.toUpperCase() !== '#EEECF8';
+    const resolvedAccent = isCustomAccent ? accentColor : baseColors.accent;
     const baseWithAccent = {
       ...baseColors,
-      accent: /^#[\da-f]{6}$/i.test(accentColor) ? accentColor : baseColors.accent,
-      accentSoft: `${/^#[\da-f]{6}$/i.test(accentColor) ? accentColor : baseColors.accent}26`,
+      accent: resolvedAccent,
+      accentSoft: isCustomAccent ? `${resolvedAccent}26` : baseColors.accentSoft,
       accentPressed: baseColors.accentPressed,
       accentForeground: (() => {
-        const hex = /^#[\da-f]{6}$/i.test(accentColor) ? accentColor.slice(1) : baseColors.accent.slice(1);
+        const hex = resolvedAccent.slice(1);
         const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
         const luminance = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
           .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
@@ -80,12 +91,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     return {
       scheme,
+      appTheme,
       colors: computedColors,
       setScheme,
+      setAppThemeMode,
       toggleScheme,
       getReaderPalette,
     };
-  }, [scheme, accentColor, accessibility.highContrast, setScheme, toggleScheme, getReaderPalette]);
+  }, [scheme, appTheme, accentColor, accessibility.highContrast, setScheme, setAppThemeMode, toggleScheme, getReaderPalette]);
 
   return (
     <ThemeContext.Provider value={value}>

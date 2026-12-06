@@ -31,8 +31,6 @@ const Reader = (() => {
     yml: () => ({ Adapter: ExpansionAdapters.YamlAdapter }),
     log: () => ({ Adapter: ExpansionAdapters.LogAdapter }),
     eml: () => ({ Adapter: ExpansionAdapters.EmlAdapter }),
-    pst: () => PstAdapter,
-    ost: () => PstAdapter,
     mht: () => ({ Adapter: ExpansionAdapters.MhtAdapter }),
     mhtml: () => ({ Adapter: ExpansionAdapters.MhtAdapter }),
     mbox: () => ({ Adapter: ExpansionAdapters.MboxAdapter }),
@@ -160,25 +158,26 @@ const Reader = (() => {
     }
 
     currentFormat = format;
-    showLoading(true, `Opening ${format.label.toLowerCase()} file...`);
+    showLoading(true, 'Opening book...');
 
     const host = ['epub', 'kepub'].includes(format.id) ? epubHost() : documentHost();
     if (!host) {
       showLoading(false);
       return false;
     }
-    showOnly(host);
-
-    const settings = ReaderSettings.getSettings();
-    const isScrollByDefault = ['pdf', 'docx', 'doc', 'txt', 'md', 'html', 'htm'].includes(format.id);
-    sessionFlowDefaultActive = isScrollByDefault && !bookRecord.flowOverride;
-    if (sessionFlowDefaultActive) {
-      settings.flow = 'scrolled';
-    }
-    const AdapterClass = ADAPTERS[format.id]().Adapter;
-    const instance = new AdapterClass(host, bookRecord);
 
     try {
+      showOnly(host);
+
+      const settings = ReaderSettings.getSettings();
+      const isScrollByDefault = ['pdf', 'docx', 'doc', 'txt', 'md', 'html', 'htm'].includes(format.id);
+      sessionFlowDefaultActive = isScrollByDefault && !bookRecord.flowOverride;
+      if (sessionFlowDefaultActive) {
+        settings.flow = 'scrolled';
+      }
+      const AdapterClass = ADAPTERS[format.id]().Adapter;
+      const instance = new AdapterClass(host, bookRecord);
+
       const hooks = {
         onLocationChange: (isUser) => {
           if (isUser) userInteracted = true;
@@ -196,24 +195,26 @@ const Reader = (() => {
       }
 
       adapter = instance;
+      applyAdapterSettings(settings);
+      applyZoomToAdapter(zoomControl ? zoomControl.get() : 100);
+      if (typeof AutoScroll !== 'undefined') AutoScroll.onBookOpened?.();
+
       adapterAnnotations = currentFormat?.id === 'epub'
         ? []
         : await NoveraDB.getAnnotations(bookRecord.id).catch(() => []);
-      applyAdapterSettings(settings);
-      applyZoomToAdapter(zoomControl ? zoomControl.get() : 100);
       renderNavigation();
       updateProgressUI();
       updateFormatUI(format);
       showLoading(false);
       startProgressLoop();
       startReadingStatsLoop();
-      if (typeof AutoScroll !== 'undefined') AutoScroll.onBookOpened?.();
       return true;
     } catch (error) {
       console.error(`Could not open ${format.id}: ${error?.name || 'Error'}: ${error?.message || error}`);
       console.error(error);
       adapter = null;
       currentFormat = null;
+      if (typeof AutoScroll !== 'undefined') AutoScroll.stop?.({ notify: false });
       showLoading(false);
       Utils.toast(`Could not open this ${format.label} file: ${error.message || 'unreadable'}`, 'error');
       return false;
@@ -234,6 +235,7 @@ const Reader = (() => {
 
   async function close() {
     currentSessionToken++;
+    showLoading(false);
     if (typeof AutoScroll !== 'undefined') AutoScroll.stop?.({ notify: false });
     stopProgressLoop();
     stopReadingStatsLoop();

@@ -244,10 +244,12 @@ export function ReaderControls({
                   styles.autoScrollBadge,
                   autoScrollStatus === 'running' && {
                     backgroundColor: `${accentColor}29`,
+                    borderRadius: 18,
                   },
                   autoScrollStatus === 'paused' && {
                     borderWidth: 1.5,
                     borderColor: accentColor,
+                    borderRadius: 18,
                     opacity: 0.85,
                   },
                 ]}
@@ -317,11 +319,13 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
+    overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
   },
   titleContainer: {
     flex: 1,
+    minWidth: 0,
     paddingHorizontal: 8,
   },
   bookTitle: {

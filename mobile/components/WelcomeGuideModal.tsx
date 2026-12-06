@@ -163,23 +163,32 @@ export function WelcomeGuideModal({
           <View style={styles.footer}>
             {currentStep > 0 ? (
               <TouchableOpacity
+                testID="welcome-guide-back"
                 style={[styles.backBtn, { borderColor: colors.borderSubtle }]}
                 onPress={handlePrev}
+                accessibilityRole="button"
+                accessibilityLabel="Back"
               >
                 <Text style={[styles.backText, { color: colors.textSecondary }]}>Back</Text>
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
+                testID="welcome-guide-skip"
                 style={styles.skipBtn}
                 onPress={handleDismiss}
+                accessibilityRole="button"
+                accessibilityLabel="Skip"
               >
                 <Text style={[styles.skipText, { color: colors.textMuted }]}>Skip</Text>
               </TouchableOpacity>
             )}
 
             <TouchableOpacity
+              testID="welcome-guide-continue"
               style={[styles.nextBtn, { backgroundColor: colors.accent }]}
               onPress={handleNext}
+              accessibilityRole="button"
+              accessibilityLabel={isLast ? 'Get Started' : 'Continue'}
               activeOpacity={0.8}
             >
               <Text style={[styles.nextText, { color: colors.accentForeground }]}>

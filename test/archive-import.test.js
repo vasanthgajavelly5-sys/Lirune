@@ -12,7 +12,7 @@ const mockApp = {
   quit: () => {},
   getPath: (name) => path.join(os.tmpdir(), 'lirune-archive-test', name),
   whenReady: () => new Promise(() => {}),
-  getVersion: () => '6.1.0'
+  getVersion: () => '6.1.1'
 };
 
 require.cache[require.resolve('electron')] = {

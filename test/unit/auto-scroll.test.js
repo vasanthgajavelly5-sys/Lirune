@@ -155,6 +155,7 @@ test('Desktop AutoScroll lifecycle: single RAF loop, pause/resume position prese
       })
     },
     Utils: { toast: (msg) => { toastMsg = msg; } },
+    LiruneAutoScrollState: require(path.join(root, 'js', 'autoScrollState.js')),
     module: { exports: {} },
     console
   };
@@ -162,9 +163,25 @@ test('Desktop AutoScroll lifecycle: single RAF loop, pause/resume position prese
   vm.runInNewContext(code, ctx);
   const controller = ctx.module.exports;
 
+  viewport.scrollHeight = viewport.clientHeight;
+  assert.equal(controller.getCapability().supported, false, 'Auto-Scroll must wait until the viewport can scroll');
+  assert.equal(controller.start({ notify: false }), false, 'Auto-Scroll must not start before content is scrollable');
+  viewport.scrollHeight = 1000;
+  controller.syncAvailability();
+
   // Start and verify no duplicate RAF loop
   assert.equal(controller.start(), true);
   assert.equal(controller.getState().status, 'running');
+  assert.equal(rafQueue.size, 1);
+
+  // The toolbar action pauses and resumes instead of hiding the controls.
+  assert.equal(controller.toggleToolbarAction(), true);
+  assert.equal(controller.getState().status, 'paused');
+  assert.equal(controller.getState().panelVisible, true);
+  assert.equal(rafQueue.size, 0);
+  assert.equal(controller.toggleToolbarAction(), true);
+  assert.equal(controller.getState().status, 'running');
+  assert.equal(controller.getState().panelVisible, true);
   assert.equal(rafQueue.size, 1);
 
   // Trying to resume while already running must not enqueue a second RAF
@@ -255,6 +272,7 @@ test('Desktop AutoScroll syncAvailability preserves active speed and ReaderContr
       })
     },
     Utils: { toast: () => {} },
+    LiruneAutoScrollState: require(path.join(root, 'js', 'autoScrollState.js')),
     module: { exports: {} },
     console
   };
@@ -268,11 +286,76 @@ test('Desktop AutoScroll syncAvailability preserves active speed and ReaderContr
   const rcSource = fs.readFileSync(path.join(root, 'js', 'reader', 'readerController.js'), 'utf8');
   assert.ok(rcSource.includes('sessionFlowDefaultActive'), 'ReaderController must guard scroll-by-default flow across typography applySettings');
   assert.ok(rcSource.includes('settings._explicitFlow'), 'ReaderController must distinguish explicit flow changes from typography updates');
+  const adapterReady = rcSource.indexOf('adapter = instance;');
+  const autoScrollReady = rcSource.indexOf('AutoScroll.onBookOpened?.()', adapterReady);
+  const annotationsLoad = rcSource.indexOf('await NoveraDB.getAnnotations', adapterReady);
+  assert.ok(autoScrollReady > adapterReady && autoScrollReady < annotationsLoad, 'Auto-Scroll readiness must not wait on annotation retrieval');
+  const openStart = rcSource.indexOf('async function open(bookRecord)');
+  const closeStart = rcSource.indexOf('async function close()', openStart);
+  const closeEnd = rcSource.indexOf('function stopReadingStatsLoop()', closeStart);
+  assert.match(rcSource.slice(openStart, closeStart), /catch \(error\) \{[\s\S]*?showLoading\(false\);/, 'reader initialization failures must clear loading state');
+  assert.match(rcSource.slice(closeStart, closeEnd), /showLoading\(false\)/, 'switching or closing a reader must clear its loading state');
+});
+
+test('Desktop AutoScroll becomes available when observed reader layout becomes scrollable', () => {
+  const viewport = {
+    scrollTop: 0,
+    scrollHeight: 500,
+    clientHeight: 500,
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  };
+  const observers = [];
+  class TestResizeObserver {
+    constructor(callback) {
+      this.callback = callback;
+      observers.push(this);
+    }
+    observe() {}
+    disconnect() {}
+  }
+  const ctx = {
+    window: { addEventListener: () => {}, matchMedia: () => ({ matches: false }) },
+    document: {
+      hidden: false,
+      addEventListener: () => {},
+      getElementById: () => null,
+      querySelector: () => null,
+      getSelection: () => null
+    },
+    ResizeObserver: TestResizeObserver,
+    performance: { now: () => 1000 },
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+    setTimeout,
+    clearTimeout,
+    AppPrefs: { getAll: () => ({ reduceMotion: false }) },
+    ReaderSettings: { getSettings: () => ({ autoScrollSpeed: 55, autoScrollRememberSpeed: true, flow: 'scrolled' }) },
+    Reader: {
+      getAdapter: () => ({
+        supportsAutoScroll: () => ({ supported: true }),
+        getScrollContainer: () => viewport
+      })
+    },
+    LiruneAutoScrollState: require(path.join(root, 'js', 'autoScrollState.js')),
+    module: { exports: {} },
+    console
+  };
+
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'js', 'autoScroll.js'), 'utf8'), ctx);
+  const controller = ctx.module.exports;
+  controller.onBookOpened();
+  assert.equal(controller.getCapability().supported, false);
+
+  viewport.scrollHeight = 900;
+  observers.forEach((observer) => observer.callback());
+  assert.equal(controller.getCapability().supported, true);
 });
 
 test('Desktop UI markup, CSS theme tokens, and Settings integration exist for Auto-Scroll', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'css', 'reader.css'), 'utf8');
+  const baseCss = fs.readFileSync(path.join(root, 'css', 'base.css'), 'utf8');
   const settingsUi = fs.readFileSync(path.join(root, 'js', 'settingsUI.js'), 'utf8');
 
   for (const id of [
@@ -289,11 +372,16 @@ test('Desktop UI markup, CSS theme tokens, and Settings integration exist for Au
     assert.ok(html.includes(`id="${id}"`), `index.html missing #${id}`);
   }
   assert.ok(html.includes('src="js/autoScroll.js"'));
+  assert.ok(html.includes('src="js/autoScrollState.js"'));
   assert.ok(html.includes('polyline points="7 13 12 18 17 13"'), 'Auto-Scroll button must use double downward chevrons');
   assert.ok(html.includes('polyline points="7 6 12 11 17 6"'), 'Auto-Scroll button must use double downward chevrons');
   assert.ok(!html.includes('id="auto-scroll-btn" title="Auto-Scroll (G)"'), 'Auto-Scroll button must use Auto-Scroll tooltip');
   assert.ok(!html.includes('M12 4v14'), 'Download-style arrow SVG must not be used for Auto-Scroll');
   assert.ok(css.includes('#auto-scroll-bar') && css.includes('var(--reader-theme-surface'));
   assert.ok(css.includes('#auto-scroll-btn[data-autoscroll-state="paused"]'));
+  assert.ok(html.includes('reader-loading-spinner'));
+  assert.ok(!html.includes('loading-book'));
+  assert.ok(css.includes('@media (prefers-reduced-motion: reduce)'));
+  assert.ok(!baseCss.includes('.loading-book'));
   assert.ok(settingsUi.includes('fs-autoscroll-speed') && settingsUi.includes('fs-autoscroll-remember'));
 });

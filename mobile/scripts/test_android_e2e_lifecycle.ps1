@@ -142,8 +142,15 @@ $reinstOut = (adb install $apk) -join " "
 Write-Host "  Reinstall Output: $reinstOut"
 adb shell appops set com.lirune.reader MANAGE_EXTERNAL_STORAGE allow
 $reinstStart = adb shell am start -W -n com.lirune.reader/.MainActivity
-Start-Sleep -Seconds 4
-$reinstPid = (adb shell pidof com.lirune.reader).Trim()
+$reinstPid = ""
+for ($i = 0; $i -lt 10; $i++) {
+    Start-Sleep -Seconds 2
+    $rawPid = adb shell pidof com.lirune.reader 2>$null
+    if ($rawPid) {
+        $reinstPid = ("$rawPid").Trim()
+        if ($reinstPid) { break }
+    }
+}
 Write-Host "  Clean Reinstall PID: $reinstPid"
 if (-not $reinstPid) {
     Write-Error "Application failed to start on fresh reinstallation!"

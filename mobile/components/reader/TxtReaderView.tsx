@@ -67,6 +67,7 @@ interface TxtReaderViewProps {
   onContentTextChange?: (text: string) => void;
   autoScroll?: AutoScrollCommand | null;
   onAutoScrollEvent?: (event: AutoScrollWebViewEvent) => void;
+  onAutoScrollReady?: (ready: boolean) => void;
 }
 
 export function TxtReaderView({
@@ -80,6 +81,7 @@ export function TxtReaderView({
   onContentTextChange,
   autoScroll,
   onAutoScrollEvent,
+  onAutoScrollReady,
 }: TxtReaderViewProps) {
   const [chunkOffsets, setChunkOffsets] = useState<number[]>([]);
   const [currentChunkIndex, setCurrentChunkIndex] = useState<number>(0);
@@ -95,6 +97,12 @@ export function TxtReaderView({
   const offsetsRef = useRef<number[]>([]);
   const fileSizeRef = useRef<number>(0);
   const isMountedRef = useRef(true);
+  const reportScrollReadiness = useCallback(() => {
+    const metrics = scrollMetricsRef.current;
+    onAutoScrollReady?.(
+      metrics.viewportHeight > 0 && metrics.contentHeight > metrics.viewportHeight + 1
+    );
+  }, [onAutoScrollReady]);
 
   const palette = READER_THEMES[settings.theme] || READER_THEMES.night;
   const bookPath = book.filePath || book.uri || '';
@@ -429,9 +437,9 @@ export function TxtReaderView({
   if (isLoading) {
     return (
       <View style={[styles.centered, { backgroundColor: palette.bg }]}>
-        <ActivityIndicator size="large" color={palette.link} />
+        <ActivityIndicator size="small" color={palette.link} />
         <Text style={[styles.loadingText, { color: palette.muted }]}>
-          Preparing text…
+          Opening book...
         </Text>
       </View>
     );
@@ -452,9 +460,11 @@ export function TxtReaderView({
           ref={scrollViewRef}
           onLayout={(e) => {
             scrollMetricsRef.current.viewportHeight = e.nativeEvent.layout.height;
+            reportScrollReadiness();
           }}
           onContentSizeChange={(_w, height) => {
             scrollMetricsRef.current.contentHeight = height;
+            reportScrollReadiness();
           }}
           onScroll={(e) => {
             scrollMetricsRef.current.scrollY = e.nativeEvent.contentOffset.y;

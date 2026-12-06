@@ -98,8 +98,8 @@ export function LiruneBottomTabBar() {
       <View style={styles.tabRow}>
         {BOTTOM_TAB_ITEMS.map((item) => {
           const isActive = isNavRouteActive(item.route, pathname);
-          const iconColor = isActive ? colors.accent : colors.textMuted;
-          const labelColor = isActive ? colors.accent : colors.textSecondary;
+          const iconColor = isActive ? colors.text : colors.textMuted;
+          const labelColor = isActive ? colors.text : colors.textSecondary;
 
           return (
             <TouchableOpacity
@@ -111,7 +111,7 @@ export function LiruneBottomTabBar() {
               accessibilityState={{ selected: isActive }}
               accessibilityLabel={`${item.label} tab`}
             >
-              <View style={styles.iconContainer}>
+              <View style={[styles.iconContainer, { backgroundColor: isActive ? colors.accentSoft : 'transparent' }]}>
                 <Ionicons
                   name={isActive ? item.activeIcon : item.icon}
                   size={20}

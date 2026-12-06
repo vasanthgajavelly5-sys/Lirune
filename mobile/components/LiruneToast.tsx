@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BorderRadius, Spacing, Typography } from '@/theme';
 import { useThemeContext } from '@/theme/ThemeContext';
 
 export interface LiruneToastProps {
@@ -106,13 +107,13 @@ export function LiruneToast({
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    bottom: 32,
+    bottom: Spacing.xl,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 24,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.full,
     borderWidth: 1,
     elevation: 8,
     shadowColor: '#000',
@@ -121,13 +122,13 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     zIndex: 9999,
     maxWidth: '88%',
-    gap: 10,
+    gap: Spacing.sm,
   },
   iconWrap: {
     flexShrink: 0,
   },
   text: {
-    fontSize: 13.5,
+    ...Typography.labelMedium,
     fontWeight: '600',
     letterSpacing: 0.1,
   },

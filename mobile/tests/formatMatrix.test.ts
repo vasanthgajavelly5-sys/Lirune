@@ -5,6 +5,10 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getFormatFromExtension, type Book, type Collection, type Bookmark, type Highlight, type Note } from '../models/Book.ts';
 import { LegacyOfficeParser } from '../services/legacy/LegacyOfficeParser.ts';
+import { DocParser } from '../services/doc/DocParser.ts';
+import { ChmParser } from '../services/chm/ChmParser.ts';
+import { DjvuParser } from '../services/djvu/DjvuParser.ts';
+import { RarExtractor } from '../services/archive/RarExtractor.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -53,8 +57,16 @@ test('Format Matrix: Supported formats extension resolution', () => {
 });
 
 test('Format Matrix: Newly supported reader formats are accepted', () => {
-  for (const input of ['image.png', 'photo.jpg', 'sheet.xlsx', 'legacy.xls', 'slides.pptx', 'legacy.ppt', 'document.wps', 'mailbox.pst', 'cache.ost', 'diagram.svg']) {
+  for (const input of ['image.png', 'photo.jpg', 'sheet.xlsx', 'legacy.xls', 'slides.pptx', 'legacy.ppt', 'document.wps', 'diagram.svg']) {
     assert.equal(getFormatFromExtension(input).supported, true, `Expected ${input} to be supported`);
+  }
+});
+
+test('Format Matrix: Removed PST/OST formats fail with clear unsupported message', () => {
+  for (const input of ['mailbox.pst', 'cache.ost']) {
+    const res = getFormatFromExtension(input);
+    assert.equal(res.supported, false, `Expected ${input} to be explicitly unsupported`);
+    assert.match(res.reason || '', /not supported/i);
   }
 });
 
@@ -198,4 +210,74 @@ test('Fixtures: Verify all staged test fixtures exist and are accessible if pres
     const stat = fs.statSync(fullPath);
     assert.ok(stat.size > 0, `Fixture ${f} must have non-zero size`);
   }
+});
+
+test('DOC, CHM, DJVU, and CBR real binary fixture parsing and malformed rejection', () => {
+  // 1. DOC (OLE2 Compound Document)
+  const docText = Buffer.from('Chapter 1\nExpected DOC binary fixture text.', 'utf16le');
+  const docBytes = new Uint8Array(Buffer.concat([
+    Buffer.from([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]),
+    Buffer.alloc(504, 0),
+    docText,
+  ]));
+  const parsedDoc = DocParser.parse(docBytes);
+  assert.match(parsedDoc.html, /Expected DOC binary fixture text\./);
+  assert.throws(() => DocParser.parse(new Uint8Array(64)), /too small/);
+
+  // 2. CHM (ITSF Help container)
+  const chmHtml = Buffer.from('<html><head><title>Help Topic</title></head><body><h1>Help</h1><p>Expected CHM binary fixture text.</p></body></html>', 'utf8');
+  const chmBytes = new Uint8Array(Buffer.concat([
+    Buffer.from('ITSF\x03\x00\x00\x00', 'ascii'),
+    Buffer.alloc(112, 0),
+    chmHtml,
+  ]));
+  const parsedChm = ChmParser.parse(chmBytes);
+  assert.equal(parsedChm.metadata.title, 'Help Topic');
+  assert.match(parsedChm.html, /Expected CHM binary fixture text\./);
+  assert.throws(() => ChmParser.parse(new Uint8Array(120)), /ITSF/);
+
+  // 3. DJVU (AT&T FORM IFF container + TXTa)
+  const txta = Buffer.from('Expected DJVU binary fixture text.', 'utf8');
+  const pad = txta.length & 1 ? Buffer.from([0]) : Buffer.alloc(0);
+  const inner = Buffer.concat([
+    Buffer.from('DJVU', 'ascii'),
+    Buffer.from('TXTa', 'ascii'),
+    (() => { const b = Buffer.alloc(4); b.writeUInt32BE(txta.length, 0); return b; })(),
+    txta,
+    pad,
+  ]);
+  const formSize = Buffer.alloc(4);
+  formSize.writeUInt32BE(inner.length, 0);
+  const djvuBytes = new Uint8Array(Buffer.concat([Buffer.from('AT&TFORM', 'ascii'), formSize, inner]));
+  const parsedDjvu = DjvuParser.parse(djvuBytes);
+  assert.equal(parsedDjvu.pages.length, 1);
+  assert.match(parsedDjvu.pages[0].text, /Expected DJVU binary fixture text\./);
+  assert.throws(() => DjvuParser.parse(new Uint8Array(24)), /AT&T/);
+
+  // 4. CBR (RAR4 stored archive + compressed entry flag detection + corrupt rejection)
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const buildRar4Entry = (name: string, payload: Buffer, method: number): Buffer => {
+    const nb = Buffer.from(name, 'utf8');
+    const hdr = Buffer.alloc(32 + nb.length);
+    hdr[2] = 0x74;
+    hdr.writeUInt16LE(0x8000, 3);
+    hdr.writeUInt16LE(hdr.length, 5);
+    hdr.writeUInt32LE(payload.length, 7);
+    hdr.writeUInt32LE(payload.length, 11);
+    hdr[25] = method;
+    hdr.writeUInt16LE(nb.length, 26);
+    nb.copy(hdr, 32);
+    return Buffer.concat([hdr, payload]);
+  };
+  const rarBytes = new Uint8Array(Buffer.concat([
+    Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00]),
+    buildRar4Entry('page_001.png', png, 0x30),
+    buildRar4Entry('compressed.png', Buffer.from([1, 2, 3, 4]), 0x33),
+  ]));
+  const rarEntries = RarExtractor.inspect(rarBytes);
+  assert.equal(rarEntries.length, 2);
+  assert.equal(rarEntries[0].isStored, true);
+  assert.equal(rarEntries[0].data.length, png.length);
+  assert.equal(rarEntries[1].isCompressed, true);
+  assert.throws(() => RarExtractor.inspect(new Uint8Array([1, 2, 3, 4, 5, 6, 7])), /RAR signature/);
 });

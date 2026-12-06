@@ -1,7 +1,7 @@
 {
   "name": "lirune",
   "productName": "Lirune Reader",
-  "version": "6.1.0",
+  "version": "6.1.1",
   "description": "A private, open-source Windows EPUB reader",
   "main": "main.js",
   "scripts": {
@@ -63,6 +63,7 @@
     "files": [
       "LICENSE",
       "THIRD_PARTY_NOTICES.md",
+      "licenses/**/*",
       "main.js",
       "preload.js",
       "scripts/storage-contract.js",
@@ -73,7 +74,6 @@
       "node_modules/epubjs/**/*",
       "node_modules/jszip/**/*",
       "node_modules/libarchive-wasm/**/*",
-      "node_modules/pst-parser/**/*",
       "node_modules/msg-parser/**/*",
       "node_modules/utif/**/*",
       "node_modules/libheif-js/**/*",
@@ -342,13 +342,12 @@
     "libheif-js": "^1.23.5",
     "msg-parser": "^1.0.10",
     "pdfjs-dist": "^4.10.38",
-    "pst-parser": "^0.0.7",
     "utif": "^3.1.0",
     "xlsb-parser": "^1.0.0-rc.2"
   },
   "overrides": {
     "@xmldom/xmldom": "^0.8.15",
-    "minimatch": "^11.0.8",
+    "minimatch": "^11.0.10",
     "tar": "^8.1.2",
     "undici": "^7.30.1",
     "node-gyp": {

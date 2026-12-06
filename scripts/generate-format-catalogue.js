@@ -1402,52 +1402,6 @@ const partialFamilies = [
     testReferences: ['fixtures/key/sample.key']
   },
   {
-    id: 'pst',
-    canonicalFamily: 'Outlook Personal Storage',
-    displayName: 'Outlook Personal Storage (PST)',
-    extensions: ['pst'],
-    aliases: [],
-    mimeTypes: ['application/vnd.ms-outlook-pst'],
-    signatureDetection: 'PST magic bytes "!BDN" (0x21 0x42 0x44 0x4E)',
-    category: 'communication',
-    classification: 'partial',
-    platformStatus: {
-      windows: 'partial_extraction_only',
-      android: 'partial_extraction_only'
-    },
-    adapters: { windows: 'PstAdapter', android: 'EmailReaderView' },
-    parserImplementation: { windows: 'PstAdapter (B-Tree table node extractor)', android: 'EmailReaderView' },
-    metadataCapability: 'Root folder descriptor count',
-    coverStrategy: 'Outlook PST archive badge thumbnail',
-    readerCapabilities: { typography: true, zoom: true, paginate: false, scroll: true, toc: true, search: true, annotations: false },
-    securityRequirements: 'Bounded table node traversal to avoid infinite loops on corrupted B-Trees',
-    knownLimitations: 'Proprietary MAPI B-Tree inspection extracts top-level messages only; complex subfolder trees and calendar MAPI objects are partially parsed.',
-    testReferences: ['fixtures/pst/sample.pst']
-  },
-  {
-    id: 'ost',
-    canonicalFamily: 'Outlook Offline Storage',
-    displayName: 'Outlook Offline Storage (OST)',
-    extensions: ['ost'],
-    aliases: [],
-    mimeTypes: ['application/vnd.ms-outlook-ost'],
-    signatureDetection: 'OST magic bytes "!BDN" (0x21 0x42 0x44 0x4E)',
-    category: 'communication',
-    classification: 'partial',
-    platformStatus: {
-      windows: 'partial_extraction_only',
-      android: 'partial_extraction_only'
-    },
-    adapters: { windows: 'PstAdapter', android: 'EmailReaderView' },
-    parserImplementation: { windows: 'PstAdapter', android: 'EmailReaderView' },
-    metadataCapability: 'Root folder descriptor count',
-    coverStrategy: 'Outlook OST cache badge thumbnail',
-    readerCapabilities: { typography: true, zoom: true, paginate: false, scroll: true, toc: true, search: true, annotations: false },
-    securityRequirements: 'Bounded traversal, memory limits',
-    knownLimitations: 'Offline cache table reader with partial folder hierarchy extraction.',
-    testReferences: ['fixtures/ost/sample.ost']
-  },
-  {
     id: 'wps',
     canonicalFamily: 'WPS Document',
     displayName: 'WPS / Microsoft Works Document',

@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { View, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Text } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { READER_WEBVIEW_PROPS, withReaderCsp} from '@/services/security/webviewPolicy';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
@@ -404,7 +404,8 @@ export function HtmlReaderView({
   if (isLoading) {
     return (
       <View style={[styles.centered, { backgroundColor: palette.bg }]}>
-        <ActivityIndicator size="large" color={palette.link} />
+        <ActivityIndicator size="small" color={palette.link} />
+        <Text style={[styles.loadingText, { color: palette.muted }]}>Opening book...</Text>
       </View>
     );
   }
@@ -433,5 +434,9 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
   },
 });

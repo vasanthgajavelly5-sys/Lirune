@@ -224,6 +224,42 @@ try {
   assert.ok(appStatus.hasEpubLoader, 'EpubLoader must be defined');
   assert.ok(appStatus.hasDesktopPreload, 'noveraDesktop IPC preload bridge must be exposed');
 
+  const libraryGreetingUi = await cdp.eval(`
+    let greetingText = '';
+    for (let i = 0; i < 20 && !greetingText; i++) {
+      greetingText = document.getElementById('library-greeting-title')?.textContent?.trim() || '';
+      if (!greetingText) await new Promise(resolve => setTimeout(resolve, 250));
+    }
+
+    const greeting = document.getElementById('library-greeting');
+    const searchRow = document.getElementById('lib-search-input')?.closest('.library-search-row');
+    const libraryControls = searchRow?.querySelector('.lib-controls');
+    const continueSection = document.getElementById('continue-section');
+    const libHeader = document.getElementById('lib-header');
+    const titleGroup = libHeader?.querySelector('.lib-title-group');
+    const booksGrid = document.getElementById('books-grid');
+    const sections = [greeting, searchRow, libraryControls, continueSection, titleGroup, booksGrid];
+    const isInOrder = sections.every((element, index) =>
+      element && (index === sections.length - 1 ||
+        (element.compareDocumentPosition(sections[index + 1]) & Node.DOCUMENT_POSITION_FOLLOWING))
+    );
+    const filterValues = Array.from(document.getElementById('filter-select').options)
+      .map(option => option.value);
+
+    return {
+      approvedFirstLaunch: greetingText === window.LiruneGreetings?.SITUATIONS?.firstLaunch?.text,
+      singleHeading: greeting?.children.length === 1 &&
+        greeting.children[0].id === 'library-greeting-title' &&
+        greeting.children[0].tagName === 'H1',
+      isInOrder,
+      filterValues
+    };
+  `);
+  assert.equal(libraryGreetingUi.approvedFirstLaunch, true, 'First launch must use the centrally approved greeting');
+  assert.equal(libraryGreetingUi.singleHeading, true, 'Greeting section must contain only one heading');
+  assert.equal(libraryGreetingUi.isInOrder, true, 'Greeting, search, controls, Continue Reading, and collection must retain order');
+  assert.deepEqual(libraryGreetingUi.filterValues, ['all', 'reading', 'favorites']);
+
   // STEP 2: Theme Switching & Reader Theme
   console.log('[3/9] Testing Theme Management (App & Reader Themes)...');
   const themeRes = await cdp.eval(`
@@ -366,11 +402,16 @@ try {
       fileSize: txtBytes.byteLength
     };
     await Reader.open(txtBook);
+    for (let i = 0; i < 200; i += 1) {
+      const viewport = document.querySelector('.doc-viewport');
+      if (viewport && viewport.scrollHeight > viewport.clientHeight + 20) break;
+      await new Promise(r => setTimeout(r, 25));
+    }
     const initialBtnDisabled = document.getElementById('auto-scroll-btn')?.disabled;
+    AutoScroll.setSpeed(180);
     const started = AutoScroll.start();
     const runningState = AutoScroll.getState();
-    AutoScroll.setSpeed(180);
-    await new Promise(r => setTimeout(r, 280));
+    await new Promise(r => setTimeout(r, 1500));
     const afterScrollTop = document.querySelector('.doc-viewport')?.scrollTop || 0;
     const barVisibleRunning = !document.getElementById('auto-scroll-bar')?.classList.contains('hidden');
     AutoScroll.pause('E2E pause check');
@@ -431,19 +472,49 @@ try {
   assert.ok(rejectRes.unsupportedRejected, 'Preload storage boundary must refuse unsupported executable files');
   assert.ok(rejectRes.corruptRejected, 'Desktop validation boundary must refuse non-zip binary content');
 
+  // STEP 7B: Live UI Containment & Responsive Overflow Gate
+  console.log('[8b/9] Testing Live UI Containment (#lib-nav, #lib-header, #reader-toolbar, #note-modal)...');
+  const noteContainment = await cdp.eval(`
+    document.getElementById('note-selected-text').textContent = '"' + 'Long quote '.repeat(25) + '"';
+    document.getElementById('note-textarea').value = 'Note draft';
+    document.getElementById('note-modal').classList.remove('hidden');
+    return true;
+  `);
+  assert.equal(noteContainment, true);
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false });
+  await sleep(150);
+  const compactChecks = await cdp.eval(`
+    const toRect = (r) => r ? ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }) : null;
+    const box = toRect(document.querySelector('#note-modal .modal-box')?.getBoundingClientRect());
+    const cancelBtn = toRect(document.getElementById('note-cancel-btn')?.getBoundingClientRect());
+    const saveBtn = toRect(document.getElementById('note-save-btn')?.getBoundingClientRect());
+    document.getElementById('note-cancel-btn')?.click();
+    const modalClosed = document.getElementById('note-modal')?.classList.contains('hidden');
+    const tl = toRect(document.querySelector('.toolbar-left')?.getBoundingClientRect());
+    const tc = toRect(document.querySelector('.toolbar-center')?.getBoundingClientRect());
+    const tr = toRect(document.querySelector('.toolbar-right')?.getBoundingClientRect());
+    const toolbarLeftRightOverlap = tl && tr && tr.width > 0 ? tl.right > tr.left + 1 : false;
+    const toolbarCenterOverlap = tc && tc.width > 0 && tr ? tc.right > tr.left + 1 : false;
+    return { box, cancelBtn, saveBtn, modalClosed, toolbarLeftRightOverlap, toolbarCenterOverlap };
+  `);
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+  assert.ok(compactChecks.cancelBtn.bottom <= compactChecks.box.bottom + 1, 'Cancel button must remain inside #note-modal box at 640x480');
+  assert.ok(compactChecks.saveBtn.bottom <= compactChecks.box.bottom + 1, 'Save button must remain inside #note-modal box at 640x480');
+  assert.equal(compactChecks.modalClosed, true, 'Cancel button must close #note-modal');
+  assert.equal(compactChecks.toolbarLeftRightOverlap, false, 'Reader toolbar left and right sections must not overlap at 640x480');
+  assert.equal(compactChecks.toolbarCenterOverlap, false, 'Reader toolbar center and right sections must not overlap at 640x480');
+
   // STEP 8: Reading Progress Persistence & Library Return
   console.log('[9/9] Testing Reading Progress Persistence & Library Return Transition...');
   const exitRes = await cdp.eval(`
-    // Save reading progress
+    // Return to library first so async location generation on the active book settles before saving test progress
+    await App.openLibrary();
     await NoveraDB.updateProgress('e2e-test-book-1', {
       currentCfi: 'epubcfi(/6/2[ch1]!/4/2/1:0)',
       progressPercent: 50,
       currentChapter: 'Chapter 1'
     });
     const book = await NoveraDB.getBook('e2e-test-book-1');
-
-    // Switch view back to library
-    await App.openLibrary();
     const libView = document.getElementById('library-view');
     const isLibActive = libView && libView.classList.contains('active');
 

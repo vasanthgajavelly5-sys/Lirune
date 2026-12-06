@@ -2,7 +2,7 @@ name: 'Dependency Review'
 
 on:
   pull_request:
-    branches: [ main, android, lirune-store-home ]
+    branches: [ main, android, lirune-store-home, feature/ios-support ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

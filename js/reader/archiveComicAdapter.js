@@ -19,6 +19,29 @@ const ArchiveComicAdapter = (() => {
 
     async buildSections() {
       const bytes = await this.loadBytes();
+      const desktopApi = typeof window !== 'undefined' ? (window.liruneDesktop || window.noveraDesktop) : null;
+      if (desktopApi?.extractRarArchive) {
+        const res = await desktopApi.extractRarArchive(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+        if (!res?.success) throw new Error(res?.error || `Could not read ${this.formatLabel}.`);
+        const pages = [];
+        for (const entry of res.entries || []) {
+          const name = String(entry.name || '');
+          const ext = name.split('.').pop()?.toLowerCase() || '';
+          const mime = IMAGE_MIMES[ext];
+          if (!mime || !entry.buffer) continue;
+          const data = entry.buffer instanceof Uint8Array ? entry.buffer : new Uint8Array(entry.buffer);
+          pages.push({
+            id: `page-${pages.length + 1}`,
+            label: name,
+            depth: 0,
+            html: `<figure class="comic-page"><figcaption>${escapeHtml(name)}</figcaption><img src="data:${mime};base64,${toBase64(data)}" alt="${escapeHtml(name)}"></figure>`
+          });
+          if (pages.length >= 2000) break;
+        }
+        if (!pages.length) throw new Error(`This ${this.formatLabel} contains no readable image pages.`);
+        return pages;
+      }
+
       const archiveModule = await import('../../node_modules/libarchive-wasm/dist/index.js');
       const wasm = await archiveModule.libarchiveWasm();
       const reader = new archiveModule.ArchiveReader(wasm, new Int8Array(bytes));

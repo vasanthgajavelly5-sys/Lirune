@@ -14,6 +14,7 @@ import {
   Animated,
   useWindowDimensions,
   BackHandler,
+  ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, usePathname } from 'expo-router';
@@ -225,7 +226,7 @@ function LiruneSlideDrawer({
   isOpen: boolean;
   onClose: () => void;
 }) {
-  const { colors, scheme, toggleScheme } = useThemeContext();
+  const { colors, scheme, appTheme, setAppThemeMode, toggleScheme } = useThemeContext();
   const isDark = scheme === 'dark';
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -320,11 +321,7 @@ function LiruneSlideDrawer({
                 style={[
                   styles.navItem,
                   {
-                    backgroundColor: isActive
-                      ? isDark
-                        ? 'rgba(238, 236, 248, 0.12)'
-                        : 'rgba(76, 70, 102, 0.1)'
-                      : 'transparent',
+                    backgroundColor: isActive ? colors.accentSoft : 'transparent',
                     borderColor: isActive ? colors.accent : 'transparent',
                   },
                 ]}
@@ -346,7 +343,7 @@ function LiruneSlideDrawer({
                   <Ionicons
                     name={isActive ? item.activeIcon : item.icon}
                     size={20}
-                    color={isActive ? colors.accent : colors.textSecondary}
+                    color={isActive ? colors.text : colors.textSecondary}
                   />
                 </View>
                 <Text
@@ -375,9 +372,15 @@ function LiruneSlideDrawer({
           {/* Windows-style Sliding Theme Switch */}
           <View style={[styles.themeSwitchRow, { backgroundColor: colors.surfaceElevated }]}>
             <Text style={[styles.themeRowLabel, { color: colors.textSecondary }]}>
-              {isDark ? 'Dark Theme' : 'Light Theme'}
+              {appTheme === 'system' ? 'System Theme' : isDark ? 'Dark Theme' : 'Light Theme'}
             </Text>
-            <AppThemeSwitch isDark={isDark} onToggle={toggleScheme} colors={colors} />
+            <AppThemeSwitch
+              isDark={isDark}
+              appTheme={appTheme}
+              onToggle={toggleScheme}
+              onSelectTheme={setAppThemeMode}
+              colors={colors}
+            />
           </View>
         </View>
       </Animated.View>
@@ -389,7 +392,7 @@ function LiruneSlideDrawer({
  * Persistent Side Rail for wide screens / tablets
  */
 function LiruneSideRail() {
-  const { colors, scheme, toggleScheme } = useThemeContext();
+  const { colors, scheme, appTheme, setAppThemeMode, toggleScheme } = useThemeContext();
   const isDark = scheme === 'dark';
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -421,7 +424,11 @@ function LiruneSideRail() {
       </View>
 
       {/* Nav Buttons */}
-      <View style={styles.railNavList}>
+      <ScrollView
+        style={styles.railNavScroll}
+        contentContainerStyle={styles.railNavList}
+        showsVerticalScrollIndicator={false}
+      >
         {NAV_ITEMS.map((item) => {
           const isActive = isNavRouteActive(item.route, pathname);
 
@@ -431,11 +438,7 @@ function LiruneSideRail() {
               style={[
                 styles.railNavItem,
                 {
-                  backgroundColor: isActive
-                    ? isDark
-                      ? 'rgba(238, 236, 248, 0.12)'
-                      : 'rgba(76, 70, 102, 0.1)'
-                    : 'transparent',
+                  backgroundColor: isActive ? colors.accentSoft : 'transparent',
                   borderColor: isActive ? colors.accent : 'transparent',
                 },
               ]}
@@ -446,7 +449,7 @@ function LiruneSideRail() {
               <Ionicons
                 name={isActive ? item.activeIcon : item.icon}
                 size={22}
-                color={isActive ? colors.accent : colors.textSecondary}
+                color={isActive ? colors.text : colors.textSecondary}
               />
               <Text
                 style={[
@@ -462,11 +465,18 @@ function LiruneSideRail() {
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
 
       {/* Bottom Rail Actions */}
       <View style={styles.railBottom}>
-        <AppThemeSwitch isDark={isDark} onToggle={toggleScheme} colors={colors} compact />
+        <AppThemeSwitch
+          isDark={isDark}
+          appTheme={appTheme}
+          onToggle={toggleScheme}
+          onSelectTheme={setAppThemeMode}
+          colors={colors}
+          compact
+        />
       </View>
     </View>
   );
@@ -481,8 +491,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   menuButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -630,12 +640,17 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
+    marginBottom: 12,
+    flexShrink: 0,
+  },
+  railNavScroll: {
+    flex: 1,
+    minHeight: 0,
+    width: '100%',
   },
   railNavList: {
-    flex: 1,
-    gap: 12,
-    width: '100%',
+    gap: 10,
+    paddingBottom: 12,
     alignItems: 'center',
   },
   railNavItem: {
@@ -653,6 +668,8 @@ const styles = StyleSheet.create({
   },
   railBottom: {
     gap: 12,
+    paddingTop: 8,
+    flexShrink: 0,
     alignItems: 'center',
   },
   railIconBtn: {

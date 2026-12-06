@@ -22,6 +22,11 @@ Thank you for helping improve Lirune Reader, a private, open-source Windows EPUB
 - Run `npm run check:modernization` and report any platform checks that are
   `NOT TESTED`.
 - Do not commit private books, personal data, credentials, build secrets, or generated user storage.
+- Do not introduce third-party dependencies, assets, or copied snippets lacking a clear GPL-3.0-compatible open-source license and documented attribution.
+
+## Contribution Licensing (`GPL-3.0-only`)
+
+Unless otherwise expressly agreed in writing, all contributions submitted to this repository (including code, configuration, and documentation) remain copyright of their respective authors per `COPYRIGHT.md` and are contributed for redistribution under the project's GNU General Public License v3.0 only (`GPL-3.0-only`, see `LICENSE`), consistent with inbound=outbound licensing. Note that project name, logo, and branding rights remain subject to `TRADEMARK.md`.
 
 ## Pull Requests
 

@@ -151,21 +151,60 @@ const ThemeManager = (() => {
       NoveraDB.setPref('appTheme', themeName);
     }
 
+    syncAppThemeControls();
+    syncAppThemeSwitch();
+    // Re-evaluate surface-contrast accent text when switching between light and dark mode.
+    applyAccent(document.documentElement.style.getPropertyValue('--accent') || DEFAULT_ACCENT, false);
+    window.dispatchEvent(new CustomEvent('lirune:appthemechange', { detail: { theme: themeName } }));
+    window.dispatchEvent(new CustomEvent('novera:appthemechange', { detail: { theme: themeName } }));
+  }
+
+  function getAppThemeMode() {
+    const followSystem = typeof AppPrefs !== 'undefined' && AppPrefs.getAll?.().followSystemTheme === true;
+    return followSystem ? 'system' : currentAppTheme;
+  }
+
+  function syncAppThemeControls() {
+    const mode = getAppThemeMode();
     document.querySelectorAll('[data-app-theme]').forEach(control => {
-      const isActive = control.dataset.appTheme === themeName;
+      const isActive = control.dataset.appTheme === mode;
       control.classList.toggle('active', isActive);
       control.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
-    const themeSwitch = document.getElementById('app-theme-switch');
-    if (themeSwitch) {
-      const isDark = themeName === 'dark';
-      themeSwitch.dataset.state = themeName;
-      themeSwitch.setAttribute('aria-checked', isDark ? 'true' : 'false');
-      themeSwitch.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+    const followSwitch = document.getElementById('fs-follow-system');
+    if (followSwitch) {
+      followSwitch.setAttribute('aria-checked', mode === 'system' ? 'true' : 'false');
     }
-    syncReaderPanels();
-    window.dispatchEvent(new CustomEvent('lirune:appthemechange', { detail: { theme: themeName } }));
-    window.dispatchEvent(new CustomEvent('novera:appthemechange', { detail: { theme: themeName } }));
+  }
+
+  function syncAppThemeSwitch() {
+    const themeSwitch = document.getElementById('app-theme-switch');
+    const mode = getAppThemeMode();
+    syncAppThemeControls();
+    if (!themeSwitch) return;
+    themeSwitch.dataset.state = mode;
+    themeSwitch.querySelectorAll('[data-theme-mode]').forEach(btn => {
+      const active = btn.dataset.themeMode === mode;
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+    try { localStorage.setItem('lirune-app-theme-mode', mode); } catch (_) {}
+  }
+
+  function setAppThemeMode(mode) {
+    if (mode === 'system') {
+      if (typeof AppPrefs !== 'undefined' && typeof AppPrefs.set === 'function') {
+        AppPrefs.set({ followSystemTheme: true });
+      }
+      const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      setAppTheme(isDark ? 'dark' : 'light', false);
+      syncAppThemeSwitch();
+      return;
+    }
+    const target = mode === 'dark' ? 'dark' : 'light';
+    if (typeof AppPrefs !== 'undefined' && AppPrefs.getAll?.().followSystemTheme && typeof AppPrefs.set === 'function') {
+      AppPrefs.set({ followSystemTheme: false });
+    }
+    setAppTheme(target);
   }
 
   function normalizeAccent(value) {
@@ -177,32 +216,63 @@ const ThemeManager = (() => {
     return [parseInt(value.slice(0, 2), 16), parseInt(value.slice(2, 4), 16), parseInt(value.slice(4, 6), 16)];
   }
 
-  function applyAccent(value, shouldPersist = true) {
+  function computeAccentText(accentHex, surfaceTheme) {
+    const isLight = surfaceTheme !== 'dark';
+    const bgHex = isLight ? '#FFFFFF' : '#171C24';
+    if (contrastRatio(accentHex, bgHex) >= 4.2) return accentHex;
+    const targetHex = isLight ? '#11151B' : '#FFFFFF';
+    for (let step = 0.2; step <= 0.85; step += 0.15) {
+      const candidate = mixHex(accentHex, targetHex, step);
+      if (contrastRatio(candidate, bgHex) >= 4.2) return candidate;
+    }
+    return isLight ? '#11151B' : '#FFFFFF';
+  }
+
+  function applyAccent(value, shouldPersist = true, flushPersist = false) {
     const accent = normalizeAccent(value);
     const [red, green, blue] = accentRgb(accent);
     const luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
     const foreground = luminance > 0.62 ? '#11151B' : '#FFFFFF';
+    const accentText = computeAccentText(accent, currentAppTheme);
     const hover = `rgb(${Math.min(255, red + 18)},${Math.min(255, green + 18)},${Math.min(255, blue + 18)})`;
     const active = `rgb(${Math.max(0, red - 24)},${Math.max(0, green - 24)},${Math.max(0, blue - 24)})`;
-    const root = document.documentElement;
-    root.style.setProperty('--accent', accent);
-    root.style.setProperty('--accent-hover', hover);
-    root.style.setProperty('--accent-active', active);
-    // --accent-text is always a legible foreground that can be placed on top
-    // of an accent-coloured surface; it is never the raw accent hex.
-    root.style.setProperty('--accent-text', foreground);
-    root.style.setProperty('--text-on-accent', foreground);
-    root.style.setProperty('--gradient-accent', accent);
-    root.style.setProperty('--gradient-accent-soft', `rgba(${red},${green},${blue},0.08)`);
-    root.style.setProperty('--border-accent', `rgba(${red},${green},${blue},0.48)`);
-    root.style.setProperty('--accent-subtle', `rgba(${red},${green},${blue},0.13)`);
-    root.style.setProperty('--accent-subtle-h', `rgba(${red},${green},${blue},0.22)`);
-    root.style.setProperty('--accent-glow', `rgba(${red},${green},${blue},0.08)`);
-    root.style.setProperty('--accent-glow-strong', `rgba(${red},${green},${blue},0.12)`);
+    const tokens = {
+      '--accent': accent,
+      '--accent-hover': hover,
+      '--accent-active': active,
+      // --accent-text adapts for legible text on surfaces; --text-on-accent sits on filled accent controls.
+      '--accent-text': accentText,
+      '--text-on-accent': foreground,
+      '--gradient-accent': accent,
+      '--gradient-accent-soft': `rgba(${red},${green},${blue},0.08)`,
+      '--border-accent': `rgba(${red},${green},${blue},0.48)`,
+      '--accent-subtle': `rgba(${red},${green},${blue},0.13)`,
+      '--accent-subtle-h': `rgba(${red},${green},${blue},0.22)`,
+      '--accent-glow': `rgba(${red},${green},${blue},0.08)`,
+      '--accent-glow-strong': `rgba(${red},${green},${blue},0.12)`
+    };
+    const targets = [document.documentElement, document.body].filter(el => el && el.style);
+    for (const target of targets) {
+      for (const [prop, val] of Object.entries(tokens)) {
+        target.style.setProperty(prop, val);
+      }
+    }
     const input = document.getElementById('app-accent-color');
     if (input) input.value = accent;
+    const hexInput = document.getElementById('app-accent-hex');
+    if (hexInput && document.activeElement !== hexInput) hexInput.value = accent;
+    document.querySelectorAll('[data-accent-swatch]').forEach(btn => {
+      const isMatch = normalizeAccent(btn.dataset.accentSwatch) === accent && /^#[0-9a-f]{6}$/i.test(btn.dataset.accentSwatch || '');
+      btn.classList.toggle('active', isMatch);
+      btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+    });
     syncReaderPanels();
-    if (shouldPersist) persist('accentColor', accent);
+    if (flushPersist) {
+      clearTimeout(persistTimer);
+      NoveraDB.setPref('accentColor', accent);
+    } else if (shouldPersist) {
+      persist('accentColor', accent);
+    }
   }
 
   function hexToRgb(hex) {
@@ -363,10 +433,11 @@ const ThemeManager = (() => {
       : !!document.body?.classList?.contains('reader-open');
     const colors = getThemeColors(currentReaderTheme);
     const readerView = document.getElementById('reader-view');
-    const targets = [...READER_PANEL_IDS.map(id => document.getElementById(id)), readerView].filter(Boolean);
+    const panelEls = READER_PANEL_IDS.map(id => document.getElementById(id)).filter(Boolean);
+    const targets = [...panelEls, readerView].filter(Boolean);
 
     if (!readerActive) {
-      for (const el of targets) clearReaderPanelTheme(el);
+      for (const el of panelEls) clearReaderPanelTheme(el);
       return;
     }
 
@@ -454,9 +525,16 @@ const ThemeManager = (() => {
 
   function bindUIEvents() {
     document.addEventListener('click', (e) => {
+      const themeModeBtn = e.target.closest('[data-theme-mode]');
+      if (themeModeBtn && themeModeBtn.dataset.themeMode) {
+        setAppThemeMode(themeModeBtn.dataset.themeMode);
+        return;
+      }
       const themeSwitch = e.target.closest('#app-theme-switch');
       if (themeSwitch) {
-        setAppTheme(currentAppTheme === 'dark' ? 'light' : 'dark');
+        const cur = getAppThemeMode();
+        const next = cur === 'light' ? 'system' : cur === 'system' ? 'dark' : 'light';
+        setAppThemeMode(next);
         return;
       }
       const preset = e.target.closest('.theme-preset');
@@ -471,17 +549,48 @@ const ThemeManager = (() => {
       }
       const resetAccent = e.target.closest('#reset-accent-btn');
       if (resetAccent) {
-        applyAccent(DEFAULT_ACCENT);
+        applyAccent(DEFAULT_ACCENT, true, true);
+        if (typeof Utils !== 'undefined' && typeof Utils.toast === 'function') Utils.toast('Accent reset to Lirune default', 'info');
+        return;
+      }
+      const confirmAccent = e.target.closest('#confirm-accent-btn');
+      if (confirmAccent) {
+        const hexInput = document.getElementById('app-accent-hex');
+        const pickerInput = document.getElementById('app-accent-color');
+        const raw = (hexInput?.value || pickerInput?.value || '').trim();
+        const normalizedRaw = /^#[0-9a-f]{6}$/i.test(raw) ? raw : (/^[0-9a-f]{6}$/i.test(raw) ? `#${raw}` : null);
+        if (!normalizedRaw) {
+          if (typeof Utils !== 'undefined' && typeof Utils.toast === 'function') Utils.toast('Enter a valid 6-digit hex color like #426F86.', 'info');
+          return;
+        }
+        applyAccent(normalizedRaw, true, true);
+        if (typeof Utils !== 'undefined' && typeof Utils.toast === 'function') Utils.toast('Application accent applied', 'success');
+        return;
+      }
+      const accentSwatch = e.target.closest('[data-accent-swatch]');
+      if (accentSwatch && accentSwatch.dataset.accentSwatch) {
+        applyAccent(accentSwatch.dataset.accentSwatch, true, true);
         return;
       }
       const appPreset = e.target.closest('[data-app-theme]');
-      if (appPreset && appPreset.dataset.appTheme) setAppTheme(appPreset.dataset.appTheme);
+      if (appPreset && appPreset.dataset.appTheme) setAppThemeMode(appPreset.dataset.appTheme);
     });
-    document.addEventListener('input', (e) => {
+    const handleColorEvent = (e) => {
       const input = e.target.closest('[data-custom-color]');
       if (input) setCustomColor(input.dataset.customColor, input.value);
-      if (e.target.id === 'app-accent-color') applyAccent(e.target.value);
-    });
+      if (e.target.id === 'app-accent-color') {
+        const hexInput = document.getElementById('app-accent-hex');
+        if (hexInput) hexInput.value = normalizeAccent(e.target.value);
+        applyAccent(e.target.value, true, e.type === 'change');
+      }
+      if (e.target.id === 'app-accent-hex') {
+        const raw = e.target.value.trim();
+        const candidate = /^#[0-9a-f]{6}$/i.test(raw) ? raw : (/^[0-9a-f]{6}$/i.test(raw) ? `#${raw}` : null);
+        if (candidate) applyAccent(candidate, true, e.type === 'change');
+      }
+    };
+    document.addEventListener('input', handleColorEvent);
+    document.addEventListener('change', handleColorEvent);
   }
 
   function getAppTheme() {
@@ -495,6 +604,9 @@ const ThemeManager = (() => {
   return {
     init,
     setAppTheme,
+    setAppThemeMode,
+    getAppThemeMode,
+    syncAppThemeSwitch,
     setReaderTheme,
     syncReaderPanels,
     getAppTheme,

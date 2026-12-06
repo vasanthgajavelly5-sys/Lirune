@@ -48,7 +48,7 @@ export const Card = React.forwardRef<React.ElementRef<typeof Pressable>, CardPro
       <Pressable
         ref={ref}
         style={[
-          { borderRadius: 16, overflow: 'hidden' },
+          { borderRadius: theme.borderRadius.xl, overflow: 'hidden' },
           variantStyles[variant],
           paddingStylesMap[padding],
           style,

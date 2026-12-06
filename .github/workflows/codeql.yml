@@ -2,9 +2,9 @@ name: CodeQL Analysis
 
 on:
   push:
-    branches: [ main, android, lirune-store-home ]
+    branches: [ main, android, lirune-store-home, feature/ios-support ]
   pull_request:
-    branches: [ main, android, lirune-store-home ]
+    branches: [ main, android, lirune-store-home, feature/ios-support ]
   schedule:
     - cron: '30 2 * * 1' # Every Monday at 02:30 UTC
   workflow_dispatch:

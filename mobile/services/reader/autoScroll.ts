@@ -5,6 +5,10 @@
  * compatibility rules, and single-loop WebView animation script generator.
  */
 
+import AutoScrollState from '../../../js/autoScrollState.js';
+
+export const toggleAutoScrollStatus = AutoScrollState.toggleAutoScrollStatus;
+
 export const MIN_AUTO_SCROLL_SPEED = 10;
 export const MAX_AUTO_SCROLL_SPEED = 300;
 export const DEFAULT_AUTO_SCROLL_SPEED = 55;
@@ -20,11 +24,9 @@ export interface AutoScrollCommand {
   revision: number;
 }
 
-export interface AutoScrollWebViewEvent {
-  type: 'autoScrollState';
-  status: 'paused' | 'ended';
-  reason?: string;
-}
+export type AutoScrollWebViewEvent =
+  | { type: 'autoScrollState'; status: 'paused' | 'ended'; reason?: string }
+  | { type: 'autoScrollReady'; ready: boolean };
 
 export interface AutoScrollCapability {
   supported: boolean;
@@ -32,14 +34,14 @@ export interface AutoScrollCapability {
 }
 
 const NON_SCROLLABLE_FORMATS: Record<string, string> = {
-  pdf: 'PDF uses page-by-page viewing on Android.',
+  pdf: 'PDF uses page-by-page viewing.',
   djvu: 'DjVu uses page-by-page viewing.',
-  cbz: 'Comic reader uses page-by-page viewing on Android.',
-  cbt: 'Comic reader uses page-by-page viewing on Android.',
-  cbr: 'Comic reader uses page-by-page viewing on Android.',
-  cb7: 'Comic reader uses page-by-page viewing on Android.',
-  zip: 'Comic archive uses page-by-page viewing on Android.',
-  rar: 'Comic archive uses page-by-page viewing on Android.',
+  cbz: 'Comic reader uses page-by-page viewing.',
+  cbt: 'Comic reader uses page-by-page viewing.',
+  cbr: 'Comic reader uses page-by-page viewing.',
+  cb7: 'Comic reader uses page-by-page viewing.',
+  zip: 'Comic archive uses page-by-page viewing.',
+  rar: 'Comic archive uses page-by-page viewing.',
   jpg: 'Single-image view does not scroll vertically.',
   png: 'Single-image view does not scroll vertically.',
   webp: 'Single-image view does not scroll vertically.',
@@ -84,7 +86,7 @@ export function computeReducedMotionStepIntervalMs(speedPxPerSec: number, stepPx
   return Math.max(250, Math.min(12000, Math.round((safeStep / safeSpeed) * 1000)));
 }
 
-export function getAndroidAutoScrollCapability(
+export function getMobileAutoScrollCapability(
   format: string | undefined,
   flow: 'paginated' | 'scrolled'
 ): AutoScrollCapability {
@@ -120,7 +122,8 @@ export function buildWebViewAutoScrollScript(command: AutoScrollCommand): string
           timerId: null,
           carry: 0,
           lastTs: null,
-          touchStartY: null
+          touchStartY: null,
+          lastReady: null
         };
         function postState(status, reason) {
           try {
@@ -129,6 +132,18 @@ export function buildWebViewAutoScrollScript(command: AutoScrollCommand): string
                 type: 'autoScrollState',
                 status: status,
                 reason: reason || ''
+              }));
+            }
+          } catch (e) {}
+        }
+        function postReady(ready) {
+          if (state.lastReady === ready) return;
+          state.lastReady = ready;
+          try {
+            if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                type: 'autoScrollReady',
+                ready: ready
               }));
             }
           } catch (e) {}
@@ -142,6 +157,9 @@ export function buildWebViewAutoScrollScript(command: AutoScrollCommand): string
           var docEl = document.documentElement;
           var h = Math.max(docEl ? docEl.scrollHeight : 0, document.body ? document.body.scrollHeight : 0);
           return Math.max(0, h - (window.innerHeight || 0));
+        }
+        function reportReadiness() {
+          postReady(docMaxScroll() > 1);
         }
         function stopAtEnd() {
           cancelLoop();
@@ -217,7 +235,27 @@ export function buildWebViewAutoScrollScript(command: AutoScrollCommand): string
           var sel = window.getSelection ? String(window.getSelection() || '').trim() : '';
           if (sel.length > 0) pauseLocal('Paused while selecting text');
         });
+        window.addEventListener('resize', reportReadiness, { passive: true });
+        document.addEventListener('load', reportReadiness, true);
+        if (typeof MutationObserver !== 'undefined') {
+          var mutationObserver = new MutationObserver(reportReadiness);
+          if (document.documentElement) {
+            mutationObserver.observe(document.documentElement, {
+              childList: true,
+              subtree: true,
+              characterData: true
+            });
+          }
+          state.mutationObserver = mutationObserver;
+        }
+        if (typeof ResizeObserver !== 'undefined') {
+          var resizeObserver = new ResizeObserver(reportReadiness);
+          if (document.documentElement) resizeObserver.observe(document.documentElement);
+          if (document.body) resizeObserver.observe(document.body);
+          state.resizeObserver = resizeObserver;
+        }
         window.__liruneAutoScroll = {
+          reportReadiness: reportReadiness,
           apply: function (next) {
             var prevStatus = state.status;
             var prevReduced = state.reducedMotion;
@@ -238,6 +276,7 @@ export function buildWebViewAutoScrollScript(command: AutoScrollCommand): string
         };
       }
       window.__liruneAutoScroll.apply(cmd);
+      window.__liruneAutoScroll.reportReadiness();
     })(${payload}); true;
   `;
 }

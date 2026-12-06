@@ -5,7 +5,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Stack, usePathname, useRouter } from 'expo-router';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
 
@@ -40,6 +40,27 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
   }, [pathname]);
   const { loadSettings, isLoaded: settingsLoaded } = useSettingsStore();
   const { loadLibrary, hasLoaded: libraryLoaded } = useLibraryStore();
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const webDoc = (globalThis as {
+      document?: {
+        getElementById?: (id: string) => unknown;
+        createElement?: (tag: string) => { id: string; textContent: string };
+        head?: { appendChild?: (node: unknown) => void };
+      };
+    }).document;
+    if (!webDoc?.getElementById || !webDoc.createElement || !webDoc.head?.appendChild) return;
+    if (webDoc.getElementById('lirune-web-focus-reset')) return;
+    const style = webDoc.createElement('style');
+    style.id = 'lirune-web-focus-reset';
+    style.textContent = [
+      '* { -webkit-tap-highlight-color: transparent; }',
+      'input:focus, input:focus-visible, textarea:focus, textarea:focus-visible, select:focus, select:focus-visible { outline: none; }',
+      ':focus:not(:focus-visible) { outline: none; }',
+    ].join('\n');
+    webDoc.head.appendChild(style);
+  }, []);
 
   useEffect(() => {
     void loadSettings();
@@ -251,6 +272,7 @@ function ThemedStack() {
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="legal-notices" options={{ headerShown: false }} />
       <Stack.Screen
         name="reader"
         options={{

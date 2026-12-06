@@ -2,9 +2,9 @@ name: Gitleaks Secret Scan
 
 on:
   push:
-    branches: [ main, android, lirune-store-home ]
+    branches: [ main, android, lirune-store-home, feature/ios-support ]
   pull_request:
-    branches: [ main, android, lirune-store-home ]
+    branches: [ main, android, lirune-store-home, feature/ios-support ]
   schedule:
     - cron: '0 3 * * 1' # Every Monday at 03:00 UTC
   workflow_dispatch:

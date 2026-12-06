@@ -13,7 +13,6 @@ import { Book, ReaderSettings, SearchResult } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { getCssFontFamily } from '@/theme/Typography';
 import { EmailParser, ParsedEmailArchive } from '@/services/email/EmailParser';
-import { PstParser } from '@/services/email/PstParser';
 import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
 import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
@@ -63,13 +62,7 @@ export function EmailReaderView({
 
         let result: ParsedEmailArchive;
         if (ext === 'pst' || ext === 'ost') {
-          const base64 = await FileSystem.readAsStringAsync(filePath, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
-          const binStr = atob(base64);
-          const bytes = new Uint8Array(binStr.length);
-          for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-          result = PstParser.parse(bytes);
+          throw new Error('Outlook PST and OST archives are not supported in Lirune Reader.');
         } else if (ext === 'mbox') {
           const content = await FileSystem.readAsStringAsync(filePath, {
             encoding: FileSystem.EncodingType.UTF8,

@@ -50,7 +50,7 @@ Auto-Scroll provides continuous, elapsed-time-based vertical scrolling for comfo
 | **Presentations (`pptx`, `odp`, etc.)** | `PresentationAdapter` | `PresentationReaderView` | `.doc-viewport` / WebView `window` | **Yes / Yes** | Scrolls slide stack vertically. |
 | **iWork (`pages`, `numbers`, `key`)** | `IWorkAdapter` | `IWorkReaderView` | `.doc-viewport` / WebView `window` | **Yes / Yes** | Scrolls preview/content stream vertically. |
 | **XPS / OXPS** | `XpsAdapter` | `XpsReaderView` | `.doc-viewport` / WebView `window` | **Yes / Yes** | Scrolls page stream vertically. |
-| **Email & PIM (`eml`, `msg`, `mbox`, `mht`, `pst`, `ost`, `vcf`, `ics`)** | `MsgAdapter`, `PstAdapter`, `ExpansionAdapters` | `EmailReaderView`, `VCardCalendarReaderView` | `.doc-viewport` / WebView `window` | **Yes / Yes** | Scrolls messages/entries vertically. |
+| **Email & PIM (`eml`, `msg`, `mbox`, `mht`, `vcf`, `ics`)** | `MsgAdapter`, `ExpansionAdapters` | `EmailReaderView`, `VCardCalendarReaderView` | `.doc-viewport` / WebView `window` | **Yes / Yes** | Scrolls messages/entries vertically (`pst`/`ost` explicitly unsupported). |
 | **Structured Text (`json`, `xml`, `yaml`, `log`)** | `ExpansionAdapters` | `StructuredTextReaderView` | `.doc-viewport` / WebView `window` | **Yes / Yes** | Works with both formatted tree and minified views. |
 | **Images (`jpg`, `png`, `webp`, `svg`, `heic`, etc.)** | `ImageAdapter` | `ImageReaderView` | Single image container | **Disabled / Disabled** | Fixed single image has no continuous vertical document scroll. |
 

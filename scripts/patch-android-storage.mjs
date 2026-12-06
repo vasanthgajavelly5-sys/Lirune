@@ -50,7 +50,7 @@ object FormatRegistry {
         "ods", "odp",
         "csv", "tsv", "json", "yaml", "yml", "xml", "log", "ics", "vcf", "eml", "mbox", "mht", "mhtml",
         "jpg", "jpeg", "png", "webp", "gif", "bmp", "svg", "tiff", "tif", "avif", "heic", "heif",
-        "xps", "oxps", "wps", "msg", "pst", "ost", "pages", "numbers", "key"
+        "xps", "oxps", "wps", "msg", "pages", "numbers", "key"
     )
 
     val BLOCKED_EXTENSIONS = setOf(
@@ -65,7 +65,7 @@ object FormatRegistry {
         "ods", "odp",
         "csv", "tsv", "json", "yaml", "yml", "xml", "log", "ics", "vcf", "eml", "mbox", "mht", "mhtml",
         "jpg", "jpeg", "png", "webp", "bmp", "gif", "svg", "tiff", "tif", "avif", "heic", "heif",
-        "xps", "oxps", "wps", "msg", "pst", "ost", "pages", "numbers", "key", "zip", "rar", "7z"
+        "xps", "oxps", "wps", "msg", "pages", "numbers", "key", "zip", "rar", "7z"
     )
 
     fun isSupported(format: String): Boolean {

@@ -1077,12 +1077,8 @@ export function PdfReaderView({
 
       {isLoading && (
         <View style={[styles.loadingOverlay, { backgroundColor: palette.bg }]}>
-          <ActivityIndicator size="large" color={palette.link} />
-          <Text style={[styles.loadingText, { color: palette.muted }]}>
-            {loadProgress > 0 && loadProgress < 1
-              ? `Loading document… ${Math.round(loadProgress * 100)}%`
-              : 'Preparing PDF reader…'}
-          </Text>
+          <ActivityIndicator size="small" color={palette.link} />
+          <Text style={[styles.loadingText, { color: palette.muted }]}>Opening book...</Text>
         </View>
       )}
 

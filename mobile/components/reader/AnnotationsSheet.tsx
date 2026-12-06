@@ -12,6 +12,8 @@ import {
   FlatList,
   Modal,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -81,7 +83,10 @@ export function AnnotationsSheet({
       statusBarTranslucent={true}
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <View
           style={[
             styles.sheetContainer,
@@ -156,7 +161,7 @@ export function AnnotationsSheet({
               renderItem={({ item }) => (
                 <View style={[styles.cardItem, { backgroundColor: surfaceBg, borderColor: borderColor }]}>
                   <TouchableOpacity
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, minWidth: 0 }}
                     onPress={() => {
                       onSelectBookmark(item);
                       onClose();
@@ -235,7 +240,7 @@ export function AnnotationsSheet({
                 }
                 renderItem={({ item }) => (
                   <View style={[styles.cardItem, { backgroundColor: surfaceBg, borderColor: borderColor }]}>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={[styles.noteBodyText, { color: textColor }]}>{item.text}</Text>
                       {item.chapter && (
                         <Text style={[styles.cardDate, { color: mutedColor, marginTop: 4 }]}>
@@ -273,7 +278,7 @@ export function AnnotationsSheet({
               }
               renderItem={({ item }) => (
                 <View style={[styles.cardItem, { backgroundColor: surfaceBg, borderColor: borderColor }]}>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text
                       style={[
                         styles.highlightText,
@@ -302,7 +307,7 @@ export function AnnotationsSheet({
             />
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -317,7 +322,11 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderTopWidth: 1,
-    height: '75%',
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+    height: '78%',
+    maxHeight: '88%',
     overflow: 'hidden',
   },
   header: {
@@ -330,6 +339,8 @@ const styles = StyleSheet.create({
   tabsRow: {
     flexDirection: 'row',
     flex: 1,
+    minWidth: 0,
+    flexWrap: 'wrap',
   },
   tab: {
     paddingVertical: 14,
@@ -403,24 +414,32 @@ const styles = StyleSheet.create({
   noteInput: {
     fontSize: 14,
     minHeight: 70,
+    maxHeight: 150,
     textAlignVertical: 'top',
   },
   noteActionsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 12,
+    gap: 10,
     marginTop: 10,
   },
   cancelNoteBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
   },
   cancelNoteText: {
     fontSize: 13,
+    fontWeight: '600',
   },
   saveNoteBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 14,
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
     borderRadius: 8,
   },
   saveNoteText: {

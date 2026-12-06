@@ -180,6 +180,7 @@ test('Reader panels stay un-overridden in Library view and follow reader theme i
     assert.equal(el.style.getPropertyValue('--bg-surface'), '');
     assert.equal(el.style.getPropertyValue('--text-primary'), '');
   }
+  assert.equal(elements.get('reader-view').style.backgroundColor, '#FDFCF8', 'reader-view retains its theme background when panel overrides clear');
 });
 
 test('CSS & App wiring preserve reader-panel theme isolation', () => {

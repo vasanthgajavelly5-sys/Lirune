@@ -24,3 +24,5 @@ To avoid user confusion and misrepresentation:
 - You may **not** submit modified builds or forks to the Microsoft Store, Google Play Store, or application marketplaces using the name "Lirune" or the official package identifier `com.lirune.reader`.
 
 If you distribute a fork or modified version of this software, please choose a distinct name, package identifier, and icon.
+
+> *Note:* This policy defines project branding expectations alongside `LICENSE` (`GPL-3.0-only`); it does not constitute formal trademark registration or legal clearance across jurisdictions.

@@ -142,11 +142,24 @@ const rarMobileMatch = mobileModelSrc.match(/rar:\s*\{[\s\S]*?supported:\s*(true
 if (rarMobileMatch && rarMobileMatch[1] === 'true') {
   errors.push('Android Book.ts: Container "rar" must have supported: false to prevent inflating book counts');
 }
+for (const unsupportedId of ['pst', 'ost']) {
+  const deskMatch = desktopFormatsSrc.match(new RegExp(`^\\s{4}${unsupportedId}:\\s*\\{[^\\n]*supported:\\s*(true|false)`, 'm'));
+  if (!deskMatch || deskMatch[1] !== 'false') {
+    errors.push(`Desktop js/formats.js: "${unsupportedId}" must declare supported: false`);
+  }
+  const mobMatch = mobileModelSrc.match(new RegExp(`^\\s{2}${unsupportedId}:\\s*\\{[^\\n]*supported:\\s*(true|false)`, 'm'));
+  if (!mobMatch || mobMatch[1] !== 'false') {
+    errors.push(`Android Book.ts: "${unsupportedId}" must declare supported: false`);
+  }
+  if (kotlinSupportedFormats.includes(unsupportedId)) {
+    errors.push(`Android FormatRegistry.kt must not list unsupported format "${unsupportedId}" in SUPPORTED_FORMATS`);
+  }
+}
 
 // 7. Verify Registry Total Counts Parity
 const allCanonicalDocumentIds = [...primaryIds, ...extendedIds, ...partialIds];
-const extraDesktop = desktopFormatIds.filter(id => !allCanonicalDocumentIds.includes(id) && !['azw', 'azw3', 'mhtml', 'yml', 'oxps', 'zip', 'rar'].includes(id));
-const extraMobile = mobileFormatIds.filter(id => !allCanonicalDocumentIds.includes(id) && !['azw', 'azw3', 'mhtml', 'yml', 'oxps', 'zip', 'rar'].includes(id));
+const extraDesktop = desktopFormatIds.filter(id => !allCanonicalDocumentIds.includes(id) && !['azw', 'azw3', 'mhtml', 'yml', 'oxps', 'zip', 'rar', 'pst', 'ost'].includes(id));
+const extraMobile = mobileFormatIds.filter(id => !allCanonicalDocumentIds.includes(id) && !['azw', 'azw3', 'mhtml', 'yml', 'oxps', 'zip', 'rar', 'pst', 'ost'].includes(id));
 
 if (extraDesktop.length) {
   warnings.push(`Windows extra non-canonical IDs: ${extraDesktop.join(', ')}`);
@@ -219,8 +232,8 @@ if (errors.length > 0) {
 } else {
   console.log('\n✔ All format validation & cross-platform parity checks passed successfully!');
   console.log(`✔ Primary format families (exactly 50): PASS`);
-  console.log(`✔ Safe extended compatibility (7): PASS`);
-  console.log(`✔ Partial / experimental isolated formats (7): PASS`);
-  console.log(`✔ Container capability boundaries (3): PASS`);
+  console.log(`✔ Safe extended compatibility (${catalogue.extendedFormatFamilies.length}): PASS`);
+  console.log(`✔ Partial / experimental isolated formats (${catalogue.partialFormatFamilies.length}): PASS`);
+  console.log(`✔ Container capability boundaries (${catalogue.containerCapabilities.length}): PASS`);
   console.log(`✔ Windows & Android registry parity: 100% PASS`);
 }

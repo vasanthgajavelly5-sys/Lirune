@@ -126,7 +126,7 @@ test('Item 15: Read Aloud TTS module, tray button, controller, and settings sect
   const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.match(indexHtml, /id="read-aloud-btn"/, 'Toolbar actions must contain #read-aloud-btn');
   assert.match(indexHtml, /id="read-aloud-bar"/, 'Reader view must contain #read-aloud-bar floating controller');
-  assert.match(indexHtml, /data-section="tts"/, 'Full settings must contain Read Aloud tts pane');
+  assert.match(indexHtml, /data-section="reading"[\s\S]*?id="tts-settings-controls"/, 'Full settings must contain Read Aloud controls inside the Reading pane');
   assert.match(indexHtml, /src="js\/readAloud\.js"/, 'index.html must load js/readAloud.js');
   const readAloudJs = fs.readFileSync(path.join(root, 'js/readAloud.js'), 'utf8');
   assert.match(readAloudJs, /window\.speechSynthesis/, 'ReadAloud must use window.speechSynthesis');

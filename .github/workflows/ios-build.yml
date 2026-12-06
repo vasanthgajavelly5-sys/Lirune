@@ -2,7 +2,7 @@ name: iOS Build
 
 on:
   push:
-    branches: [ feature/ios-support ]
+    branches: [ main ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  build-ios:
-    name: iOS Simulator and Device Compilation
+  build-ios-simulator:
+    name: iOS Simulator Release Build & Launch
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -58,20 +58,6 @@ jobs:
           ls -d /Applications/Xcode*.app || true
           xcodebuild -version
           swift --version
-
-      - name: Build iOS Simulator
-        working-directory: mobile/ios
-        run: |
-          SCHEME="$(xcodebuild -project *.xcodeproj -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); targets=[t for t in d["project"].get("targets",[]) if "Test" not in t]; print(targets[0] if targets else "LiruneReader")')"
-          echo "Using iOS app scheme: $SCHEME"
-          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Debug build CODE_SIGNING_ALLOWED=NO
-
-      - name: Build generic iOS device target
-        working-directory: mobile/ios
-        run: |
-          SCHEME="$(xcodebuild -project *.xcodeproj -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); targets=[t for t in d["project"].get("targets",[]) if "Test" not in t]; print(targets[0] if targets else "LiruneReader")')"
-          echo "Using iOS app scheme: $SCHEME"
-          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphoneos -configuration Debug build CODE_SIGNING_ALLOWED=NO
 
       - name: Build Release iOS Simulator app and smoke launch in Simulator
         working-directory: mobile/ios
@@ -129,3 +115,48 @@ jobs:
           path: |
             mobile/ios/*.xcworkspace/xcuserdata/**/*
             mobile/ios/Podfile.lock
+
+  build-ios-device:
+    name: iOS Simulator Debug & Device Build
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Generate PDF.js assets
+        working-directory: mobile
+        run: npm run gen:pdfjs
+
+      - name: Generate native iOS project
+        working-directory: mobile
+        run: npx expo prebuild --clean --platform ios --no-install
+
+      - name: Install CocoaPods
+        working-directory: mobile/ios
+        run: pod install --repo-update
+
+      - name: Build iOS Simulator (Debug)
+        working-directory: mobile/ios
+        run: |
+          SCHEME="$(xcodebuild -project *.xcodeproj -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); targets=[t for t in d["project"].get("targets",[]) if "Test" not in t]; print(targets[0] if targets else "LiruneReader")')"
+          echo "Using iOS app scheme: $SCHEME"
+          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Debug build CODE_SIGNING_ALLOWED=NO
+
+      - name: Build generic iOS device target
+        working-directory: mobile/ios
+        run: |
+          SCHEME="$(xcodebuild -project *.xcodeproj -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); targets=[t for t in d["project"].get("targets",[]) if "Test" not in t]; print(targets[0] if targets else "LiruneReader")')"
+          echo "Using iOS app scheme: $SCHEME"
+          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphoneos -configuration Debug build CODE_SIGNING_ALLOWED=NO

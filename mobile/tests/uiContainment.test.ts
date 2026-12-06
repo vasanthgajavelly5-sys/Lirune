@@ -58,3 +58,23 @@ test('LiruneDialog, BookDetailsModal, and SettingsSheet preserve scrollable bodi
   assert.match(detailsSrc, /footer:\s*\{[\s\S]*?flexWrap:\s*'wrap'/);
   assert.match(settingsSrc, /controlRow:\s*\{[\s\S]*?flexWrap:\s*'wrap'/);
 });
+
+test('mobile web layout and EPUB WebView suppress outside tap/input focus outlines', () => {
+  const layoutSrc = read('app/_layout.tsx');
+  const readerDocSrc = read('services/epub/readerDocument.ts');
+  const indexSrc = read('app/(tabs)/index.tsx');
+  assert.match(layoutSrc, /lirune-web-focus-reset/);
+  assert.match(layoutSrc, /input:focus,\s*input:focus-visible/);
+  assert.match(readerDocSrc, /:focus:not\(:focus-visible\)\s*\{\s*outline:\s*none;\s*\}/);
+  assert.match(indexSrc, /tabletGreetingRow/);
+  assert.match(indexSrc, /tabletLibraryHeader/);
+  assert.match(indexSrc, /tabletSearchControlsRow/);
+  assert.ok(indexSrc.indexOf('accessibilityLabel="Import book"') < indexSrc.indexOf('accessibilityLabel={`Current view:'));
+});
+
+test('AppThemeSwitch supports center PC system theme mode alongside light and dark', () => {
+  const switchSrc = read('components/navigation/AppThemeSwitch.tsx');
+  assert.match(switchSrc, /desktop-outline/);
+  assert.match(switchSrc, /System default theme/);
+  assert.match(switchSrc, /onSelectTheme\('system'\)/);
+});

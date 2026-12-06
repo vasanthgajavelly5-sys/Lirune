@@ -54,11 +54,7 @@ import { fileStorage } from '@/services/storage/FileStorage';
 import { classifyLayout, getLibraryGridColumns } from '@/services/layout/responsiveLayout';
 import { useLibraryGreeting } from '@/hooks/useLibraryGreeting';
 import { LibraryGreetingHeader } from '@/components/LibraryGreetingHeader';
-import {
-  buildLibraryListItems,
-  getLibraryGroupLabel,
-  LIBRARY_SORT_OPTIONS,
-} from '@/services/library/grouping';
+import { LIBRARY_SORT_OPTIONS } from '@/services/library/grouping';
 
 export default function LibraryScreen() {
   const router = useRouter();
@@ -111,12 +107,7 @@ export default function LibraryScreen() {
   const [isPermissionModalVisible, setIsPermissionModalVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [groupMode, setGroupMode] = useState<'off' | 'format' | 'series'>('off');
   const [isSortSheetVisible, setIsSortSheetVisible] = useState(false);
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
-  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
-  const [bulkTagsText, setBulkTagsText] = useState('');
 
   useEffect(() => {
     if (!isLibraryLoaded) {
@@ -303,69 +294,12 @@ export default function LibraryScreen() {
     }
   }, [updateBook]);
 
-  const toggleBookSelection = useCallback((bookId: string) => {
-    setSelectedBookIds((current) => current.includes(bookId)
-      ? current.filter((id) => id !== bookId)
-      : [...current, bookId]);
-  }, []);
-
-  const handleCardPress = useCallback((book: Book) => {
-    if (selectionMode) toggleBookSelection(book.id);
-    else handleOpenBook(book);
-  }, [selectionMode, toggleBookSelection, handleOpenBook]);
-
-  const handleCardLongPress = useCallback((book: Book) => {
-    if (selectionMode) toggleBookSelection(book.id);
-    else {
-      setSelectedBook(book);
-      setIsContextSheetVisible(true);
-    }
-  }, [selectionMode, toggleBookSelection]);
-
-  const selectedBooks = useMemo(
-    () => books.filter((book) => selectedBookIds.includes(book.id)),
-    [books, selectedBookIds]
-  );
-
-  const handleMarkSelectedFinished = useCallback(async () => {
-    try {
-      for (const book of selectedBooks) {
-        await updateBook({ ...book, progress: 100, currentChapter: 'Finished' });
-      }
-      setToastMessage(`${selectedBooks.length} books marked finished`);
-      setSelectedBookIds([]);
-      setSelectionMode(false);
-    } catch {
-      setToastMessage('Some book progress could not be saved');
-    }
-  }, [selectedBooks, updateBook]);
-
-  const handleAddTagsToSelected = useCallback(async () => {
-    const tagsToAdd = bulkTagsText.split(',').map((tag) => tag.trim()).filter(Boolean).slice(0, 50);
-    if (!tagsToAdd.length || !selectedBooks.length) return;
-    try {
-      for (const book of selectedBooks) {
-        const existing = Array.isArray(book.metadata?.tags) ? book.metadata.tags.map(String) : [];
-        const tags = new Map([...existing, ...tagsToAdd].map((tag) => [tag.toLocaleLowerCase(), tag.slice(0, 100)]));
-        await updateBook({ ...book, metadata: { ...(book.metadata || {}), tags: [...tags.values()] } });
-      }
-      setBulkTagsText('');
-      setToastMessage(`Tags added to ${selectedBooks.length} books`);
-    } catch {
-      setToastMessage('Tags could not be saved to every selected book');
-    }
-  }, [bulkTagsText, selectedBooks, updateBook]);
-
   const handleConfirmDelete = async () => {
-    const ids = pendingDeleteIds.length ? pendingDeleteIds : bookToDelete ? [bookToDelete.id] : [];
-    if (ids.length) {
-      const title = bookToDelete?.title || 'Selected books';
-      for (const id of ids) await deleteBook(id);
+    if (bookToDelete) {
+      const title = bookToDelete.title;
+      await deleteBook(bookToDelete.id);
       setBookToDelete(null);
-      setPendingDeleteIds([]);
-      setSelectedBookIds([]);
-      setSelectionMode(false);
-      setToastMessage(ids.length === 1 ? `"${title}" removed from library` : `${ids.length} books removed from library`);
+      setToastMessage(`"${title}" removed from library`);
     }
   };
 
@@ -399,18 +333,17 @@ export default function LibraryScreen() {
         viewMode={viewMode}
         columnsCount={gridColumns}
         availableWidth={availableCardWidth}
-        onPress={() => handleCardPress(item)}
-        onLongPress={() => handleCardLongPress(item)}
+        onPress={() => handleOpenBook(item)}
+        onLongPress={() => {
+          setSelectedBook(item);
+          setIsContextSheetVisible(true);
+        }}
         onToggleFavorite={() => void handleToggleFavorite(item)}
-        isSelected={selectedBookIds.includes(item.id)}
       />
     ),
-    [viewMode, gridColumns, availableCardWidth, handleCardPress, handleCardLongPress, handleToggleFavorite, selectedBookIds]
+    [viewMode, gridColumns, availableCardWidth, handleOpenBook, handleToggleFavorite]
   );
 
-  const listItems = useMemo(() => {
-    return buildLibraryListItems(filteredBooks, groupMode);
-  }, [filteredBooks, groupMode]);
   const activeSortLabel = LIBRARY_SORT_OPTIONS.find((option) => option.id === sortCriterion)?.label || 'Recently read';
 
   const readingCount = useMemo(
@@ -448,44 +381,9 @@ export default function LibraryScreen() {
         <View style={styles.headerTopRow}>
           <View style={styles.headerLeft}>
             <LiruneNavButton />
-            {!isCompactLayout && (
-              <View style={styles.titleBlock}>
-                <LibraryGreetingHeader
-                  title={libraryGreeting}
-                />
-              </View>
-            )}
           </View>
 
           <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={[styles.headerIconButton, { backgroundColor: selectionMode ? colors.accentSoft : colors.surfaceElevated }]}
-              onPress={() => {
-                setSelectionMode((value) => !value);
-                setSelectedBookIds([]);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={selectionMode ? 'Exit book selection' : 'Select multiple books'}
-              accessibilityState={{ selected: selectionMode }}
-              activeOpacity={0.7}
-            >
-              <Ionicons name={selectionMode ? 'checkbox-outline' : 'checkmark-circle-outline'} size={18} color={selectionMode ? colors.accent : colors.text} />
-            </TouchableOpacity>
-            {/* View Mode Toggle (Grid -> List -> Compact) */}
-            <TouchableOpacity
-              style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
-              onPress={() => setViewMode(viewMode === 'grid' ? 'list' : viewMode === 'list' ? 'compact' : 'grid')}
-              accessibilityRole="button"
-              accessibilityLabel={`Current view: ${viewMode}. Tap to change.`}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name={viewMode === 'grid' ? 'grid-outline' : viewMode === 'list' ? 'list-outline' : 'menu-outline'}
-                size={18}
-                color={colors.text}
-              />
-            </TouchableOpacity>
-
             {/* Import Button */}
             <TouchableOpacity
               style={[styles.importButton, { backgroundColor: colors.accent }]}
@@ -506,6 +404,21 @@ export default function LibraryScreen() {
                 </>
               )}
             </TouchableOpacity>
+
+            {/* View Mode Toggle (Grid -> List -> Compact) */}
+            <TouchableOpacity
+              style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
+              onPress={() => setViewMode(viewMode === 'grid' ? 'list' : viewMode === 'list' ? 'compact' : 'grid')}
+              accessibilityRole="button"
+              accessibilityLabel={`Current view: ${viewMode}. Tap to change.`}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name={viewMode === 'grid' ? 'grid-outline' : viewMode === 'list' ? 'list-outline' : 'menu-outline'}
+                size={18}
+                color={colors.text}
+              />
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -518,20 +431,50 @@ export default function LibraryScreen() {
         )}
       </View>
 
-      <View style={[styles.searchBox, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
-        <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
-        <TextInput
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder="Search title, author, or format"
-          placeholderTextColor={colors.textMuted}
-          accessibilityLabel="Search library"
-          returnKeyType="search"
-          style={[styles.searchInput, { color: colors.text }]}
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')} accessibilityLabel="Clear search">
-            <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+      {!isCompactLayout && (
+        <View style={styles.tabletGreetingRow}>
+          <LibraryGreetingHeader title={libraryGreeting} align="left" />
+        </View>
+      )}
+
+      <View style={!isCompactLayout ? styles.tabletSearchControlsRow : undefined}>
+        <View
+          style={[
+            styles.searchBox,
+            !isCompactLayout && styles.tabletSearchBox,
+            { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle },
+          ]}
+        >
+          <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search title, author, or format"
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Search library"
+            returnKeyType="search"
+            style={[styles.searchInput, { color: colors.text }]}
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')} accessibilityLabel="Clear search">
+              <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {!isCompactLayout && (
+          <TouchableOpacity
+            style={[styles.sortButton, styles.tabletSortButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
+            onPress={() => setIsSortSheetVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Sort by ${activeSortLabel}, ${sortDirection === 'asc' ? 'ascending' : 'descending'}`}
+          >
+            <Ionicons name="swap-vertical-outline" size={15} color={colors.textSecondary} />
+            <Text numberOfLines={1} style={[styles.libraryControlText, { color: colors.text }]}>
+              Sort: {activeSortLabel}
+            </Text>
+            <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} color={colors.textSecondary} />
+            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
           </TouchableOpacity>
         )}
       </View>
@@ -621,78 +564,22 @@ export default function LibraryScreen() {
         </ScrollView>
       </View>
 
-      <View style={styles.libraryControlsRow}>
-        <TouchableOpacity
-          style={[styles.sortButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
-          onPress={() => setIsSortSheetVisible(true)}
-          accessibilityRole="button"
-          accessibilityLabel={`Sort by ${activeSortLabel}, ${sortDirection === 'asc' ? 'ascending' : 'descending'}`}
-        >
-          <Ionicons name="swap-vertical-outline" size={15} color={colors.textSecondary} />
-          <Text numberOfLines={1} style={[styles.libraryControlText, { color: colors.text }]}>
-            Sort: {activeSortLabel}
-          </Text>
-          <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} color={colors.textSecondary} />
-          <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.groupToggle,
-            {
-              borderColor: groupMode !== 'off' ? colors.accent : colors.borderSubtle,
-              backgroundColor: groupMode !== 'off' ? colors.accentSoft : colors.surfaceElevated,
-            },
-          ]}
-          onPress={() => setGroupMode((value) => value === 'off' ? 'format' : value === 'format' ? 'series' : 'off')}
-          accessibilityRole="button"
-          accessibilityLabel={`Grouping: ${getLibraryGroupLabel(groupMode)}. Tap to change.`}
-        >
-          <Ionicons name="albums-outline" size={15} color={colors.textSecondary} />
-          <Text numberOfLines={1} style={[styles.libraryControlText, { color: colors.text }]}>
-            {getLibraryGroupLabel(groupMode)}
-          </Text>
-          <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
-
-      {selectionMode && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.batchActions}>
-          <Text style={[styles.batchCount, { color: colors.textSecondary }]}>{selectedBookIds.length} selected</Text>
-          <TouchableOpacity style={[styles.batchButton, { borderColor: colors.borderSubtle }]} onPress={() => setSelectedBookIds(selectedBookIds.length === filteredBooks.length ? [] : filteredBooks.map((book) => book.id))}>
-            <Text style={{ color: colors.text, fontSize: 12 }}>{selectedBookIds.length === filteredBooks.length ? 'Clear' : 'Select all'}</Text>
+      {isCompactLayout && (
+        <View style={styles.libraryControlsRow}>
+          <TouchableOpacity
+            style={[styles.sortButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
+            onPress={() => setIsSortSheetVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Sort by ${activeSortLabel}, ${sortDirection === 'asc' ? 'ascending' : 'descending'}`}
+          >
+            <Ionicons name="swap-vertical-outline" size={15} color={colors.textSecondary} />
+            <Text numberOfLines={1} style={[styles.libraryControlText, { color: colors.text }]}>
+              Sort: {activeSortLabel}
+            </Text>
+            <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} color={colors.textSecondary} />
+            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.batchButton, { borderColor: colors.borderSubtle }]} disabled={!selectedBooks.length} onPress={() => {
-            setSelectedBook(selectedBooks[0] || null);
-            setIsCollectionModalVisible(true);
-          }}>
-            <Ionicons name="albums-outline" size={15} color={colors.accent} />
-            <Text style={{ color: colors.text, fontSize: 12 }}>Collection</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.batchButton, { borderColor: colors.borderSubtle }]} disabled={!selectedBooks.length} onPress={() => void handleMarkSelectedFinished()}>
-            <Ionicons name="checkmark-done-outline" size={15} color={colors.accent} />
-            <Text style={{ color: colors.text, fontSize: 12 }}>Mark finished</Text>
-          </TouchableOpacity>
-          <TextInput
-            value={bulkTagsText}
-            onChangeText={setBulkTagsText}
-            placeholder="Add tags"
-            placeholderTextColor={colors.textMuted}
-            accessibilityLabel="Tags to add to selected books"
-            style={[styles.batchTagInput, { color: colors.text, borderColor: colors.borderSubtle, backgroundColor: colors.surfaceElevated }]}
-          />
-          <TouchableOpacity style={[styles.batchButton, { borderColor: colors.borderSubtle }]} disabled={!selectedBooks.length || !bulkTagsText.trim()} onPress={() => void handleAddTagsToSelected()}>
-            <Ionicons name="pricetag-outline" size={15} color={colors.accent} />
-            <Text style={{ color: colors.text, fontSize: 12 }}>Add tags</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.batchButton, { borderColor: colors.error }]} disabled={!selectedBooks.length} onPress={() => {
-            setPendingDeleteIds(selectedBooks.map((book) => book.id));
-            setBookToDelete(selectedBooks[0] || null);
-          }}>
-            <Ionicons name="trash-outline" size={15} color={colors.error} />
-            <Text style={{ color: colors.error, fontSize: 12 }}>Remove</Text>
-          </TouchableOpacity>
-        </ScrollView>
+        </View>
       )}
 
       {/* Collection Filter row (if collections exist) */}
@@ -848,31 +735,37 @@ export default function LibraryScreen() {
           </View>
         )
       ) : (
-        <FlatList
-          data={listItems}
-          key={groupMode !== 'off' ? `grouped_by_${groupMode}` : viewMode === 'grid' ? `grid_${gridColumns}_cols` : `single_col_${viewMode}`}
-          numColumns={groupMode !== 'off' ? 1 : gridColumns}
-          keyExtractor={(item) => item.key}
-          columnWrapperStyle={groupMode === 'off' && viewMode === 'grid' ? styles.gridRow : undefined}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          initialNumToRender={8}
-          maxToRenderPerBatch={6}
-          windowSize={5}
-          removeClippedSubviews={true}
-          refreshControl={
-            <RefreshControl
-              refreshing={isLoading}
-              onRefresh={loadLibrary}
-              tintColor={colors.accent}
-            />
-          }
-          renderItem={({ item }) => item.kind === 'header' ? (
-            <View style={styles.formatGroupHeader}>
-              <Text style={[styles.formatGroupTitle, { color: colors.textSecondary }]}>{item.label}</Text>
+        <>
+          {!isCompactLayout && (
+            <View style={styles.tabletLibraryHeader}>
+              <Text style={[styles.tabletSectionTitle, { color: colors.text }]}>My Library</Text>
+              <Text style={[styles.tabletBookCount, { color: colors.textSecondary }]}>
+                {books.length} {books.length === 1 ? 'book' : 'books'}
+              </Text>
             </View>
-          ) : renderBookItem({ item: item.book })}
-        />
+          )}
+          <FlatList
+            data={filteredBooks}
+            key={viewMode === 'grid' ? `grid_${gridColumns}_cols` : `single_col_${viewMode}`}
+            numColumns={gridColumns}
+            keyExtractor={(item) => item.id}
+            columnWrapperStyle={viewMode === 'grid' ? styles.gridRow : undefined}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            initialNumToRender={8}
+            maxToRenderPerBatch={6}
+            windowSize={5}
+            removeClippedSubviews={true}
+            refreshControl={
+              <RefreshControl
+                refreshing={isLoading}
+                onRefresh={loadLibrary}
+                tintColor={colors.accent}
+              />
+            }
+            renderItem={renderBookItem}
+          />
+        </>
       )}
 
       {/* Book Context Sheet (Long Press) */}
@@ -963,8 +856,7 @@ export default function LibraryScreen() {
       {/* Collection Assignment Modal */}
       <AddToCollectionModal
         visible={isCollectionModalVisible}
-        book={selectionMode && selectedBooks.length ? selectedBooks[0] : selectedBook}
-        selectedBooks={selectionMode ? selectedBooks : undefined}
+        book={selectedBook}
         collections={collections}
         onClose={() => setIsCollectionModalVisible(false)}
         onToggleBookInCollection={handleToggleCollection}
@@ -977,15 +869,13 @@ export default function LibraryScreen() {
       <LiruneDialog
         visible={!!bookToDelete}
         title="Remove Book"
-        message={pendingDeleteIds.length > 1
-          ? `Remove ${pendingDeleteIds.length} selected books and their files from this device?`
-          : `Are you sure you want to remove "${bookToDelete?.title}" from your library? The book file will be deleted from your device.`}
+        message={`Are you sure you want to remove "${bookToDelete?.title}" from your library? The book file will be deleted from your device.`}
         icon="trash-outline"
         confirmText="Remove"
         cancelText="Cancel"
         isDestructive={true}
         onConfirm={handleConfirmDelete}
-        onCancel={() => { setBookToDelete(null); setPendingDeleteIds([]); }}
+        onCancel={() => setBookToDelete(null)}
       />
 
       {/* Error Themed Dialog */}
@@ -1063,9 +953,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    flex: 1,
-  },
-  titleBlock: {
     flex: 1,
   },
   continueCard: {
@@ -1177,6 +1064,39 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  tabletGreetingRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 6,
+  },
+  tabletLibraryHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 2,
+  },
+  tabletSectionTitle: {
+    ...Typography.titleMedium,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  tabletBookCount: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  tabletSearchControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 6,
+  },
   searchBox: {
     marginHorizontal: 16,
     marginTop: 10,
@@ -1187,6 +1107,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderWidth: 1,
     borderRadius: 12,
+  },
+  tabletSearchBox: {
+    flex: 1,
+    maxWidth: 480,
+    marginHorizontal: 0,
+    marginTop: 0,
+  },
+  tabletSortButton: {
+    flex: 0,
   },
   searchInput: {
     flex: 1,
@@ -1214,16 +1143,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 12,
     fontWeight: '600',
-  },
-  groupToggle: {
-    flexShrink: 1,
-    paddingHorizontal: 10,
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 10,
-    borderWidth: 1,
   },
   sortModalBackdrop: {
     flex: 1,
@@ -1263,35 +1182,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  batchActions: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 10,
-    alignItems: 'center',
-    gap: 8,
-  },
-  batchCount: { fontSize: 12, fontWeight: '700', marginRight: 2 },
-  batchTagInput: { width: 120, minHeight: 32, paddingHorizontal: 9, borderWidth: 1, borderRadius: 10, fontSize: 12 },
-  batchButton: {
-    minHeight: 32,
-    paddingHorizontal: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderWidth: 1,
-    borderRadius: 10,
-    backgroundColor: 'transparent',
-  },
-  formatGroupHeader: {
-    paddingTop: 14,
-    paddingBottom: 8,
-  },
-  formatGroupTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
   },
   chipsContainer: {
     paddingVertical: 10,

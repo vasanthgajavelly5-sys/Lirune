@@ -38,8 +38,15 @@ ul, ol { list-style: none; }
 svg { flex-shrink: 0; }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-subtle), 0 0 0 1px var(--accent);
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 0;
+  }
 }
 
 /* ── Scrollbar ───────────────────────────────────────────── */
@@ -64,12 +71,27 @@ svg { flex-shrink: 0; }
 button, input, select, textarea { font: inherit; }
 button { color: inherit; }
 button:focus-visible,
-input:focus-visible,
 select:focus-visible,
-textarea:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-subtle), 0 0 0 1px var(--accent);
+}
+
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
+.glass-input input:focus,
+.glass-input input:focus-visible,
+.input-wrap input:focus,
+.input-wrap input:focus-visible,
+#search-bar-wrap input:focus,
+#search-bar-wrap input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 /* ── Ambient Background ──────────────────────────────────── */
@@ -233,10 +255,10 @@ textarea:focus-visible,
   scroll-behavior: auto !important;
 }
 
-:root[data-focus-outlines='on'] :focus-visible {
-  outline: 3px solid var(--accent) !important;
-  outline-offset: 3px !important;
-  box-shadow: 0 0 0 5px rgba(238, 236, 248, 0.4) !important;
+:root[data-focus-outlines='on'] :focus-visible:not(.glass-input input):not(.input-wrap input):not(#search-bar-wrap input),
+:root[data-focus-outlines='on'] :is(.glass-input, .input-wrap, #search-bar-wrap):focus-within {
+  outline: none !important;
+  box-shadow: 0 0 0 2px var(--bg-base), 0 0 0 4px var(--accent) !important;
 }
 
 :root[data-large-controls='on'] .btn,

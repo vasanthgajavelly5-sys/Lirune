@@ -123,6 +123,8 @@ export function readerCss(input: ReaderDocumentInput): string {
       --reader-link: ${palette.link};
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    :focus:not(:focus-visible) { outline: none; }
+    :focus-visible { outline: 2px solid var(--reader-link, currentColor); outline-offset: 0; }
     html {
       width: 100%;
       max-width: 100%;

@@ -14,9 +14,6 @@ const Library = (() => {
   let isListView = false;
   let activeContextBook = null;
   let detailsCoverDraft = null;
-  let selectionMode = false;
-  let selectedBookIds = new Set();
-  let visibleBookIds = [];
   let deleteConfirmationResolver = null;
   let isLoading = true;
 
@@ -31,9 +28,7 @@ const Library = (() => {
     sortBy: 'recent',
     sortOrder: 'desc',
     density: 'comfortable',
-    showMetadata: true,
-    groupByType: false,
-    groupBySeries: false
+    showMetadata: true
   };
 
   let viewPrefs = { ...DEFAULT_VIEW };
@@ -51,9 +46,7 @@ const Library = (() => {
       sortBy: ['recent', 'added', 'title', 'author', 'type', 'series', 'progress'].includes(source.sortBy) ? source.sortBy : DEFAULT_VIEW.sortBy,
       sortOrder: source.sortOrder === 'asc' ? 'asc' : 'desc',
       density: source.density === 'compact' ? 'compact' : 'comfortable',
-      showMetadata: source.showMetadata !== false,
-      groupByType: source.groupBySeries === true ? false : source.groupByType === true,
-      groupBySeries: source.groupBySeries === true
+      showMetadata: source.showMetadata !== false
     };
   }
 
@@ -84,7 +77,7 @@ const Library = (() => {
     syncViewControls();
     persistViewPrefs();
 
-    if (next.view !== previous.view || next.sortBy !== previous.sortBy || next.sortOrder !== previous.sortOrder || next.groupByType !== previous.groupByType || next.groupBySeries !== previous.groupBySeries) {
+    if (next.view !== previous.view || next.sortBy !== previous.sortBy || next.sortOrder !== previous.sortOrder) {
       renderLibraryUI();
     }
     return getViewState();
@@ -105,10 +98,6 @@ const Library = (() => {
     const sortSelect = document.getElementById('sort-select');
     if (sortSelect && sortSelect.value !== viewPrefs.sortBy) sortSelect.value = viewPrefs.sortBy;
     sortSelect?._customDropdownSync?.();
-    const groupSelect = document.getElementById('group-select');
-    const groupValue = viewPrefs.groupBySeries ? 'series' : viewPrefs.groupByType ? 'format' : 'none';
-    if (groupSelect && groupSelect.value !== groupValue) groupSelect.value = groupValue;
-    groupSelect?._customDropdownSync?.();
     const filterSelect = document.getElementById('filter-select');
     if (filterSelect && filterSelect.value !== currentFilter) filterSelect.value = currentFilter;
     filterSelect?._customDropdownSync?.();
@@ -298,8 +287,6 @@ const Library = (() => {
 
     // Sort books
     sortBooks(filtered, currentSort, viewPrefs.sortOrder);
-    visibleBookIds = filtered.map(book => book.id);
-    renderBatchActions();
 
     if (allBooks.length === 0) {
       // Empty library: show hero drop zone
@@ -513,50 +500,12 @@ const RENDER_BATCH_SIZE = 50;
   }
 
   function renderAllBooks(grid, books) {
-    if (viewPrefs.groupByType || viewPrefs.groupBySeries) {
-      renderGroupedBooks(grid, books, viewPrefs.groupBySeries ? 'series' : 'format');
-    } else {
-      const fragment = document.createDocumentFragment();
-      books.forEach(book => fragment.appendChild(createBookCard(book)));
-      grid.appendChild(fragment);
-    }
+    const fragment = document.createDocumentFragment();
+    books.forEach(book => fragment.appendChild(createBookCard(book)));
+    grid.appendChild(fragment);
     if (isListView) {
       observeMissingChapterCounts(books, grid);
     }
-  }
-
-  function renderGroupedBooks(grid, books, mode = 'format') {
-    const groups = groupBooksByLabel(books, mode);
-    const fragment = document.createDocumentFragment();
-
-    groups.forEach(([label, groupBooks]) => {
-      if (!groupBooks.length) return;
-
-      const header = document.createElement('div');
-      header.className = 'library-group-header';
-      header.setAttribute('role', 'heading');
-      header.setAttribute('aria-level', '2');
-      header.innerHTML = `
-        <span class="library-group-title">${Utils.escapeHTML(label)}</span>
-        <span class="library-group-count">(${groupBooks.length})</span>
-      `;
-      fragment.appendChild(header);
-
-      groupBooks.forEach(book => fragment.appendChild(createBookCard(book)));
-    });
-
-    grid.appendChild(fragment);
-  }
-
-  function groupBooksByLabel(books, mode = 'format') {
-    const groups = new Map();
-    books.forEach(book => {
-      const seriesName = String(book.series || book.metadata?.series || '').trim();
-      const label = mode === 'series' ? (seriesName || 'No series') : (book.format || 'epub').toUpperCase();
-      if (!groups.has(label)) groups.set(label, []);
-      groups.get(label).push(book);
-    });
-    return Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b));
   }
 
   function createBookCard(book) {
@@ -566,7 +515,6 @@ const RENDER_BATCH_SIZE = 50;
     card.dataset.format = book.format || 'epub';
     card.setAttribute('role', 'listitem');
     card.setAttribute('tabindex', '0');
-    card.classList.toggle('is-selected', selectedBookIds.has(book.id));
 
     const pct = book.progressPercent || 0;
     const unavailable = book.availability === 'unavailable';
@@ -622,14 +570,6 @@ const RENDER_BATCH_SIZE = 50;
       </div>
     `;
 
-    if (selectionMode) {
-      const mark = document.createElement('span');
-      mark.className = 'card-selection-mark';
-      mark.setAttribute('aria-label', selectedBookIds.has(book.id) ? 'Selected' : 'Not selected');
-      mark.textContent = selectedBookIds.has(book.id) ? '✓' : '';
-      card.querySelector('.card-cover-wrap')?.appendChild(mark);
-    }
-
     const favButtons = card.querySelectorAll('.card-fav, .card-fav-btn');
     favButtons.forEach(btn => {
       btn.addEventListener('click', async (event) => {
@@ -653,8 +593,7 @@ const RENDER_BATCH_SIZE = 50;
 
     card.querySelector('.list-read-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (selectionMode) toggleBookSelection(book.id);
-      else App.openReader(book.id);
+      App.openReader(book.id);
     });
 
     card.querySelector('.card-more-btn')?.addEventListener('click', (e) => {
@@ -664,8 +603,7 @@ const RENDER_BATCH_SIZE = 50;
 
     // Click to open book
     card.addEventListener('click', () => {
-      if (selectionMode) toggleBookSelection(book.id);
-      else App.openReader(book.id);
+      App.openReader(book.id);
     });
 
     // Context menu on right click
@@ -678,86 +616,11 @@ const RENDER_BATCH_SIZE = 50;
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        if (selectionMode) toggleBookSelection(book.id);
-        else App.openReader(book.id);
+        App.openReader(book.id);
       }
     });
 
     return card;
-  }
-
-  function toggleBookSelection(bookId) {
-    if (selectedBookIds.has(bookId)) selectedBookIds.delete(bookId);
-    else selectedBookIds.add(bookId);
-    renderLibraryUI();
-  }
-
-  function setSelectionMode(enabled) {
-    selectionMode = enabled;
-    selectedBookIds.clear();
-    const button = document.getElementById('library-select-btn');
-    if (button) button.textContent = enabled ? 'Cancel selection' : 'Select';
-    renderLibraryUI();
-  }
-
-  function renderBatchActions() {
-    const toolbar = document.getElementById('library-batch-actions');
-    const count = document.getElementById('library-batch-count');
-    const selectAll = document.getElementById('library-batch-select-all');
-    const collectionSelect = document.getElementById('library-batch-collection');
-    if (!toolbar) return;
-    toolbar.classList.toggle('hidden', !selectionMode);
-    if (count) count.textContent = selectedBookIds.size + ' selected';
-    if (selectAll) selectAll.textContent = visibleBookIds.length > 0 && visibleBookIds.every(id => selectedBookIds.has(id)) ? 'Clear selection' : 'Select visible';
-    if (collectionSelect) {
-      const current = collectionSelect.value;
-      collectionSelect.replaceChildren(new Option('Add to collection…', ''));
-      collections.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach(collection => {
-        collectionSelect.appendChild(new Option(collection.name, collection.id));
-      });
-      if ([...collectionSelect.options].some(option => option.value === current)) collectionSelect.value = current;
-    }
-    for (const id of ['library-batch-add-collection', 'library-batch-add-tags', 'library-batch-finish', 'library-batch-delete']) {
-      const button = document.getElementById(id);
-      if (button) button.disabled = selectedBookIds.size === 0;
-    }
-  }
-
-  async function applyBatchAction(action) {
-    const selected = allBooks.filter(book => selectedBookIds.has(book.id));
-    if (!selected.length) return;
-    try {
-      if (action === 'collection') {
-        const collectionId = document.getElementById('library-batch-collection')?.value;
-        if (!collectionId) return Utils.toast('Choose a collection first.', 'info');
-        for (const book of selected) await NoveraDB.setBookCollection(book.id, collectionId, true);
-      } else if (action === 'tags') {
-        const tags = (document.getElementById('library-batch-tags')?.value || '').split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 50);
-        if (!tags.length) return Utils.toast('Enter at least one tag.', 'info');
-        for (const book of selected) {
-          const existing = Array.isArray(book.metadata?.tags) ? book.metadata.tags : [];
-          const merged = new Map([...existing, ...tags].map(tag => [String(tag).toLocaleLowerCase(), String(tag).slice(0, 100)]));
-          await NoveraDB.updateBookMetadata(book.id, { metadata: { ...(book.metadata || {}), tags: [...merged.values()] } });
-        }
-      } else if (action === 'finish') {
-        for (const book of selected) await NoveraDB.updateBookMetadata(book.id, { progressPercent: 100, currentChapter: 'Finished' });
-      } else if (action === 'delete') {
-        if (!await confirmBookRemoval()) return;
-        for (const book of selected) await deleteBook(book.id, { confirmed: true, refresh: false });
-      }
-      const message = action === 'delete' ? selected.length + ' books removed' : action === 'finish' ? selected.length + ' books marked finished' : action === 'tags' ? 'Tags added to ' + selected.length + ' books' : 'Added ' + selected.length + ' books to the collection';
-      if (action === 'delete') {
-        selectedBookIds.clear();
-        selectionMode = false;
-        const button = document.getElementById('library-select-btn');
-        if (button) button.textContent = 'Select';
-      }
-      await loadAndRenderBooks();
-      Utils.toast(message, 'success');
-    } catch (error) {
-      console.error('Batch library action failed:', error);
-      Utils.toast('The batch action could not be completed.', 'error');
-    }
   }
 
   function renderBookCards(books) {
@@ -767,8 +630,8 @@ const RENDER_BATCH_SIZE = 50;
     grid.classList.toggle('list-view', isListView);
     grid.classList.add('visible');
 
-    // For large libraries in grid view, render in batches to avoid blocking the main thread (unless grouped)
-    if (books.length > RENDER_BATCH_SIZE && !isListView && !viewPrefs.groupByType && !viewPrefs.groupBySeries) {
+    // For large libraries in grid view, render in batches to avoid blocking the main thread
+    if (books.length > RENDER_BATCH_SIZE && !isListView) {
       renderBatchIndex = 0;
       renderBatch(grid, books);
     } else {
@@ -2130,7 +1993,6 @@ const RENDER_BATCH_SIZE = 50;
     const searchInput = document.getElementById('lib-search-input');
     const clearBtn = document.getElementById('clear-search-btn');
     const sortSelect = document.getElementById('sort-select');
-    const groupSelect = document.getElementById('group-select');
     const filterSelect = document.getElementById('filter-select');
     const collectionSelect = document.getElementById('collection-select');
     const viewToggle = document.getElementById('view-toggle-btn');
@@ -2138,7 +2000,6 @@ const RENDER_BATCH_SIZE = 50;
     enhanceSelect(filterSelect);
     enhanceSelect(collectionSelect);
     enhanceSelect(sortSelect);
-    enhanceSelect(groupSelect);
 
     if (searchInput) {
       searchInput.addEventListener('input', Utils.debounce((e) => {
@@ -2160,25 +2021,6 @@ const RENDER_BATCH_SIZE = 50;
         setView({ sortBy: e.target.value });
       });
     }
-
-    if (groupSelect) {
-      groupSelect.addEventListener('change', (event) => {
-        const mode = event.target.value;
-        setView({ groupByType: mode === 'format', groupBySeries: mode === 'series' });
-      });
-    }
-
-    document.getElementById('library-select-btn')?.addEventListener('click', () => setSelectionMode(!selectionMode));
-    document.getElementById('library-batch-exit')?.addEventListener('click', () => setSelectionMode(false));
-    document.getElementById('library-batch-select-all')?.addEventListener('click', () => {
-      const allVisibleSelected = visibleBookIds.length > 0 && visibleBookIds.every(id => selectedBookIds.has(id));
-      selectedBookIds = allVisibleSelected ? new Set() : new Set(visibleBookIds);
-      renderLibraryUI();
-    });
-    document.getElementById('library-batch-add-collection')?.addEventListener('click', () => applyBatchAction('collection'));
-    document.getElementById('library-batch-add-tags')?.addEventListener('click', () => applyBatchAction('tags'));
-    document.getElementById('library-batch-finish')?.addEventListener('click', () => applyBatchAction('finish'));
-    document.getElementById('library-batch-delete')?.addEventListener('click', () => applyBatchAction('delete'));
 
     if (filterSelect) {
       filterSelect.addEventListener('change', (e) => {
@@ -4317,7 +4159,6 @@ a { color: inherit; text-decoration: underline; }
     deleteBook,
     generateSampleBook,
     getViewState,
-    groupBooksByLabel,
     setView,
     resetView,
     runIntegrityCheck,

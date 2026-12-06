@@ -81,7 +81,7 @@ textarea { font-family: var(--font-ui); }
   box-shadow: none;
 }
 
-#lib-header { padding: var(--sp-6) clamp(var(--sp-5), 4vw, var(--sp-10)) var(--sp-3); }
+#lib-header { padding: var(--sp-3) clamp(var(--sp-5), 4vw, var(--sp-10)) var(--sp-2); }
 .lib-title { font-family: var(--font-ui); font-size: 1.45rem; font-weight: 650; }
 #books-grid { padding: var(--sp-4) clamp(var(--sp-5), 4vw, var(--sp-10)) var(--sp-8); }
 .book-card { animation: none; }
@@ -199,9 +199,23 @@ html[data-smooth-scroll="on"] #reader-content-wrap,
 html[data-smooth-scroll="on"] .doc-viewport { scroll-behavior: smooth; }
 html[data-smooth-scroll="off"] #reader-content-wrap,
 html[data-smooth-scroll="off"] .doc-viewport { scroll-behavior: auto; }
-html[data-keyboard-cues="on"] :focus-visible {
-  outline: 2px solid var(--accent) !important;
-  outline-offset: 3px;
+html[data-keyboard-cues="on"] :is(button, a, select, summary, [role="button"], [role="tab"], [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+html[data-keyboard-cues="on"] :is(input, textarea, select):not(.glass-input input):not(.input-wrap input):not(#search-bar-wrap input):focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+html[data-keyboard-cues="on"] :is(.glass-input, .input-wrap):focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-subtle), var(--shadow-xs);
+}
+html[data-keyboard-cues="on"] :is(.glass-input input, .input-wrap input, #search-bar-wrap input):focus,
+html[data-keyboard-cues="on"] :is(.glass-input input, .input-wrap input, #search-bar-wrap input):focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 html[data-glass-effect="on"] .glass-nav,
 html[data-glass-effect="on"] .panel,

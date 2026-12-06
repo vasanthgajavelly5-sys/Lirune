@@ -27,11 +27,8 @@ const SettingsUI = (() => {
     { id: 'general', label: 'General' },
     { id: 'appearance', label: 'Appearance' },
     { id: 'reading', label: 'Reading' },
-    { id: 'tts', label: 'Read Aloud' },
     { id: 'library', label: 'Library' },
     { id: 'accessibility', label: 'Accessibility' },
-    { id: 'shortcuts', label: 'Shortcuts' },
-    { id: 'storage', label: 'Storage & Data' },
     { id: 'about', label: 'About' }
   ];
 
@@ -94,7 +91,6 @@ const SettingsUI = (() => {
   const SWITCH_ACTIONS = {
     'qs-metadata': () => Library.setView({ showMetadata: !Library.getViewState().showMetadata }),
     'fs-metadata': () => Library.setView({ showMetadata: !Library.getViewState().showMetadata }),
-    'fs-group-by-type': () => Library.setView({ groupByType: !Library.getViewState().groupByType }),
     'fs-reduce-motion': () => AppPrefs.set({ reduceMotion: !AppPrefs.getAll().reduceMotion }),
     'fs-confirm-delete': () => AppPrefs.set({ confirmDelete: !AppPrefs.getAll().confirmDelete }),
     'fs-restore-last': () => AppPrefs.set({ restoreLastBook: !AppPrefs.getAll().restoreLastBook }),
@@ -434,7 +430,8 @@ const SettingsUI = (() => {
   }
 
   function showSection(id) {
-    const found = SECTIONS.some(section => section.id === id) ? id : SECTIONS[0].id;
+    const normalizedId = id === 'storage' ? 'accessibility' : id;
+    const found = SECTIONS.some(section => section.id === normalizedId) ? normalizedId : SECTIONS[0].id;
     activeSection = found;
 
     document.querySelectorAll('#full-settings-panes > .full-settings-pane').forEach(pane => {
@@ -447,7 +444,7 @@ const SettingsUI = (() => {
     });
 
     document.getElementById('settings-panel-title').textContent = 'Settings';
-    if (found === 'storage') {
+    if (found === 'accessibility') {
       resetStorageState();
       renderStorageStats();
     }
@@ -520,8 +517,8 @@ const SettingsUI = (() => {
 
     host.innerHTML = `
       <div class="settings-group-header">
-        <div class="setting-section-title">Voice &amp; speech synthesis</div>
-        <p class="setting-hint">Choose your preferred voice, speed, pitch, and volume. Voices marked offline are reported as local by Windows and are preferred by default.</p>
+        <div class="setting-section-title">Read Aloud (Text to Speech)</div>
+        <p class="setting-hint">Choose your preferred voice, speed, pitch, and volume for read aloud. Voices marked offline are reported as local by Windows and are preferred by default.</p>
       </div>
       ${selectRow('fs-tts-voice', 'Voice', voiceOptions, ttsPrefs.voiceURI)}
       ${sliderRow('fs-tts-rate', 'Speed', ttsPrefs.rate, 0.5, 2.5, 0.1, `${ttsPrefs.rate}x`, 'x')}
@@ -546,12 +543,18 @@ const SettingsUI = (() => {
     if (!grid) return;
     const icons = {
       dark: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+      system: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
       light: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
     };
-    grid.innerHTML = ThemeManager.APP_THEMES.map(theme => `
-      <button type="button" class="layout-opt" data-app-theme="${theme}" aria-pressed="false">
-        <span class="app-theme-swatch" data-swatch="${theme}" aria-hidden="true">${icons[theme] || ''}</span>
-        <span>${Utils.escapeHTML(theme === 'dark' ? 'Dark' : 'Light')}</span>
+    const options = [
+      { id: 'dark', label: 'Dark' },
+      { id: 'system', label: 'System default' },
+      { id: 'light', label: 'Light' }
+    ];
+    grid.innerHTML = options.map(opt => `
+      <button type="button" class="layout-opt" data-app-theme="${opt.id}" aria-pressed="false">
+        <span class="app-theme-swatch" data-swatch="${opt.id}" aria-hidden="true">${icons[opt.id] || ''}</span>
+        <span>${Utils.escapeHTML(opt.label)}</span>
       </button>
     `).join('');
   }
@@ -688,7 +691,6 @@ const SettingsUI = (() => {
         <p class="setting-hint">Control metadata chips, progress indicators, and shelves.</p>
       </div>
       ${switchRow('fs-metadata', 'Show book metadata', 'Author and file format on every cover', Library.getViewState().showMetadata)}
-      ${switchRow('fs-group-by-type', 'Group by type', 'Visually group books by file format (EPUB, PDF, TXT, CBZ, FB2, HTML)', Library.getViewState().groupByType)}
       ${switchRow('fs-progress-badges', 'Show reading progress badges', 'Display completion percentage indicators on book cards', prefs.showProgressBadge)}
       ${switchRow('fs-format-badges', 'Show format indicator chips', 'Display format tags (EPUB, PDF, etc.) on cover cards', prefs.showFormatBadge)}
       ${switchRow('fs-continue-reading', 'Show Continue Reading shelf', 'Display recently opened books carousel at the top of the shelf', prefs.showContinueReading)}
@@ -1125,7 +1127,6 @@ const SettingsUI = (() => {
     setSegment('fs-order', view.sortOrder);
     setSegment('fs-density', view.density);
     setSwitch('fs-metadata', view.showMetadata);
-    setSwitch('fs-group-by-type', view.groupByType);
 
     const prefs = AppPrefs.getAll();
     setSwitch('fs-confirm-delete', prefs.confirmDelete);
@@ -1237,8 +1238,11 @@ const SettingsUI = (() => {
       }
     }
 
+    const activeThemeMode = typeof ThemeManager.getAppThemeMode === 'function'
+      ? ThemeManager.getAppThemeMode()
+      : ThemeManager.getAppTheme();
     document.querySelectorAll('#app-theme-grid [data-app-theme]').forEach(button => {
-      const isActive = button.dataset.appTheme === ThemeManager.getAppTheme();
+      const isActive = button.dataset.appTheme === activeThemeMode;
       button.classList.toggle('active', isActive);
       button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });

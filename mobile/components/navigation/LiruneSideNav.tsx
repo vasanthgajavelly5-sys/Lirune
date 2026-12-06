@@ -226,7 +226,7 @@ function LiruneSlideDrawer({
   isOpen: boolean;
   onClose: () => void;
 }) {
-  const { colors, scheme, toggleScheme } = useThemeContext();
+  const { colors, scheme, appTheme, setAppThemeMode, toggleScheme } = useThemeContext();
   const isDark = scheme === 'dark';
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -372,9 +372,15 @@ function LiruneSlideDrawer({
           {/* Windows-style Sliding Theme Switch */}
           <View style={[styles.themeSwitchRow, { backgroundColor: colors.surfaceElevated }]}>
             <Text style={[styles.themeRowLabel, { color: colors.textSecondary }]}>
-              {isDark ? 'Dark Theme' : 'Light Theme'}
+              {appTheme === 'system' ? 'System Theme' : isDark ? 'Dark Theme' : 'Light Theme'}
             </Text>
-            <AppThemeSwitch isDark={isDark} onToggle={toggleScheme} colors={colors} />
+            <AppThemeSwitch
+              isDark={isDark}
+              appTheme={appTheme}
+              onToggle={toggleScheme}
+              onSelectTheme={setAppThemeMode}
+              colors={colors}
+            />
           </View>
         </View>
       </Animated.View>
@@ -386,7 +392,7 @@ function LiruneSlideDrawer({
  * Persistent Side Rail for wide screens / tablets
  */
 function LiruneSideRail() {
-  const { colors, scheme, toggleScheme } = useThemeContext();
+  const { colors, scheme, appTheme, setAppThemeMode, toggleScheme } = useThemeContext();
   const isDark = scheme === 'dark';
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -463,7 +469,14 @@ function LiruneSideRail() {
 
       {/* Bottom Rail Actions */}
       <View style={styles.railBottom}>
-        <AppThemeSwitch isDark={isDark} onToggle={toggleScheme} colors={colors} compact />
+        <AppThemeSwitch
+          isDark={isDark}
+          appTheme={appTheme}
+          onToggle={toggleScheme}
+          onSelectTheme={setAppThemeMode}
+          colors={colors}
+          compact
+        />
       </View>
     </View>
   );

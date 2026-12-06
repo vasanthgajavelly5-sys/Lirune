@@ -135,11 +135,14 @@ const AppPrefs = (() => {
     document.documentElement.dataset.smoothScroll = current.smoothScroll ? 'on' : 'off';
     document.documentElement.dataset.keyboardCues = current.keyboardNavCues ? 'on' : 'off';
 
-    if (current.followSystemTheme && typeof ThemeManager !== 'undefined') {
-      const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (ThemeManager.getAppTheme() !== (isDark ? 'dark' : 'light')) {
-        ThemeManager.setAppTheme(isDark ? 'dark' : 'light', false);
+    if (typeof ThemeManager !== 'undefined') {
+      if (current.followSystemTheme) {
+        const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (ThemeManager.getAppTheme() !== (isDark ? 'dark' : 'light')) {
+          ThemeManager.setAppTheme(isDark ? 'dark' : 'light', false);
+        }
       }
+      ThemeManager.syncAppThemeSwitch?.();
     }
   }
 

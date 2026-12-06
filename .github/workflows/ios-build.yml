@@ -68,6 +68,45 @@ jobs:
           SCHEME="$(xcodebuild -workspace *.xcworkspace -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["workspace"]["schemes"][0])')"
           xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphoneos -configuration Debug build CODE_SIGNING_ALLOWED=NO
 
+      - name: Build Release iOS Simulator app and smoke launch in Simulator
+        working-directory: mobile/ios
+        run: |
+          SCHEME="$(xcodebuild -workspace *.xcworkspace -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["workspace"]["schemes"][0])')"
+          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Release -derivedDataPath "${{ runner.temp }}/ios-derived" build CODE_SIGNING_ALLOWED=NO
+          APP_PATH="$(find "${{ runner.temp }}/ios-derived/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)"
+          test -n "$APP_PATH"
+          mkdir -p "${{ runner.temp }}/ios-artifacts"
+          cp -R "$APP_PATH" "${{ runner.temp }}/ios-artifacts/"
+          IPHONE_UDID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devs=[d for r,dl in json.load(sys.stdin).get("devices",{}).items() if "iOS" in r for d in dl if "iPhone" in d.get("name","") and d.get("isAvailable")]; print(devs[-1]["udid"] if devs else "")')"
+          if [ -n "$IPHONE_UDID" ]; then
+            xcrun simctl boot "$IPHONE_UDID" || true
+            xcrun simctl bootstatus "$IPHONE_UDID" -b
+            xcrun simctl install "$IPHONE_UDID" "$APP_PATH"
+            xcrun simctl launch "$IPHONE_UDID" com.lirune.reader
+            sleep 5
+            xcrun simctl io "$IPHONE_UDID" screenshot "${{ runner.temp }}/ios-artifacts/iphone-simulator-launch.png"
+            xcrun simctl shutdown "$IPHONE_UDID" || true
+          fi
+          IPAD_UDID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devs=[d for r,dl in json.load(sys.stdin).get("devices",{}).items() if "iOS" in r for d in dl if "iPad" in d.get("name","") and d.get("isAvailable")]; print(devs[-1]["udid"] if devs else "")')"
+          if [ -n "$IPAD_UDID" ]; then
+            xcrun simctl boot "$IPAD_UDID" || true
+            xcrun simctl bootstatus "$IPAD_UDID" -b
+            xcrun simctl install "$IPAD_UDID" "$APP_PATH"
+            xcrun simctl launch "$IPAD_UDID" com.lirune.reader
+            sleep 5
+            xcrun simctl io "$IPAD_UDID" screenshot "${{ runner.temp }}/ios-artifacts/ipad-simulator-launch.png"
+            xcrun simctl shutdown "$IPAD_UDID" || true
+          fi
+
+      - name: Upload iOS Simulator app and launch screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-artifacts
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/ios-artifacts/**/*
+          retention-days: 7
+
       - name: Upload iOS build logs
         if: always()
         uses: actions/upload-artifact@v7

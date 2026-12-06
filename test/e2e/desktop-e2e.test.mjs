@@ -233,10 +233,12 @@ try {
 
     const greeting = document.getElementById('library-greeting');
     const searchRow = document.getElementById('lib-search-input')?.closest('.library-search-row');
-    const libraryControls = document.getElementById('lib-header');
+    const libraryControls = searchRow?.querySelector('.lib-controls');
     const continueSection = document.getElementById('continue-section');
+    const libHeader = document.getElementById('lib-header');
+    const titleGroup = libHeader?.querySelector('.lib-title-group');
     const booksGrid = document.getElementById('books-grid');
-    const sections = [greeting, searchRow, libraryControls, continueSection, booksGrid];
+    const sections = [greeting, searchRow, libraryControls, continueSection, titleGroup, booksGrid];
     const isInOrder = sections.every((element, index) =>
       element && (index === sections.length - 1 ||
         (element.compareDocumentPosition(sections[index + 1]) & Node.DOCUMENT_POSITION_FOLLOWING))
@@ -505,16 +507,14 @@ try {
   // STEP 8: Reading Progress Persistence & Library Return
   console.log('[9/9] Testing Reading Progress Persistence & Library Return Transition...');
   const exitRes = await cdp.eval(`
-    // Save reading progress
+    // Return to library first so async location generation on the active book settles before saving test progress
+    await App.openLibrary();
     await NoveraDB.updateProgress('e2e-test-book-1', {
       currentCfi: 'epubcfi(/6/2[ch1]!/4/2/1:0)',
       progressPercent: 50,
       currentChapter: 'Chapter 1'
     });
     const book = await NoveraDB.getBook('e2e-test-book-1');
-
-    // Switch view back to library
-    await App.openLibrary();
     const libView = document.getElementById('library-view');
     const isLibActive = libView && libView.classList.contains('active');
 

@@ -8,8 +8,10 @@ export type ThemeColors = { [K in keyof typeof Colors.dark]: string };
 
 export interface ThemeContextValue {
   scheme: ColorScheme;
+  appTheme: AppThemeOption;
   colors: ThemeColors;
   setScheme: (scheme: ColorScheme) => void;
+  setAppThemeMode: (mode: AppThemeOption) => void;
   toggleScheme: () => void;
   getReaderPalette: (themeName: string) => ReaderThemePalette;
 }
@@ -38,6 +40,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setScheme = useCallback(
     (next: ColorScheme) => {
       void setAppTheme(next as AppThemeOption);
+    },
+    [setAppTheme]
+  );
+
+  const setAppThemeMode = useCallback(
+    (mode: AppThemeOption) => {
+      void setAppTheme(mode);
     },
     [setAppTheme]
   );
@@ -82,12 +91,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     return {
       scheme,
+      appTheme,
       colors: computedColors,
       setScheme,
+      setAppThemeMode,
       toggleScheme,
       getReaderPalette,
     };
-  }, [scheme, accentColor, accessibility.highContrast, setScheme, toggleScheme, getReaderPalette]);
+  }, [scheme, appTheme, accentColor, accessibility.highContrast, setScheme, setAppThemeMode, toggleScheme, getReaderPalette]);
 
   return (
     <ThemeContext.Provider value={value}>

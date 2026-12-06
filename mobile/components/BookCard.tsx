@@ -28,7 +28,6 @@ export interface BookCardProps {
   onLongPress?: () => void;
   onToggleFavorite: () => void;
   onDelete?: () => void;
-  isSelected?: boolean;
 }
 
 function BookCardComponent({
@@ -39,7 +38,6 @@ function BookCardComponent({
   onPress,
   onLongPress,
   onToggleFavorite,
-  isSelected = false,
 }: BookCardProps) {
   const { colors, scheme } = useThemeContext();
   const isDark = scheme === 'dark';
@@ -96,8 +94,8 @@ function BookCardComponent({
           {
             width: gridCardWidth,
             backgroundColor: colors.card,
-            borderColor: isSelected ? colors.accent : colors.borderSubtle,
-            borderWidth: isSelected ? 2 : 1,
+            borderColor: colors.borderSubtle,
+            borderWidth: 1,
           },
         ]}
         onPress={onPress}
@@ -207,8 +205,8 @@ function BookCardComponent({
           styles.compactCard,
           {
             backgroundColor: colors.card,
-            borderColor: isSelected ? colors.accent : colors.borderSubtle,
-            borderWidth: isSelected ? 2 : 1,
+            borderColor: colors.borderSubtle,
+            borderWidth: 1,
           },
         ]}
         onPress={onPress}
@@ -279,8 +277,8 @@ function BookCardComponent({
         styles.listCard,
         {
           backgroundColor: colors.card,
-            borderColor: isSelected ? colors.accent : colors.borderSubtle,
-            borderWidth: isSelected ? 2 : 1,
+          borderColor: colors.borderSubtle,
+          borderWidth: 1,
         },
       ]}
       onPress={onPress}

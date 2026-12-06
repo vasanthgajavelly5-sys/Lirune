@@ -16,26 +16,50 @@ import { ThemeColors } from '@/theme/ThemeContext';
 
 interface AppThemeSwitchProps {
   isDark: boolean;
+  appTheme?: 'light' | 'system' | 'dark';
   onToggle: () => void;
+  onSelectTheme?: (mode: 'light' | 'system' | 'dark') => void;
   colors: ThemeColors;
   compact?: boolean;
 }
 
-export function AppThemeSwitch({ isDark, onToggle, colors, compact }: AppThemeSwitchProps) {
-  // 0 = Light mode (left), 44 = Dark mode (right)
-  const travelDistance = compact ? 26 : 42;
-  const thumbAnim = useRef(new Animated.Value(isDark ? travelDistance : 0)).current;
+function getTargetOffset(mode: 'light' | 'system' | 'dark', compact?: boolean): number {
+  if (compact) return mode === 'light' ? 0 : mode === 'system' ? 13 : 26;
+  return mode === 'light' ? 0 : mode === 'system' ? 37 : 74;
+}
+
+export function AppThemeSwitch({
+  isDark,
+  appTheme,
+  onToggle,
+  onSelectTheme,
+  colors,
+  compact,
+}: AppThemeSwitchProps) {
+  const activeMode: 'light' | 'system' | 'dark' = appTheme ?? (isDark ? 'dark' : 'light');
+  const thumbAnim = useRef(new Animated.Value(getTargetOffset(activeMode, compact))).current;
 
   useEffect(() => {
     Animated.spring(thumbAnim, {
-      toValue: isDark ? travelDistance : 0,
+      toValue: getTargetOffset(activeMode, compact),
       tension: 160,
       friction: 12,
       useNativeDriver: true,
     }).start();
-  }, [isDark, travelDistance, thumbAnim]);
+  }, [activeMode, compact, thumbAnim]);
+
+  const handleCycle = () => {
+    if (onSelectTheme) {
+      const next = activeMode === 'light' ? 'system' : activeMode === 'system' ? 'dark' : 'light';
+      onSelectTheme(next);
+    } else {
+      onToggle();
+    }
+  };
 
   if (compact) {
+    const compactIcon = activeMode === 'system' ? 'desktop-outline' : activeMode === 'dark' ? 'moon' : 'sunny';
+    const compactColor = activeMode === 'light' ? colors.warning : colors.accent;
     return (
       <TouchableOpacity
         style={[
@@ -45,11 +69,10 @@ export function AppThemeSwitch({ isDark, onToggle, colors, compact }: AppThemeSw
             borderColor: colors.borderSubtle,
           },
         ]}
-        onPress={onToggle}
+        onPress={handleCycle}
         activeOpacity={0.8}
-        accessibilityRole="switch"
-        accessibilityLabel="Toggle light and dark mode"
-        accessibilityState={{ checked: isDark }}
+        accessibilityRole="button"
+        accessibilityLabel={`Theme: ${activeMode}. Tap to switch between Light, System, and Dark.`}
       >
         <Animated.View
           style={[
@@ -62,9 +85,9 @@ export function AppThemeSwitch({ isDark, onToggle, colors, compact }: AppThemeSw
           ]}
         >
           <Ionicons
-            name={isDark ? 'moon' : 'sunny'}
+            name={compactIcon}
             size={12}
-            color={isDark ? colors.accent : colors.warning}
+            color={compactColor}
           />
         </Animated.View>
       </TouchableOpacity>
@@ -72,7 +95,7 @@ export function AppThemeSwitch({ isDark, onToggle, colors, compact }: AppThemeSw
   }
 
   return (
-    <TouchableOpacity
+    <View
       style={[
         styles.switchContainer,
         {
@@ -80,11 +103,8 @@ export function AppThemeSwitch({ isDark, onToggle, colors, compact }: AppThemeSw
           borderColor: colors.borderSubtle,
         },
       ]}
-      onPress={onToggle}
-      activeOpacity={0.85}
-      accessibilityRole="switch"
-      accessibilityLabel="Switch light and dark mode"
-      accessibilityState={{ checked: isDark }}
+      accessibilityRole="radiogroup"
+      accessibilityLabel="Switch light, system default, or dark mode"
     >
       <View style={styles.track}>
         {/* Animated Sliding Thumb */}
@@ -100,32 +120,48 @@ export function AppThemeSwitch({ isDark, onToggle, colors, compact }: AppThemeSw
         />
 
         {/* Sun Icon (Left) */}
-        <View style={[styles.iconSlot, styles.sunSlot, { opacity: isDark ? 0.45 : 1 }]}>
-          <Ionicons
-            name="sunny"
-            size={15}
-            color={colors.warning}
-            style={styles.iconGlyph}
-          />
-        </View>
+        <TouchableOpacity
+          style={[styles.iconSlot, styles.sunSlot, { opacity: activeMode === 'light' ? 1 : 0.45 }]}
+          onPress={() => (onSelectTheme ? onSelectTheme('light') : handleCycle())}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: activeMode === 'light' }}
+          accessibilityLabel="Light mode"
+          activeOpacity={0.8}
+        >
+          <Ionicons name="sunny" size={15} color={colors.warning} style={styles.iconGlyph} />
+        </TouchableOpacity>
+
+        {/* System PC Icon (Center) */}
+        <TouchableOpacity
+          style={[styles.iconSlot, styles.systemSlot, { opacity: activeMode === 'system' ? 1 : 0.45 }]}
+          onPress={() => (onSelectTheme ? onSelectTheme('system') : handleCycle())}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: activeMode === 'system' }}
+          accessibilityLabel="System default theme"
+          activeOpacity={0.8}
+        >
+          <Ionicons name="desktop-outline" size={14} color={colors.text} style={styles.iconGlyph} />
+        </TouchableOpacity>
 
         {/* Moon Icon (Right) */}
-        <View style={[styles.iconSlot, styles.moonSlot, { opacity: isDark ? 1 : 0.45 }]}>
-          <Ionicons
-            name="moon"
-            size={14}
-            color={colors.accent}
-            style={styles.iconGlyph}
-          />
-        </View>
+        <TouchableOpacity
+          style={[styles.iconSlot, styles.moonSlot, { opacity: activeMode === 'dark' ? 1 : 0.45 }]}
+          onPress={() => (onSelectTheme ? onSelectTheme('dark') : handleCycle())}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: activeMode === 'dark' }}
+          accessibilityLabel="Dark mode"
+          activeOpacity={0.8}
+        >
+          <Ionicons name="moon" size={14} color={colors.accent} style={styles.iconGlyph} />
+        </TouchableOpacity>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   switchContainer: {
-    width: 80,
+    width: 112,
     height: 38,
     borderRadius: 20,
     padding: 3,
@@ -184,8 +220,11 @@ const styles = StyleSheet.create({
   sunSlot: {
     left: 0,
   },
+  systemSlot: {
+    left: 37,
+  },
   moonSlot: {
-    right: 0,
+    left: 74,
   },
   iconGlyph: {
     textAlign: 'center',

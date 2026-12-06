@@ -1,36 +1,32 @@
-# Release Compliance Manifest — Lirune Reader
+# Release Compliance Manifest — Lirune Reader (Phase 15 Final)
 
 **Date:** 2026-12-06  
-**Branch / Scope:** `feature/ios-support`  
-**Distributable Artifacts Inspected:**
-- **Windows:** `dist/Lirune Reader-6.1.0-Setup.exe` (`127,830,886` B, SHA-256 `31357367DDA0490B1BA6B0106713148CE00D15DD59DC4E89FC21EB236A1B36AE`), `dist/win-unpacked/Lirune Reader.exe` (`250,417,152` B, SHA-256 `84F3284C6AA348A05C1DADB01063EF2861150E275A0A06185D969164788C74B0`), `dist/win-unpacked/resources/app.asar` (`6,776` entries)
-- **Android:** `mobile/android/app/build/outputs/apk/release/app-release.apk` (`69,783,036` B, SHA-256 `72713A86D50A35E3B389CBA0D0A4CF318B20D97E19B4F1368F8814574229FFA4`, `1,238` APK entries, `25` `.so` libs per ABI `arm64-v8a` & `x86_64`)
-- **iOS:** Expo CNG target (`com.lirune.reader`, v`5.1.0`, `supportsTablet: true`) built on `macos-26` (`Xcode 26.6`, Swift `6.3.3`) via `ios-build.yml` (`47635845121`: Simulator Debug + Release `LiruneReader.app` [`97,777,597` B, `192` files] + generic `iphoneos` build + `iPhone 16e` / `iPad Air 11-inch (M3)` Simulator launch screenshots) — device IPA not built due to unavailable Apple Distribution signing credentials
+**Branch / Release Baseline:** `main` at `e403b70` (`v6.1.1` Windows & `android-v5.1.1` Android; **iOS PAUSED at `5.1.0`**)  
+**Distributable Artifacts Verified:**
+- **Windows (`6.1.1`):** `Lirune.Reader-6.1.1-Setup.exe` (`127,705,082` B, SHA-256 `bd70425a47e15879f41d2a6084a3296da5d60a87ed2c7c97e21b6ac7cb5fffc1`), `app.asar` (`6,724` entries, `65` legal entries, `0` `pst` entries)
+- **Android (`5.1.1`, `versionCode 15`):** `Lirune-Reader-v5.1.1-release.apk` (`69,679,872` B, SHA-256 `6ca2fa3624cee8dacbbd40c987d98845c5151cde3c42abe685d8c405cc6a413a`, `1,257` APK entries, `19` `assets/legal/*` notice files, `0` `pst` entries, `INTERNET` stripped)
+- **iOS (`5.1.0` — Paused):** Source & Podfile configuration preserved cleanly; `lirune-ios-sbom.spdx.json` (`906` packages, `0 NOASSERTION`); **PAUSED** (no Apple Distribution signing certificate / provisioning profile; no new iOS release published).
 
 ---
 
-## 1. Platform Compliance Matrix (Phase 13.10)
+## 1. Platform Compliance Matrix (Phase 15 Verified)
 
-| Compliance Area | Windows (`6.1.0`) | Android (`5.1.0`) | iOS (`5.1.0`) |
+| Compliance Area | Windows (`6.1.1`) | Android (`5.1.1`) | iOS (`5.1.0` — Paused) |
 |---|---|---|---|
-| **Original source provenance** | **PASS** | **PASS** | **PASS** |
-| **Dependency inventory** | **PASS** (`release/compliance/lirune-sbom.spdx.json`) | **PASS** (`release/compliance/lirune-sbom.spdx.json`) | **PASS** (`release/compliance/lirune-sbom.spdx.json`) |
-| **License compatibility** | **PARTIAL** (`pst-parser@0.0.7` lacks declared license; all other runtime deps GPL-3.0-compatible) | **PARTIAL** (`pst-parser@0.0.7` lacks declared license; all other runtime deps GPL-3.0-compatible) | **PARTIAL** (`pst-parser@0.0.7` lacks declared license; Gradle/CocoaPods native transitive trees only verified via Expo/CocoaPods on macOS) |
-| **Asset redistribution rights** | **PASS** (100% original artwork + Public Domain 1913 Webster + verified PDF.js fonts; excludes upstream `pst-parser/*.json` fixture note) | **PASS** | **PASS** |
-| **Native binary licensing** | **PASS** (Electron MIT/Chromium + WASM/Node deps accounted for) | **PASS** (RN/Hermes/Reanimated/Expo MIT/BSD `.so`s verified) | **PARTIAL** (Xcode/CocoaPods native binary archive only built on macOS runner; device IPA not signed/inspected) |
-| **Required notices** | **PASS** (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/**/*` packaged in `build.files`) | **PARTIAL** (`META-INF/androidx` + `okhttp3/NOTICE` + inline `pdfjs-dist` header present, but consolidated `THIRD_PARTY_NOTICES.md` file/screen is not yet surfaced inside APK runtime) | **UNVERIFIED** (consolidated `THIRD_PARTY_NOTICES.md` not yet wired into iOS app bundle resources / UI) |
-| **Confidentiality review** | **PASS** (Note upstream `pst-parser/*.json` sample fixture presence in `app.asar` documented) | **PASS** (`app-release.apk` scan = 0 leaks) | **PASS** (Source scan clean) |
-| **Privacy review** | **PASS** (Strict local CSP, zero telemetry) | **PASS** (`INTERNET` stripped & verified; minor `PRIVACY.md` typography phrasing note) | **PASS** (Hardened WebView policy, `ITSAppUsesNonExemptEncryption: false`) |
-| **Release package audit** | **PASS** (`validate-release.js` + ASAR check) | **PASS** (`app-release.apk` ZIP & native `.so` audit clean) | **UNVERIFIED** (Device IPA not generated without signing identity; macOS Simulator `.app` CI artifact configured) |
+| **Original source provenance** | **PASS** | **PASS** | **PASS (Preserved)** |
+| **Dependency inventory (SPDX 2.3)** | **PASS** (`lirune-windows-sbom.spdx.json`: `307` pkgs, `0 NOASSERTION`) | **PASS** (`lirune-android-sbom.spdx.json`: `801` pkgs, `0 NOASSERTION`) | **PASS** (`lirune-ios-sbom.spdx.json`: `906` pkgs, `0 NOASSERTION`) |
+| **License compatibility** | **PASS** (`pst-parser` removed in `612a279`; pure-JS parser compliant with GPL-3.0) | **PASS** (`pst-parser` removed in `612a279`; pure-JS parser compliant with GPL-3.0) | **PASS** (JS dependency clean; paused for signing) |
+| **Asset redistribution rights** | **PASS** (100% original artwork + Public Domain 1913 Webster + verified PDF.js fonts) | **PASS** | **PASS (Preserved)** |
+| **Native binary licensing** | **PASS** (Electron MIT/Chromium + WASM/Node deps audited) | **PASS** (RN/Hermes/Reanimated/Expo MIT/BSD `.so`s audited) | **PAUSED** (No signed `.ipa` built without Apple credentials) |
+| **Required offline notices** | **PASS** (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/**/*` bundled; live Desktop Legal modal verified) | **PASS** (`19` `assets/legal/*` bundled, `check:notices` PASS; live Android Legal Notices screen verified) | **PAUSED** (Bundled in shared `mobile/` notice registry) |
+| **GPL-3.0 §6 Corresponding Source** | **PASS** (`Lirune-Reader-6.1.1-Windows-Corresponding-Source.zip` published on `v6.1.1`) | **PASS** (`Lirune-Reader-5.1.1-Android-Corresponding-Source.zip` published on `android-v5.1.1`) | **N/A (Paused, no release)** |
+| **Confidentiality & Privacy review** | **PASS** (`0` secrets, strict local CSP, zero telemetry) | **PASS** (`INTERNET` stripped & verified; `0` leaks) | **PASS (Preserved)** |
+| **Release package integrity** | **PASS** (`validate:release`, live install/uninstall verified; Authenticode `NotSigned` explicitly disclosed) | **PASS** (V2 signed matching `v5.1.0`; live upgrade `5.1.0 -> 5.1.1` verified) | **PAUSED** |
 
 ---
 
-## 2. Mandatory Gate Answer (Phase 13 Final Question)
+## 2. Phase 15 Distribution Compliance Determination
 
-> **"Can Lirune's current Windows, Android and iOS release artifacts be distributed through their intended channels without any known unresolved third-party code, asset, confidentiality or licensing issue?"**
-
-- **Windows (`dist/Lirune Reader-6.1.0-Setup.exe`):** **NO / CONDITIONAL.** Technically clean, unsigned (SmartScreen prompt expected on Windows), and passes all functional & packaging checks with `licenses/**/*` included; **however, one known licensing/hygiene issue remains open**: bundled npm package `pst-parser@0.0.7` (`github.com/IJMacD/pst-parser`) has no declared open-source license (`NOASSERTION`) and ships upstream sample `.json` message files inside `app.asar`. Removing/replacing `pst-parser` (or obtaining explicit license confirmation from the upstream author) and hosting the tagged `GPL-3.0` Corresponding Source commit resolves the known technical compliance blockers, leaving only code-signing and formal trademark/legal review (`Lirune` brand clearance).
-- **Android (`mobile/android/app/build/outputs/apk/release/app-release.apk`):** **NO / CONDITIONAL (GitHub direct distribution only).** Signed APK builds cleanly, removes `android.permission.INTERNET`, leaks zero test fixtures/secrets, and retains `MANAGE_EXTERNAL_STORAGE` intentionally for direct GitHub APK phone-folder browsing; **however, two items remain open**: (1) `mobile/package.json` includes the same unlicensed `pst-parser@0.0.7` dependency at runtime, and (2) while Apache-2.0 (`pdfjs-dist`, AndroidX) and OkHttp notices exist inside the APK, the consolidated `THIRD_PARTY_NOTICES.md` document should also be surfaced inside the Android APK assets / About screen before wide distribution, along with tagged GPL-3.0 Corresponding Source.
-- **iOS (GitHub Release Launch Candidate):** **NO / BLOCKED for end-user device install, CONDITIONAL for developer Simulator `.app` preview.** iOS Simulator `.app` compiles and smoke-launches cleanly on Apple macOS CI, **but**: (1) end-user device distribution requires a valid Apple Distribution certificate, Ad Hoc / Enterprise / TestFlight provisioning profile, and signed `.ipa` (impossible on GitHub hosting alone without Apple Developer credentials), (2) shares `pst-parser@0.0.7` (`NOASSERTION`), and (3) consolidated `THIRD_PARTY_NOTICES.md` should be bundled into iOS app resources alongside Corresponding Source publication.
-
-**Summary Overall Compliance:** Original code ownership **VERIFIED**; Third-party compliance **PARTIAL** (`pst-parser` + APK/IPA notice bundling); Asset licensing **PASS**; Native binary provenance **PASS**; Confidentiality **PASS**; Trademark/Branding **UNVERIFIED (Legal clearance required)**; Privacy **PASS**; Overall Distribution Compliance: **CONDITIONAL** (`pst-parser` resolution + Apple signing for iOS device + GPL-3.0 §5 tagged source correspondence required for clean release).
+- **Windows (`v6.1.1` Direct GitHub Release & Website):** **COMPLIANT & PUBLISHED.** Previous blockers (`pst-parser` `NOASSERTION`, GPL-3.0 Corresponding Source hosting) are resolved. Unsigned Authenticode status (`NotSigned`) is explicitly documented on GitHub Release notes and `https://lirune-reader.web.app/downloads` with SHA-256 verification steps. No Microsoft Store submission of unsigned artifacts was performed.
+- **Android (`android-v5.1.1` Direct GitHub Release & Website):** **COMPLIANT & PUBLISHED.** Signed V2 with `CN=Lirune Reader Release`, zero internet permissions verified, offline legal notices (`19` bundled files) verified on emulator, `0 NOASSERTION` SBOM and Corresponding Source ZIP attached to GitHub Release `android-v5.1.1`. Distributed via GitHub only; no Google Play submission.
+- **iOS (`5.1.0`):** **PAUSED.** Device-distribution signing credentials unavailable; existing implementation preserved without version bump, fake IPA generation, or store submission.

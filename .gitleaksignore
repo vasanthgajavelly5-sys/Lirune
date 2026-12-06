@@ -13,3 +13,6 @@
 # Public RSA-4096 APK signing certificate SHA-256 digest documented in release verification report (not a private key or secret)
 7027b6a28729bd16ab6fde93486e47bfe0a1b6e2:reports/final-release-completion/run-20261115-final1/application-final-validation.md:generic-api-key:37
 
+# Inert CocoaPods spec SHA-1 checksum entry for React-cxxstableapi in archived macOS Podfile.lock snapshot ("api:" triggers generic-api-key)
+612a2799ec6a1bf3fff60aae4d0e992cdf9354d2:release/compliance/ios-Podfile.lock:generic-api-key:2571
+

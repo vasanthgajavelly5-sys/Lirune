@@ -92,7 +92,7 @@ function parseNpmLock(lockPath, nodeModulesBase, scopeTag, forceBuildTimeCheck) 
         {
           referenceCategory: 'PACKAGE-MANAGER',
           referenceType: 'purl',
-          referenceLocator: `pkg:npm/${name.replace('@', '%40')}@${version}`,
+          referenceLocator: `pkg:npm/${name.replaceAll('@', '%40')}@${version}`,
         },
       ],
     });

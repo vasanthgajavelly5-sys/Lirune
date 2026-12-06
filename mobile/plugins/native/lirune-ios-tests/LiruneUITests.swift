@@ -5,6 +5,7 @@ final class LiruneUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
         app.launchArguments.append("--uitest")
         app.launch()
@@ -47,6 +48,17 @@ final class LiruneUITests: XCTestCase {
             return true
         }
         return false
+    }
+
+    private func scrollAndTap(_ labelOrId: String, maxSwipes: Int = 5) -> Bool {
+        for _ in 0...maxSwipes {
+            if let el = findAny(labelOrId, timeout: 2), el.exists, el.isHittable {
+                el.tap()
+                return true
+            }
+            app.swipeUp()
+        }
+        return tapWhenVisible(labelOrId, timeout: 3)
     }
 
     func testInteractiveLibrarySettingsNoticesAndLifecycle() throws {
@@ -143,16 +155,20 @@ final class LiruneUITests: XCTestCase {
 
         // 6. About & Offline Third-Party Legal Notices UI
         let navigatedToAbout =
-            tapWhenVisible("settings-about-btn", timeout: 5) ||
-            tapWhenVisible("About & Acknowledgements", timeout: 5) ||
-            tapWhenVisible("About", timeout: 5)
+            scrollAndTap("settings-about-btn") ||
+            scrollAndTap("About & Acknowledgements") ||
+            tapWhenVisible("About", timeout: 4)
         if !navigatedToAbout, !isPad, tapWhenVisible("Open navigation menu", timeout: 4) {
             _ = tapWhenVisible("About", timeout: 5)
         }
-        XCTAssertTrue(app.staticTexts["GNU General Public License v3.0 (GPL-3.0). Free and open-source software."].waitForExistence(timeout: 10), "Expected About license card")
+        let licenseText = app.staticTexts["GNU General Public License v3.0 (GPL-3.0). Free and open-source software."]
+        for _ in 0..<4 where !(licenseText.exists && licenseText.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(licenseText.waitForExistence(timeout: 8), "Expected About license card")
         capture("\(prefix)-09-about")
 
-        XCTAssertTrue(tapWhenVisible("about-legal-notices-btn", timeout: 6) || tapWhenVisible("Third-Party Legal Notices", timeout: 6), "Expected Legal Notices button on About")
+        XCTAssertTrue(scrollAndTap("about-legal-notices-btn") || scrollAndTap("Third-Party Legal Notices"), "Expected Legal Notices button on About")
         XCTAssertTrue(app.staticTexts["Open-Source & Asset Attribution"].waitForExistence(timeout: 10), "Expected Legal Notices screen content")
         _ = tapWhenVisible("license-toggle-jszip", timeout: 5)
         capture("\(prefix)-10-legal-notices")

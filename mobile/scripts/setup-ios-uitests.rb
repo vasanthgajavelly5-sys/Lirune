@@ -45,7 +45,10 @@ project.save
 scheme_path = File.join(xcodeproj_path, 'xcshareddata', 'xcschemes', "#{app_name}.xcscheme")
 if File.exist?(scheme_path)
   scheme = Xcodeproj::XCScheme.new(scheme_path)
-  unless scheme.test_action.testables.any? { |t| t.buildable_reference.target_name == ui_test_name }
+  already_added = scheme.test_action.testables.any? do |t|
+    t.buildable_references.any? { |r| r.target_name == ui_test_name }
+  end
+  unless already_added
     scheme.add_test_target(ui_target)
     scheme.save!
   end

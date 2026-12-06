@@ -13,7 +13,7 @@ permissions:
 jobs:
   build-ios:
     name: iOS Simulator and Device Compilation
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -54,7 +54,10 @@ jobs:
           pod install --repo-update
 
       - name: Report Xcode
-        run: xcodebuild -version
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          xcodebuild -version
+          swift --version
 
       - name: Build iOS Simulator
         working-directory: mobile/ios

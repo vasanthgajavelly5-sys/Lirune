@@ -46,10 +46,10 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-desktop-npm--electron-asar-3.4.1",
+      "SPDXID": "SPDXRef-desktop-npm--electron-asar-4.3.4",
       "name": "@electron/asar",
-      "versionInfo": "3.4.1",
-      "downloadLocation": "https://registry.npmjs.org/@electron/asar/-/asar-3.4.1.tgz",
+      "versionInfo": "4.3.4",
+      "downloadLocation": "https://registry.npmjs.org/@electron/asar/-/asar-4.3.4.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -59,7 +59,25 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40electron/asar@3.4.1"
+          "referenceLocator": "pkg:npm/%40electron/asar@4.3.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-glob-14.0.7",
+      "name": "glob",
+      "versionInfo": "14.0.7",
+      "downloadLocation": "https://registry.npmjs.org/glob/-/glob-14.0.7.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BlueOak-1.0.0",
+      "licenseDeclared": "BlueOak-1.0.0",
+      "copyrightText": "Copyright (c) glob contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/glob@14.0.7"
         }
       ]
     },
@@ -1608,24 +1626,6 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/combined-stream@1.0.8"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-desktop-npm-commander-5.1.0",
-      "name": "commander",
-      "versionInfo": "5.1.0",
-      "downloadLocation": "https://registry.npmjs.org/commander/-/commander-5.1.0.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) commander contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/commander@5.1.0"
         }
       ]
     },
@@ -3700,6 +3700,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-minipass-7.1.3",
+      "name": "minipass",
+      "versionInfo": "7.1.3",
+      "downloadLocation": "https://registry.npmjs.org/minipass/-/minipass-7.1.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BlueOak-1.0.0",
+      "licenseDeclared": "BlueOak-1.0.0",
+      "copyrightText": "Copyright (c) minipass contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/minipass@7.1.3"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-mkdirp-0.5.6",
       "name": "mkdirp",
       "versionInfo": "0.5.6",
@@ -4056,6 +4074,42 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/path-key@3.1.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-path-scurry-3.0.3",
+      "name": "path-scurry",
+      "versionInfo": "3.0.3",
+      "downloadLocation": "https://registry.npmjs.org/path-scurry/-/path-scurry-3.0.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BlueOak-1.0.0",
+      "licenseDeclared": "BlueOak-1.0.0",
+      "copyrightText": "Copyright (c) path-scurry contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/path-scurry@3.0.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-lru-cache-11.5.4",
+      "name": "lru-cache",
+      "versionInfo": "11.5.4",
+      "downloadLocation": "https://registry.npmjs.org/lru-cache/-/lru-cache-11.5.4.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BlueOak-1.0.0",
+      "licenseDeclared": "BlueOak-1.0.0",
+      "copyrightText": "Copyright (c) lru-cache contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/lru-cache@11.5.4"
         }
       ]
     },
@@ -5545,7 +5599,12 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm--electron-asar-3.4.1"
+      "relatedSpdxElement": "SPDXRef-desktop-npm--electron-asar-4.3.4"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-glob-14.0.7"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -5976,11 +6035,6 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-combined-stream-1.0.8"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm-commander-5.1.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6560,6 +6614,11 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-minipass-7.1.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-mkdirp-0.5.6"
     },
     {
@@ -6656,6 +6715,16 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-path-key-3.1.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-path-scurry-3.0.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-lru-cache-11.5.4"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",

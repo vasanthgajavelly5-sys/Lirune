@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-06  
 **Project License:** `GPL-3.0-only` (`LICENSE`)  
-**Platforms Covered:** Windows Desktop (`6.1.0`), Android (`5.1.0`), iOS (`5.1.0`)
+**Platforms Covered:** Windows Desktop (`6.1.1` published at [`v6.1.1`](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/v6.1.1)), Android (`5.1.1` / `versionCode 15` published at [`android-v5.1.1`](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/android-v5.1.1)), iOS (`5.1.0` — **PAUSED**, not published)
 
 ---
 
@@ -12,20 +12,20 @@ Under GPL-3.0 §1 and §6, distributing binary builds requires providing exact *
 
 Reproducible archive generator [`scripts/build-corresponding-source.js`](file:///c:/lirune/scripts/build-corresponding-source.js) produces deterministic per-platform archives inside gitignored `dist/corresponding-source/` from `git ls-files` cleanly:
 
-| Platform Target | Binary Version | Source Archive Filename | Contents Included | Secrets Excluded? |
-|---|---|---|---|---|
-| **Windows Desktop** | `6.1.0` | `Lirune-Reader-6.1.0-Windows-Corresponding-Source.zip` | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`, `package.json`, `package-lock.json`, `main.js`, `preload.js`, `index.html`, `Launch-Lirune.bat`, `css/`, `js/`, `assets/`, `scripts/`, `shared/`, `release/compliance/` | **Yes** (`*.pem/*.key/*.pfx/.env` filtered) |
-| **Android** | `5.1.0` | `Lirune-Reader-5.1.0-Android-Corresponding-Source.zip` | `LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`, `mobile/` TS/TSX source, `package.json`, `mobile/package-lock.json`, `mobile/app.json`, `mobile/plugins/` (native Kotlin + Expo plugins), `mobile/scripts/`, `scripts/*format*`, `scripts/check-apk-offline.js`, `shared/`, `release/compliance/` | **Yes** (`~/.gradle/gradle.properties`, `*.keystore`, `*.jks` never tracked or included) |
-| **iOS / iPadOS** | `5.1.0` | `Lirune-Reader-5.1.0-iOS-Corresponding-Source.zip` | All Android/Mobile shared source + `.github/workflows/ios-build.yml`, `scripts/ios-build.sh`, `scripts/ios-doctor.sh`, `release/compliance/ios-Podfile.lock` | **Yes** (`*.p8`, `*.p12`, `*.mobileprovision` filtered) |
+| Platform Target | Published Version | Source Archive Filename | Verified Asset Size & SHA-256 | Publication Status & Contents | Secrets Excluded? |
+|---|---|---|---|---|---|
+| **Windows Desktop** | **`6.1.1`** | `Lirune-Reader-6.1.1-Windows-Corresponding-Source.zip` | `2,326,245` B / `db0b5a1b5d9101badab49f27757414f366149252dd99b6f0ccc2c15c2727fae7` | **Published** on [`v6.1.1`](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/v6.1.1) (`e403b70` / `a8b032f`); includes `LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`, `package.json`, `package-lock.json`, `main.js`, `preload.js`, `index.html`, `Launch-Lirune.bat`, `css/`, `js/`, `assets/`, `scripts/`, `shared/`, `release/compliance/` | **Yes** (`*.pem/*.key/*.pfx/.env` filtered) |
+| **Android** | **`5.1.1`** (`versionCode 15`) | `Lirune-Reader-5.1.1-Android-Corresponding-Source.zip` | `2,565,791` B / `0f0269391bd68b1d71913f87fc07a2c3682972b43585b667d29beb1e4ab29d05` | **Published** on [`android-v5.1.1`](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/android-v5.1.1) (`e403b70` / `a8b032f`); includes `LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`, `mobile/` TS/TSX source, `package.json`, `mobile/package-lock.json`, `mobile/app.json`, `mobile/plugins/`, `mobile/scripts/`, `scripts/*format*`, `scripts/check-apk-offline.js`, `shared/`, `release/compliance/` | **Yes** (`~/.gradle/gradle.properties`, `*.keystore`, `*.jks` never tracked or included) |
+| **iOS / iPadOS** | **`5.1.0`** (`PAUSED`) | `Lirune-Reader-5.1.0-iOS-Corresponding-Source.zip` | `2,569,152` B / `954a6b6a90494295df9b91781dbc60a2ac00e216c8b57b98f2277aeb5c6eb34a` | **Paused / Not Published** (local reference bundle only; no iOS release in this cycle); includes Mobile shared source + `.github/workflows/ios-build.yml`, `scripts/ios-build.sh`, `scripts/ios-doctor.sh`, `release/compliance/ios-Podfile.lock` | **Yes** (`*.p8`, `*.p12`, `*.mobileprovision` filtered) |
 
-*Note:* Final SHA-256 digests and exact committed source SHA matching the final release artifacts are recorded in [`FINAL_RELEASE_ARTIFACT_MANIFEST.md`](file:///c:/lirune/FINAL_RELEASE_ARTIFACT_MANIFEST.md) after building the final candidate packages. Publishing a matching Git tag or uploading these corresponding source zips alongside any GitHub binary release satisfies GPL-3.0 §6(d) without relying on mutable development branch tips.
+*Historical note:* Prior baseline `6.1.0` / `5.1.0` source archives (`40FE59A5...`, `7B356259...`) correspond to the earlier `6.1.0`/`5.1.0` releases; current published `v6.1.1` & `android-v5.1.1` GitHub Releases host exact `6.1.1` and `5.1.1` corresponding-source archives verified via direct live download in [`FINAL_RELEASE_ARTIFACT_MANIFEST.md`](file:///c:/lirune/FINAL_RELEASE_ARTIFACT_MANIFEST.md).
 
 ---
 
 ## 2. JSZip (`jszip@3.10.2`) Dual-License Selection
 
 - **Declared Expression:** `MIT OR GPL-3.0-or-later` (`node_modules/jszip/LICENSE.markdown`, lines 1–25 MIT vs lines 28+ GPLv3).
-- **Selected Option:** **MIT License** consistently across Desktop (`6.1.0`), Android (`5.1.0`), and iOS (`5.1.0`).
+- **Selected Option:** **MIT License** consistently across Desktop (`6.1.1`), Android (`5.1.1`), and iOS (`5.1.0` paused).
 - **Reasoning & Obligations Satisfied:** Electing the MIT prong satisfies compatibility with Lirune (`GPL-3.0-only`) without stacking separate license options simultaneously, while preserving Stuart Knightley, David Duponchel, Franz Buchinger, and António Afonso's MIT copyright & permission notice in `licenses/MIT-or-GPL-3.0-jszip.md`, Android/iOS in-app Legal Notices, `assets/legal/` (APK), and `LiruneReader/legal/` (iOS `.app`).
 
 ---
@@ -54,6 +54,6 @@ Reproducible archive generator [`scripts/build-corresponding-source.js`](file://
 | `lightningcss` (+ 11 native binaries) | `1.33.0` | `MPL-2.0` | **No (Build-time only)** | Explained via `npm --prefix mobile explain lightningcss`: pulled strictly by `@expo/metro-config@58.0.25`. Executes only during JS/CSS bundling; absent from `app-release.apk` and `LiruneReader.app`. Zero runtime MPL-2.0 distribution obligations. |
 | `caniuse-lite` | `1.0.30001829` | `CC-BY-4.0` | **No (Build-time only)** | Pulled strictly by `browserslist` -> `@babel/core` / `@expo/metro-config`. Absent from runtime bundles (`app-release.apk`, `LiruneReader.app`). Zero runtime attribution triggers. |
 | `node-forge` | `1.4.4` | `(BSD-3-Clause OR GPL-2.0)` | **No (Build-time only)** | Pulled strictly by `@expo/cli@58.1.23` -> `@expo/code-signing-certificates@0.0.7`. Absent from runtime APK/IPA. BSD-3-Clause prong compatible if tooling inspected separately. |
-| `glob` / `@electron/asar` | `7.2.3` / `3.4.1` | `ISC` / `MIT` | **No (Build-time only)** | Pulled by `devDependencies` (`electron-builder@26.18.1`) during Windows packaging only; `0` shipped runtime exposure. |
+| `@electron/asar` / `glob` | `4.3.4` (`glob@14.0.7`) + dormant `rimraf@2.6.3` (`glob@7.2.3`) | `MIT` / `ISC` | **No (Build-time only)** | `@electron/asar` upgraded to `4.3.4` (`glob@14.0.7`) on `main` post-release; dormant optional Squirrel path (`temp@0.9.4 -> rimraf@2.6.3 -> glob@7.2.3`) unused during NSIS/APPX packaging; `0` shipped runtime exposure. |
 | **Apple iOS CocoaPods** (`boost` `1.84.0`, `DoubleConversion` `1.1.6`, `fast_float` `8.0.0`, `fmt` `12.1.0`, `glog` `0.3.5`, `RCT-Folly` `2024.11.18.00`, `SocketRocket` `0.7.1`, `Yoga`, `hermes-engine`) | Per `ios-Podfile.lock` | `BSL-1.0`, `BSD-3-Clause`, `MIT`, `Apache-2.0` | **Yes (iOS `.app` only)** | All permissive OSS compatible with `GPL-3.0-only`; documented in `lirune-ios-sbom.spdx.json` and iOS Legal Notices UI. |
 | `pst-parser` | `0.0.7` | Unlicensed (`NOASSERTION`) | **NO (Removed in Phase 2)** | Uninstalled from Desktop and Mobile `package.json` & lockfiles; verified absent from bundles. |

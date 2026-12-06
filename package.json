@@ -63,6 +63,7 @@
     "files": [
       "LICENSE",
       "THIRD_PARTY_NOTICES.md",
+      "licenses/**/*",
       "main.js",
       "preload.js",
       "scripts/storage-contract.js",

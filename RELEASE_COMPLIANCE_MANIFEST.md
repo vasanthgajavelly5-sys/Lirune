@@ -3,9 +3,9 @@
 **Date:** 2026-12-06  
 **Branch / Scope:** `feature/ios-support`  
 **Distributable Artifacts Inspected:**
-- **Windows:** `dist/Lirune Reader-6.1.0-Setup.exe` (`127,810,653` B), `dist/win-unpacked/Lirune Reader.exe` (`250,417,152` B), `dist/win-unpacked/resources/app.asar` (`6,776` entries)
-- **Android:** `mobile/android/app/build/outputs/apk/release/app-release.apk` (`69,783,036` B, `1,238` APK entries, `25` `.so` libs per ABI `arm64-v8a` & `x86_64`)
-- **iOS:** Expo CNG target (`com.lirune.reader`, v`5.1.0`, `supportsTablet: true`) verified via `macos-15` workflow (`ios-build.yml`) — device IPA not yet built due to unavailable Apple Distribution signing credentials
+- **Windows:** `dist/Lirune Reader-6.1.0-Setup.exe` (`127,830,886` B, SHA-256 `31357367DDA0490B1BA6B0106713148CE00D15DD59DC4E89FC21EB236A1B36AE`), `dist/win-unpacked/Lirune Reader.exe` (`250,417,152` B, SHA-256 `84F3284C6AA348A05C1DADB01063EF2861150E275A0A06185D969164788C74B0`), `dist/win-unpacked/resources/app.asar` (`6,776` entries)
+- **Android:** `mobile/android/app/build/outputs/apk/release/app-release.apk` (`69,783,036` B, SHA-256 `72713A86D50A35E3B389CBA0D0A4CF318B20D97E19B4F1368F8814574229FFA4`, `1,238` APK entries, `25` `.so` libs per ABI `arm64-v8a` & `x86_64`)
+- **iOS:** Expo CNG target (`com.lirune.reader`, v`5.1.0`, `supportsTablet: true`) built on `macos-26` (`Xcode 26.6`, Swift `6.3.3`) via `ios-build.yml` (`47635845121`: Simulator Debug + Release `LiruneReader.app` [`97,777,597` B, `192` files] + generic `iphoneos` build + `iPhone 16e` / `iPad Air 11-inch (M3)` Simulator launch screenshots) — device IPA not built due to unavailable Apple Distribution signing credentials
 
 ---
 

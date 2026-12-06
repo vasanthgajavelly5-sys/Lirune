@@ -272,6 +272,7 @@ function ThemedStack() {
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="legal-notices" options={{ headerShown: false }} />
       <Stack.Screen
         name="reader"
         options={{

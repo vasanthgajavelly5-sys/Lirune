@@ -14,6 +14,7 @@ import {
   Switch,
   TextInput,
   Alert,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -1044,15 +1045,18 @@ export default function SettingsScreen() {
           <View style={styles.infoRow}>
             <Text style={[styles.rowLabel, { color: colors.text }]}>Version</Text>
             <Text style={[styles.rowValue, { color: colors.textSecondary }]}>
-              {Constants.expoConfig?.version ?? '4.9.3'} (Android)
+              {Constants.expoConfig?.version ?? '5.1.0'} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})
             </Text>
           </View>
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
           <TouchableOpacity
+            testID="settings-about-btn"
             style={styles.actionRow}
             onPress={() => router.push('/about')}
+            accessibilityRole="button"
+            accessibilityLabel="About & Acknowledgements"
           >
             <Text style={{ color: colors.text }}>About &amp; Acknowledgements</Text>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />

@@ -74,7 +74,6 @@
       "node_modules/epubjs/**/*",
       "node_modules/jszip/**/*",
       "node_modules/libarchive-wasm/**/*",
-      "node_modules/pst-parser/**/*",
       "node_modules/msg-parser/**/*",
       "node_modules/utif/**/*",
       "node_modules/libheif-js/**/*",
@@ -343,7 +342,6 @@
     "libheif-js": "^1.23.5",
     "msg-parser": "^1.0.10",
     "pdfjs-dist": "^4.10.38",
-    "pst-parser": "^0.0.7",
     "utif": "^3.1.0",
     "xlsb-parser": "^1.0.0-rc.2"
   },

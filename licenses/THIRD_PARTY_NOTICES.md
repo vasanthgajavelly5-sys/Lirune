@@ -1,6 +1,6 @@
 # Consolidated Third-Party Notices — Lirune Reader
 
-This directory holds verbatim upstream license files copied from installed `node_modules` dependencies shipped with Lirune Reader Desktop (`6.1.0`) and referenced by Mobile (`5.1.0`), along with this consolidated notice register.
+This directory stores verbatim upstream license texts copied from installed `node_modules` dependencies shipped with Lirune Reader Desktop (`6.1.0`) and referenced by Mobile (`5.1.0`), along with this consolidated notice index.
 
 ## Copied Upstream License Texts
 
@@ -8,23 +8,25 @@ This directory holds verbatim upstream license files copied from installed `node
 |---|---|---|---|
 | `MIT-electron.txt` | `electron@45.5.0` | MIT | Electron contributors (Chromium & Node.js notices ship in `dist/win-unpacked/LICENSES.chromium.html`) |
 | `BSD-2-Clause-epubjs.txt` | `epubjs@0.3.93` | BSD-2-Clause | Copyright (c) 2013, FuturePress |
-| `MIT-or-GPL-3.0-jszip.md` | `jszip@3.10.2` | MIT OR GPL-3.0-or-later | Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso |
+| `MIT-or-GPL-3.0-jszip.md` | `jszip@3.10.2` | **MIT** (elected from `MIT OR GPL-3.0-or-later`) | Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso |
 | `Apache-2.0-pdfjs-dist.txt` | `pdfjs-dist@4.10.38` | Apache-2.0 | Mozilla and individual contributors |
-| `pdfjs-FOXIT-LICENSE.txt` | `pdfjs-dist/standard_fonts/Foxit*.pfb` | Permissive / Adobe/Foxit notice | Foxit Software Inc. |
+| `pdfjs-FOXIT-LICENSE.txt` | `pdfjs-dist/standard_fonts/Foxit*.pfb` | Foxit Notice | Foxit Software Inc. |
 | `pdfjs-LIBERATION-LICENSE.txt` | `pdfjs-dist/standard_fonts/LiberationSans*.ttf` | SIL OFL 1.1 / Liberation License | Red Hat / Liberation Font Authors |
-| `LGPL-3.0-libheif-js.txt` | `libheif-js@1.23.5` | LGPL-3.0 | libheif-js & libheif contributors (`node_modules/libheif-js/libheif-wasm/LICENSE` & `libheif/LICENSE` also ship verbatim in `app.asar`) |
+| `BSD-3-Clause-pdfjs-cmaps.txt` | `pdfjs-dist/cmaps/` | BSD-3-Clause (Adobe CMaps) | Copyright 1990-2009 Adobe Systems Incorporated |
+| `LGPL-3.0-libheif-js.txt` | `libheif-js@1.23.5` (root wrapper) | LGPL-3.0 | libheif-js contributors |
+| `LGPL-3.0-libheif-full.txt` | `libheif-js@1.23.5/libheif/LICENSE` | LGPL-3.0 | libheif contributors (`COPYING` + codec notices, also inside `app.asar`) |
+| `MIT-libarchive-wasm.txt` | `libarchive-wasm@1.2.0` | MIT | Copyright (c) 2021 ofk (`github.com/ofk/libarchive-wasm`) |
+| `MIT-pure-uuid.txt` | `pure-uuid@1.8.1` | MIT | Copyright (c) 2004-2023 Dr. Ralf S. Engelschall |
 | `MIT-utif.txt` | `utif@3.1.0` | MIT | Copyright (c) 2017 Photopea |
 | `MIT-xlsb-parser.txt` | `xlsb-parser@1.0.0-rc.2` | MIT | Copyright (c) 2026 xlsb-parser contributors |
 | `Apache-2.0-cfb.txt` | `cfb@1.2.2` | Apache-2.0 | SheetJS LLC (`js-cfb`) |
 | `MIT-xmldom.txt` | `@xmldom/xmldom@0.8.15` | MIT | xmldom contributors |
+| `Apache-2.0-localforage.txt` | `localforage@1.10.0` | Apache-2.0 | Mozilla / localForage contributors |
 
-## Additional Shipped Components Without Standalone Text Files in Upstream Tarball
+## Declared Metadata Without Standalone Upstream `LICENSE` File
 
-- **`libarchive-wasm@1.2.0`**: Declared `MIT` in `package.json`, `README.md` MIT badge, and GitHub `ofk/libarchive-wasm` (`spdx_id: MIT`); wraps `libarchive` WebAssembly port.
-- **`msg-parser@1.0.10`**: Declared `ISC` in `node_modules/msg-parser/package.json`; GitHub API returned `license: null`.
-- **`localforage@1.10.0`**: Declared `Apache-2.0`; upstream `LICENSE` ships inside `node_modules/localforage/` in `app.asar`.
-- **`pst-parser@0.0.7` (`github.com/IJMacD/pst-parser`)**: **NOASSERTION / UNVERIFIED.** Neither `package.json`, npm tarball contents, `README.md`, nor upstream GitHub metadata specifies a license. See `THIRD_PARTY_LICENSE_AUDIT.md` and `RELEASE_COMPLIANCE_MANIFEST.md` for escalation prior to distributing PST support cleanly.
+- **`msg-parser@1.0.10`** & **`compound-binary-file-js@1.0.12`**: Declared `ISC` in installed `node_modules/*/package.json`.
 
-## LGPL-3.0 Relocation / Source Obligation Note (`libheif-js@1.23.5`)
+## LGPL-3.0 Combined Work & Source Correspondence (`libheif-js@1.23.5`)
 
-Lirune Desktop (`GPL-3.0-only`) includes `libheif-js@1.23.5` (`LGPL-3.0`) inside Electron `app.asar` with unmodified `libheif-js/LICENSE`, `libheif-js/libheif/LICENSE`, and `libheif-js/libheif-wasm/LICENSE`. Lirune Reader itself is distributed under `GPL-3.0-only`, which is compatible with `LGPL-3.0` combined works provided corresponding source / unmodified LGPL notices accompany binary distributions.
+Lirune Desktop (`GPL-3.0-only`) packages unmodified `libheif-js@1.23.5` (`LGPL-3.0`) inside Electron `app.asar` (`node_modules/libheif-js/`) alongside verbatim `LGPL-3.0-libheif-js.txt` and `LGPL-3.0-libheif-full.txt`. Because Lirune Reader itself is released under `GPL-3.0-only`, LGPL-3.0 §3 combined-work redistribution is satisfied with matching GPL-3.0/LGPL-3.0 notices and corresponding source availability via `scripts/build-corresponding-source.js` and upstream `catdad-experiments/libheif-js` (`1.23.5`) / `strukturag/libheif`.

@@ -90,6 +90,9 @@ jobs:
       - name: Verify PDF.js Engine Integrity
         run: npm --prefix mobile run check:pdfjs
 
+      - name: Verify Offline Third-Party Legal Notices Integrity
+        run: npm --prefix mobile run check:notices
+
       - name: Mobile Production Dependency Security Audit
         run: npm --prefix mobile audit --omit=dev --audit-level=high
 

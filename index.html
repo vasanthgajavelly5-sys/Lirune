@@ -1395,6 +1395,25 @@
     </div>
   </div>
 
+  <!-- Third-Party Legal Notices Modal -->
+  <div id="legal-notices-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="legal-notices-title">
+    <div class="modal-box" style="max-width:720px;width:92vw;">
+      <div class="modal-header">
+        <div>
+          <h2 id="legal-notices-title">Third-Party Legal Notices</h2>
+          <p class="modal-subtitle">GNU GPL v3.0 and bundled open-source dependency notices (offline).</p>
+        </div>
+        <button class="btn btn-glass icon-btn" id="close-legal-notices-btn" type="button" aria-label="Close legal notices">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="legal-notices-body" style="max-height:62vh;overflow:auto;"></div>
+      <div class="modal-footer">
+        <button class="btn btn-accent" id="done-legal-notices-btn" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Right-Click Context Menu -->
   <div id="context-menu" class="ctx-menu hidden" role="menu" aria-label="Book actions">
     <div class="ctx-item" id="ctx-read" role="menuitem">
@@ -1428,6 +1447,7 @@
 
   <!-- Application Logic Scripts -->
   <script src="js/utils.js"></script>
+  <script src="js/legalNoticesData.js"></script>
   <script src="js/db.js"></script>
   <script src="js/formats.js"></script>
 <script src="js/themes.js"></script>
@@ -1447,7 +1467,6 @@
   <script src="js/reader/xpsAdapter.js"></script>
   <script src="js/reader/legacySpreadsheetAdapter.js"></script>
   <script src="js/reader/legacyOfficeAdapter.js"></script>
-  <script src="js/reader/pstAdapter.js"></script>
   <script src="js/reader/msgAdapter.js"></script>
   <script src="js/reader/archiveComicAdapter.js"></script>
   <script src="js/reader/officeAdapters.js"></script>

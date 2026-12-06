@@ -38,9 +38,11 @@ jobs:
         working-directory: mobile
         run: npm run gen:pdfjs
 
-      - name: Verify PDF.js integrity
+      - name: Verify PDF.js & legal notices integrity
         working-directory: mobile
-        run: npm run check:pdfjs
+        run: |
+          npm run check:pdfjs
+          npm run check:notices
 
       - name: Generate native iOS project
         working-directory: mobile
@@ -68,6 +70,11 @@ jobs:
           APP_PATH="$(python3 -c 'import glob,sys; apps=sorted(glob.glob(sys.argv[1] + "/Build/Products/Release-iphonesimulator/*.app")); print(apps[0] if apps else "")' "${{ runner.temp }}/ios-derived")"
           echo "Simulator app path: $APP_PATH"
           test -n "$APP_PATH"
+          NOTICE_FOUND="$(find "$APP_PATH" -maxdepth 3 -name "THIRD_PARTY_NOTICES.md" | head -n 1 || true)"
+          LICENSE_FOUND="$(find "$APP_PATH" -maxdepth 3 -name "LICENSE" | head -n 1 || true)"
+          echo "Embedded notices inside .app: NOTICE=$NOTICE_FOUND LICENSE=$LICENSE_FOUND"
+          test -n "$NOTICE_FOUND"
+          test -n "$LICENSE_FOUND"
           mkdir -p "${{ runner.temp }}/ios-artifacts"
           cp -R "$APP_PATH" "${{ runner.temp }}/ios-artifacts/"
           xcrun simctl list runtimes available
@@ -160,3 +167,70 @@ jobs:
           SCHEME="$(xcodebuild -project *.xcodeproj -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); targets=[t for t in d["project"].get("targets",[]) if "Test" not in t]; print(targets[0] if targets else "LiruneReader")')"
           echo "Using iOS app scheme: $SCHEME"
           xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphoneos -configuration Debug build CODE_SIGNING_ALLOWED=NO
+
+  test-ios-simulator-ui:
+    name: iOS Simulator Interactive XCUITest (iPhone & iPad)
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Generate PDF.js and legal notice assets
+        working-directory: mobile
+        run: |
+          npm run gen:pdfjs
+          npm run gen:notices
+          npm run check:notices
+
+      - name: Generate native iOS project
+        working-directory: mobile
+        run: npx expo prebuild --clean --platform ios --no-install
+
+      - name: Configure XCUITest target in Xcode project
+        working-directory: mobile/ios
+        run: ruby ../scripts/setup-ios-uitests.rb
+
+      - name: Install CocoaPods
+        working-directory: mobile/ios
+        run: pod install --repo-update
+
+      - name: Build Release Simulator & Run XCUITest on iPhone and iPad
+        working-directory: mobile/ios
+        run: |
+          SCHEME="$(xcodebuild -project *.xcodeproj -list -json | python3 -c 'import json,sys; d=json.load(sys.stdin); targets=[t for t in d["project"].get("targets",[]) if "Test" not in t]; print(targets[0] if targets else "LiruneReader")')"
+          IPHONE_UDID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devs=[d["udid"] for r,dl in json.load(sys.stdin).get("devices",{}).items() if "iOS" in r for d in dl if "iPhone" in d.get("name","") and d.get("isAvailable")]; print(devs[-1] if devs else "")')"
+          IPAD_UDID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devs=[d["udid"] for r,dl in json.load(sys.stdin).get("devices",{}).items() if "iOS" in r for d in dl if "iPad" in d.get("name","") and d.get("isAvailable")]; print(devs[-1] if devs else "")')"
+          echo "Scheme=$SCHEME iPhone=$IPHONE_UDID iPad=$IPAD_UDID"
+          test -n "$IPHONE_UDID"
+          test -n "$IPAD_UDID"
+          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Release -derivedDataPath "${{ runner.temp }}/ios-uitest-derived" -destination "id=$IPHONE_UDID" build-for-testing CODE_SIGNING_ALLOWED=NO
+          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Release -derivedDataPath "${{ runner.temp }}/ios-uitest-derived" -destination "id=$IPHONE_UDID" -resultBundlePath "${{ runner.temp }}/iphone-uitest.xcresult" test-without-building CODE_SIGNING_ALLOWED=NO
+          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Release -derivedDataPath "${{ runner.temp }}/ios-uitest-derived" -destination "id=$IPAD_UDID" -resultBundlePath "${{ runner.temp }}/ipad-uitest.xcresult" test-without-building CODE_SIGNING_ALLOWED=NO
+          mkdir -p "${{ runner.temp }}/ios-uitest-screenshots/iphone" "${{ runner.temp }}/ios-uitest-screenshots/ipad"
+          xcrun xcresulttool export attachments --path "${{ runner.temp }}/iphone-uitest.xcresult" --output-path "${{ runner.temp }}/ios-uitest-screenshots/iphone" || true
+          xcrun xcresulttool export attachments --path "${{ runner.temp }}/ipad-uitest.xcresult" --output-path "${{ runner.temp }}/ios-uitest-screenshots/ipad" || true
+          ls -lhR "${{ runner.temp }}/ios-uitest-screenshots"
+
+      - name: Upload iOS XCUITest results and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-uitest-artifacts
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/ios-uitest-screenshots/**/*
+            ${{ runner.temp }}/iphone-uitest.xcresult/**/*
+            ${{ runner.temp }}/ipad-uitest.xcresult/**/*
+          retention-days: 7

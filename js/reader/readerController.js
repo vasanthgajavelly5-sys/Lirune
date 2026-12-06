@@ -31,8 +31,6 @@ const Reader = (() => {
     yml: () => ({ Adapter: ExpansionAdapters.YamlAdapter }),
     log: () => ({ Adapter: ExpansionAdapters.LogAdapter }),
     eml: () => ({ Adapter: ExpansionAdapters.EmlAdapter }),
-    pst: () => PstAdapter,
-    ost: () => PstAdapter,
     mht: () => ({ Adapter: ExpansionAdapters.MhtAdapter }),
     mhtml: () => ({ Adapter: ExpansionAdapters.MhtAdapter }),
     mbox: () => ({ Adapter: ExpansionAdapters.MboxAdapter }),

@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
@@ -59,7 +59,7 @@ export default function AboutScreen() {
           <Text style={[styles.wordmark, { color: colors.text }]}>Lirune Reader</Text>
           <Text style={[styles.tagline, { color: colors.textSecondary }]}>A calm, private home for your books</Text>
           <View style={[styles.versionBadge, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
-            <Text style={[styles.versionText, { color: colors.textSecondary }]}>Version {Constants.expoConfig?.version ?? 'Unknown'} (Android)</Text>
+            <Text style={[styles.versionText, { color: colors.textSecondary }]}>Version {Constants.expoConfig?.version ?? 'Unknown'} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})</Text>
           </View>
         </View>
 
@@ -122,6 +122,18 @@ export default function AboutScreen() {
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>License</Text>
           <Text style={[styles.bodyText, { color: colors.textSecondary }]}>GNU General Public License v3.0 (GPL-3.0). Free and open-source software.</Text>
+          <TouchableOpacity
+            testID="about-legal-notices-btn"
+            style={[styles.noticesButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
+            onPress={() => router.push('/legal-notices')}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel="Third-Party Legal Notices"
+          >
+            <Ionicons name="document-text-outline" size={18} color={colors.accent} style={{ marginRight: 8 }} />
+            <Text style={[styles.noticesButtonText, { color: colors.text }]}>Third-Party Legal Notices</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -171,5 +183,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     letterSpacing: -0.2,
+  },
+  noticesButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginTop: 6,
+  },
+  noticesButtonText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

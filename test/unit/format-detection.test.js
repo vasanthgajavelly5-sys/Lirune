@@ -157,4 +157,17 @@ test('Format Detection - Edge Cases, Malformed Buffers, and Misnamed Files', asy
   const emptyZipDetect = await BookFormat.detect('empty.zip', toArrayBuffer(emptyZipBuf));
   assert.equal(emptyZipDetect.id, 'unknown');
   assert.equal(emptyZipDetect.supported, false);
+
+  // Removed unlicensed PST/OST formats fail with explicit unsupported message
+  for (const name of ['mailbox.pst', 'cache.ost']) {
+    const res = await BookFormat.detect(name, new ArrayBuffer(0));
+    assert.equal(res.supported, false, `${name} must report supported: false`);
+    assert.match(res.reason || '', /not supported/i);
+  }
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const rootPkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8'));
+  const mobilePkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../mobile/package.json'), 'utf8'));
+  assert.equal(rootPkg.dependencies['pst-parser'], undefined);
+  assert.equal(mobilePkg.dependencies['pst-parser'], undefined);
 });

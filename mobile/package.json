@@ -19,7 +19,6 @@
     "jszip": "^3.10.2",
     "libarchive-wasm": "^1.2.0",
     "pdfjs-dist": "4.10.38",
-    "pst-parser": "^0.0.7",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
@@ -49,7 +48,9 @@
     "typecheck": "tsc --noEmit",
     "gen:pdfjs": "node scripts/gen-pdfjs.js",
     "check:pdfjs": "node scripts/check-pdfjs.js",
-    "prepare": "node scripts/gen-pdfjs.js"
+    "gen:notices": "node scripts/gen-notices.js",
+    "check:notices": "node scripts/gen-notices.js --check",
+    "prepare": "node scripts/gen-pdfjs.js && node scripts/gen-notices.js"
   },
   "private": true,
   "overrides": {

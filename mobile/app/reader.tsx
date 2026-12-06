@@ -1220,7 +1220,7 @@ export default function ReaderScreen() {
           />
         )}
 
-        {['eml', 'msg', 'mbox', 'mht', 'mhtml', 'pst', 'ost'].includes(activeBook.format) && (
+        {['eml', 'msg', 'mbox', 'mht', 'mhtml'].includes(activeBook.format) && (
           <EmailReaderView
             book={activeBook}
             settings={effectiveSettings}
@@ -1406,7 +1406,7 @@ export default function ReaderScreen() {
           autoScrollStatus={autoScrollAvailable ? autoScrollStatus : 'disabled'}
           autoScrollReason={autoScrollUnavailableReason}
           onOpenTTS={
-            ['epub', 'kepub', 'txt', 'md', 'html', 'fb2', 'fbz', 'mobi', 'azw', 'azw3', 'docx', 'odt', 'rtf', 'doc', 'ppt', 'pps', 'wps', 'chm', 'djvu', 'csv', 'tsv', 'xlsx', 'xls', 'xlsb', 'xlsm', 'xltx', 'xltm', 'ods', 'pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'odp', 'xml', 'json', 'yaml', 'yml', 'log', 'eml', 'msg', 'mbox', 'mht', 'mhtml', 'pst', 'ost', 'vcf', 'ics', 'pages', 'numbers', 'key', 'xps', 'oxps'].includes(activeBook.format)
+            ['epub', 'kepub', 'txt', 'md', 'html', 'fb2', 'fbz', 'mobi', 'azw', 'azw3', 'docx', 'odt', 'rtf', 'doc', 'ppt', 'pps', 'wps', 'chm', 'djvu', 'csv', 'tsv', 'xlsx', 'xls', 'xlsb', 'xlsm', 'xltx', 'xltm', 'ods', 'pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'odp', 'xml', 'json', 'yaml', 'yml', 'log', 'eml', 'msg', 'mbox', 'mht', 'mhtml', 'vcf', 'ics', 'pages', 'numbers', 'key', 'xps', 'oxps'].includes(activeBook.format)
               ? handleOpenTTS
               : undefined
           }

@@ -58,6 +58,7 @@
       "./plugins/withCutoutMode",
       "./plugins/withAndroidConfigChanges",
       "./plugins/withReleaseSigning",
+      "./plugins/withLegalNotices",
       [
         "expo-build-properties",
         {

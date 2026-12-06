@@ -111,6 +111,9 @@ jobs:
       - name: Verify PDF.js integrity
         run: npm --prefix mobile run check:pdfjs
 
+      - name: Verify offline third-party legal notices integrity
+        run: npm --prefix mobile run check:notices
+
       - name: Auto-Scroll mobile unit and WebView script tests
         working-directory: mobile
         run: node --test tests/autoScroll.test.ts

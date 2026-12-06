@@ -216,8 +216,8 @@ jobs:
           test -n "$IPHONE_UDID"
           test -n "$IPAD_UDID"
           xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Release -derivedDataPath "${{ runner.temp }}/ios-uitest-derived" -destination "id=$IPHONE_UDID" build-for-testing CODE_SIGNING_ALLOWED=NO
-          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Release -derivedDataPath "${{ runner.temp }}/ios-uitest-derived" -destination "id=$IPHONE_UDID" -resultBundlePath "${{ runner.temp }}/iphone-uitest.xcresult" test-without-building CODE_SIGNING_ALLOWED=NO
-          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Release -derivedDataPath "${{ runner.temp }}/ios-uitest-derived" -destination "id=$IPAD_UDID" -resultBundlePath "${{ runner.temp }}/ipad-uitest.xcresult" test-without-building CODE_SIGNING_ALLOWED=NO
+          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Release -derivedDataPath "${{ runner.temp }}/ios-uitest-derived" -destination "id=$IPHONE_UDID" -only-testing:"${SCHEME}UITests" -resultBundlePath "${{ runner.temp }}/iphone-uitest.xcresult" test-without-building CODE_SIGNING_ALLOWED=NO
+          xcodebuild -workspace *.xcworkspace -scheme "$SCHEME" -sdk iphonesimulator -configuration Release -derivedDataPath "${{ runner.temp }}/ios-uitest-derived" -destination "id=$IPAD_UDID" -only-testing:"${SCHEME}UITests" -resultBundlePath "${{ runner.temp }}/ipad-uitest.xcresult" test-without-building CODE_SIGNING_ALLOWED=NO
           mkdir -p "${{ runner.temp }}/ios-uitest-screenshots/iphone" "${{ runner.temp }}/ios-uitest-screenshots/ipad"
           xcrun xcresulttool export attachments --path "${{ runner.temp }}/iphone-uitest.xcresult" --output-path "${{ runner.temp }}/ios-uitest-screenshots/iphone" || true
           xcrun xcresulttool export attachments --path "${{ runner.temp }}/ipad-uitest.xcresult" --output-path "${{ runner.temp }}/ios-uitest-screenshots/ipad" || true

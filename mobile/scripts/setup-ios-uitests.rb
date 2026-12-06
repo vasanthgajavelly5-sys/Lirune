@@ -15,6 +15,11 @@ unless ui_target
   ui_target = project.new_target(:ui_test_bundle, ui_test_name, :ios, '16.4')
   ui_target.add_dependency(app_target)
 end
+ui_target.product_name = ui_test_name
+if ui_target.product_reference
+  ui_target.product_reference.name = "#{ui_test_name}.xctest"
+  ui_target.product_reference.path = "#{ui_test_name}.xctest"
+end
 
 test_dir = File.join(ios_dir, ui_test_name)
 FileUtils.mkdir_p(test_dir)
@@ -31,10 +36,14 @@ unless ui_target.source_build_phase.files_references.include?(file_ref)
 end
 
 ui_target.build_configurations.each do |cfg|
+  cfg.build_settings['PRODUCT_NAME'] = ui_test_name
   cfg.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.lirune.reader.uitests'
   cfg.build_settings['TEST_TARGET_NAME'] = app_name
+  cfg.build_settings['USES_XCTRUNNER'] = 'YES'
   cfg.build_settings['GENERATE_INFOPLIST_FILE'] = 'YES'
   cfg.build_settings['SWIFT_VERSION'] = '5.0'
+  cfg.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.4'
+  cfg.build_settings['ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES'] = 'YES'
   cfg.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
   cfg.build_settings['CODE_SIGN_IDENTITY'] = ''
   cfg.build_settings['TARGETED_DEVICE_FAMILY'] = '1,2'

@@ -23,11 +23,11 @@ When touching a dependency:
 Do not perform broad upgrades during an unrelated bug fix. Critical security
 issues remain actionable regardless of task size.
 
-## Transitive `glob` advisory (`#72`)
+## Transitive `glob` advisory (`#72`) — RESOLVED
 
-As of 2026-12-06, the published `6.1.1` Windows release (`v6.1.1`) was built with `electron-builder@26.18.1` (`@electron/asar@3.4.1`, `glob@7.2.3`, development-only). In post-release Phase 16 hardening, `@electron/asar` was upgraded via `package.json` `overrides` to `^4.3.4`, moving the actively invoked ASAR packaging path onto patched `glob@14.0.7` (all CI/build workflows run Node 22+, matching `@electron/asar@4.3.4`'s `>=22.12.0` requirement).
+Previously, `app-builder-lib@26.18.1` declared `electron-builder-squirrel-windows@26.18.1` as a `peerDependency`, causing npm to install `electron-winstaller@5.4.0 -> temp@0.9.4 -> rimraf@2.6.3 -> glob@7.2.3` (`GHSA-c6wh-w8c3-cv3g` / `CVE-2026-144291`). Lirune packages Windows installers strictly using NSIS (`--win nsis`) and APPX (`dist:store`), never Squirrel.Windows.
 
-However, `app-builder-lib@26.18.1` still declares `electron-builder-squirrel-windows@26.18.1` (`optionalDependencies`) -> `electron-winstaller@5.4.0` -> `temp@0.9.4` -> `rimraf@2.6.3` -> `glob@7.2.3` (`<= 14.0.5`, advisory `GHSA-c6wh-w8c3-cv3g`). There is no non-breaking upgrade for `temp@0.9.4` (`rimraf@~2.6.2`, `rimraf.sync` / callback APIs removed in `rimraf@4+`), `rimraf@2.6.3` (`glob.hasMagic` / callback APIs removed in `glob@9+`), or `electron-winstaller` (`5.4.4` still pins `temp@^0.9.0`) within stable `electron-builder@26.x`. Therefore, Dependabot alert `#72` remains **unresolved** in `package-lock.json` until stable `electron-builder@27` drops `electron-winstaller`. Keep packaging workspaces on paths without brace characters, run builds only from trusted checkouts, and do not dismiss `#72`. The mobile toolchain resolves patched `glob` `>=14.0.6`.
+In Phase 17, root [`.npmrc`](.npmrc) enables `legacy-peer-deps=true` and `package-lock.json` was regenerated cleanly via `npm install`, removing the unused `electron-builder-squirrel-windows` / `electron-winstaller` / `temp` / `rimraf` / `glob@7.2.3` chain entirely. Both `npm ls glob --all` (`glob@14.0.7` under `@electron/asar@4.3.4`) and `npm audit` report `0` vulnerabilities, and the mobile toolchain likewise uses patched `glob >=14.0.6`.
 
 ## Update priority
 

@@ -130,6 +130,7 @@ const WINDOWS_PATHS = [
   ...SHARED_DOCS,
   'package.json',
   'package-lock.json',
+  '.npmrc',
   'main.js',
   'preload.js',
   'index.html',

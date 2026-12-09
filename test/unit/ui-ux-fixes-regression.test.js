@@ -81,10 +81,15 @@ test('StructuredAdapter JSON builds page-card HTML compatible with DocumentAdapt
 
     const payload = JSON.stringify({
       name: '<script>alert(1)</script>Lirune',
+      closeScript: '</script><img src=x onerror=alert(1)>',
+      quotes: 'double "quote" and single \'apostrophe\' and \\backslash\\',
+      braces: '{ nested: [1, 2] }',
+      unicode: '日本語 📚 — café',
+      multiline: 'line1\nline2\r\nline3',
       version: 6.1,
       active: true,
       notes: null,
-      items: ['a', 'b'],
+      items: ['a', { nested: [1, false, null] }],
     });
     const adapter = new StructuredAdapter(
       {},
@@ -102,5 +107,93 @@ test('StructuredAdapter JSON builds page-card HTML compatible with DocumentAdapt
     assert.ok(sanitized.includes('json-tree'), 'sanitizeHtml must preserve json-tree container');
     assert.ok(sanitized.includes('data-json-path='), 'sanitizeHtml must preserve data-json-path attributes for path selection');
     assert.ok(!sanitized.includes('<script'), 'Untrusted JSON script strings must stay safely escaped');
+    assert.ok(!sanitized.includes('<img'), 'Untrusted </script><img ...> strings must stay escaped text');
+    assert.ok(sanitized.includes('café'), 'Unicode JSON content must be preserved');
+
+    // Large nested JSON (>2,000 keys) must cap node expansion safely without hanging
+    const largeObj = {};
+    for (let i = 0; i < 2500; i++) largeObj[`k${i}`] = i;
+    const largeAdapter = new StructuredAdapter(
+      {},
+      { id: 'json-large', format: 'json', title: 'Large JSON', fileData: new TextEncoder().encode(JSON.stringify(largeObj)) }
+    );
+    const largeSections = await largeAdapter.buildSections();
+    assert.ok(largeSections[0].html.includes('Remaining items omitted for performance.'), 'Large JSON must honor 2000-node budget cap');
+
+    // Malformed / invalid JSON must fall back safely without throwing
+    const badJson = '{ "broken": </script><script>alert(1)</script>';
+    const badAdapter = new StructuredAdapter(
+      {},
+      { id: 'json-bad', format: 'json', title: 'Bad JSON', fileData: new TextEncoder().encode(badJson) }
+    );
+    const badSections = await badAdapter.buildSections();
+    assert.ok(badSections[0].html.includes('expansion-code'), 'Malformed JSON should fall back to code view');
+    const cleanBad = DocumentAdapter.sanitizeHtml(badSections[0].html);
+    assert.ok(!cleanBad.includes('<script'), 'Malformed JSON fallback must escape script tags');
+  });
+});
+
+test('LibraryBackgroundQueue runtime handles stop-keep and cancel-all transitions cleanly', async () => {
+  await withMockDocument(async () => {
+    const queueSrc = fs.readFileSync(path.join(ROOT, 'js/library/backgroundQueue.js'), 'utf8');
+    const makeEl = () => {
+      const listeners = {};
+      return {
+        hidden: false,
+        disabled: false,
+        innerHTML: '',
+        textContent: '',
+        style: {},
+        dataset: {},
+        listeners,
+        classList: { toggle() {}, add() {}, remove() {} },
+        addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+      };
+    };
+    const elements = {
+      'import-queue-pill': makeEl(),
+      'import-queue-text': makeEl(),
+      'import-queue-modal': makeEl(),
+      'import-queue-list': makeEl(),
+      'cancel-import-queue-btn': makeEl(),
+      'import-queue-cancel-choices': makeEl(),
+      'import-stop-keep-btn': makeEl(),
+      'import-cancel-all-btn': makeEl(),
+      'import-continue-btn': makeEl(),
+    };
+    const fakeDoc = {
+      getElementById: (id) => elements[id] || null,
+      createElement: globalThis.document.createElement,
+    };
+    const Queue = new Function('document', 'Utils', `${queueSrc}; return LibraryBackgroundQueue;`)(fakeDoc, Utils);
+    Queue.init();
+
+    const modes = [];
+    let items = [];
+    Queue.setCancelHandler(async (mode) => {
+      modes.push(mode);
+      Queue.markCancelled(items.map((item) => item.id), mode === 'cancel-all');
+    });
+
+    items = Queue.enqueue([
+      { name: 'One.epub', size: 100 },
+      { name: 'Two.epub', size: 200 },
+    ]);
+    Queue.setStatus(items[0].id, 'done');
+    assert.ok(elements['import-queue-list'].innerHTML.includes('One.epub'));
+    assert.ok(elements['import-queue-list'].innerHTML.includes('Pending'));
+
+    await elements['import-stop-keep-btn'].listeners.click[0]();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(modes, ['stop-keep']);
+    assert.equal(items[0].status, 'done', 'stop-keep must preserve already-done items');
+    assert.equal(items[1].status, 'cancelled', 'stop-keep must cancel remaining pending items');
+    assert.ok(elements['import-queue-list'].innerHTML.includes('Cancelled'));
+
+    await elements['import-cancel-all-btn'].listeners.click[0]();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(modes, ['stop-keep', 'cancel-all']);
+    assert.equal(items[0].status, 'cancelled', 'cancel-all must mark entire batch cancelled after rollback');
+    assert.equal(items[1].status, 'cancelled');
   });
 });

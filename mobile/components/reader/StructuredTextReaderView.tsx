@@ -14,6 +14,7 @@ import { READER_THEMES } from '@/theme/Colors';
 import { StructuredTextParser, ParsedStructuredText } from '@/services/structured/StructuredTextParser';
 import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
+import { useStableInsets } from '@/hooks/useStableInsets';
 import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
 import { logger } from '@/utils/logger';
 
@@ -50,6 +51,7 @@ export function StructuredTextReaderView({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const webViewRef = useRef<WebView>(null);
+  const insets = useStableInsets();
 
   const palette = READER_THEMES[settings.theme] || READER_THEMES.sepia;
 
@@ -60,7 +62,7 @@ export function StructuredTextReaderView({
       setError(null);
       try {
         const filePath = toFileUri(book.filePath || book.uri || '');
-        const ext = (book.originalName || book.title || filePath).split('.').pop()?.toLowerCase() || '';
+        const ext = ((book.format || '').trim() || (book.originalName || book.title || filePath).split('.').pop() || '').toLowerCase();
 
         const content = await FileSystem.readAsStringAsync(filePath, {
           encoding: FileSystem.EncodingType.UTF8,
@@ -98,7 +100,7 @@ export function StructuredTextReaderView({
     return () => {
       active = false;
     };
-  }, [book.filePath, book.uri, book.originalName, book.title, onProgressChange]);
+  }, [book.filePath, book.uri, book.format, book.originalName, book.title, onProgressChange]);
 
   const injectedHtml = parsedText
     ? `<!DOCTYPE html>
@@ -237,11 +239,16 @@ export function StructuredTextReaderView({
     }
     function handleJsonHostMessage(event) {
       try {
+        if (!event || typeof event.data !== 'string' || event.data.length > 4096) return;
+        if (event.source && event.source !== window && event.origin && event.origin !== 'null' && event.origin !== window.location.origin) return;
         var msg = JSON.parse(event.data);
-        if (!msg) return;
-        if (msg.type === 'jsonFilter') applyJsonFilter(msg.query);
-        else if (msg.type === 'jsonExpandAll') document.querySelectorAll('details.json-tree-node').forEach(function(n) { n.open = true; });
-        else if (msg.type === 'jsonCollapseAll') {
+        if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
+        if (msg.type === 'jsonFilter') {
+          if (typeof msg.query !== 'string') return;
+          applyJsonFilter(msg.query.slice(0, 256));
+        } else if (msg.type === 'jsonExpandAll') {
+          document.querySelectorAll('details.json-tree-node').forEach(function(n) { n.open = true; });
+        } else if (msg.type === 'jsonCollapseAll') {
           var r = document.querySelector('.json-tree > details.json-tree-node');
           document.querySelectorAll('details.json-tree-node').forEach(function(n) { n.open = (n === r); });
         }
@@ -260,8 +267,9 @@ export function StructuredTextReaderView({
     onAutoScrollEvent,
     (event) => {
       try {
+        if (typeof event?.nativeEvent?.data !== 'string' || event.nativeEvent.data.length > 4096) return;
         const data = JSON.parse(event.nativeEvent.data);
-        if (data.type === 'tap') onToggleControls();
+        if (data && typeof data === 'object' && !Array.isArray(data) && data.type === 'tap') onToggleControls();
       } catch {
         // ignore
       }
@@ -285,7 +293,7 @@ export function StructuredTextReaderView({
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: palette.bg }]}>
+    <View style={[styles.container, { backgroundColor: palette.bg, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {parsedText.format === 'json' && (
         <View style={[styles.toolbar, { borderBottomColor: palette.border }]}>
           <View style={styles.toolbarRow}>

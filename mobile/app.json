@@ -35,7 +35,7 @@
     },
     "android": {
       "package": "com.lirune.reader",
-      "versionCode": 15,
+      "versionCode": 16,
       "adaptiveIcon": {
         "backgroundColor": "#1A1A1D",
         "foregroundImage": "./assets/android-icon-foreground.png",

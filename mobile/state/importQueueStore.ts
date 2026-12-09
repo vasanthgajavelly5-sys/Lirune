@@ -39,10 +39,11 @@ export interface QueueItem {
   name: string;
   format: string;
   mode: 'managed' | 'linked';
-  state: 'queued' | 'importing' | 'ready' | 'failed';
+  state: 'queued' | 'importing' | 'ready' | 'failed' | 'cancelled';
   progress: number;
   error?: string;
   bookId?: string;
+  wasDuplicate?: boolean;
   archiveHandleId?: string;
   archiveEntryPath?: string;
   sourceKind?: 'file' | 'archive';
@@ -63,6 +64,7 @@ export interface ImportQueueState {
     sourceKind?: 'file' | 'archive';
   }[]) => Promise<void>;
   cancelItem: (id: number) => Promise<void>;
+  cancelQueueBatch: (mode: 'stop-keep' | 'cancel-all') => Promise<void>;
   retryItem: (id: number) => Promise<void>;
   clearCompleted: () => void;
   recoverJournalOnLaunch: () => Promise<void>;
@@ -74,6 +76,7 @@ export const useImportQueueStore = create<ImportQueueState>((set, get) => ({
   unsubscriber: null,
 
   enqueue: async (entries) => {
+    activeCancelMode = null;
     const db = await getDatabase();
     const newItems: QueueItem[] = [];
 
@@ -119,6 +122,51 @@ export const useImportQueueStore = create<ImportQueueState>((set, get) => ({
     }));
   },
 
+  cancelQueueBatch: async (mode: 'stop-keep' | 'cancel-all') => {
+    activeCancelMode = mode;
+    const db = await getDatabase();
+    const currentItems = get().items;
+    const targetIds = currentItems
+      .filter((item) => item.state === 'queued' || (mode === 'cancel-all' && (item.state === 'ready' || item.state === 'importing')))
+      .map((item) => item.id);
+
+    if (db) {
+      for (const id of targetIds) {
+        try {
+          await db.runAsync(`UPDATE jobs SET state = 'cancelled', updated_at = ? WHERE id = ?;`, [Date.now(), id]);
+        } catch (err) {
+          logger.warn(TAG, `Failed to mark cancelled job ${id}`, err);
+        }
+      }
+    }
+
+    if (mode === 'cancel-all') {
+      const toDelete = currentItems.filter((item) => item.state === 'ready' && item.bookId && !item.wasDuplicate);
+      try {
+        const { useLibraryStore } = await import('@/state/libraryStore');
+        const store = useLibraryStore.getState();
+        for (const item of toDelete) {
+          if (item.bookId) await store.deleteBook(item.bookId);
+        }
+      } catch (err) {
+        logger.warn(TAG, 'Failed to roll back imported books during cancel-all', err);
+      }
+    }
+
+    set((state) => ({
+      items: state.items.map((item) => {
+        if (item.state === 'queued') return { ...item, state: 'cancelled', error: 'Cancelled' };
+        if (mode === 'cancel-all' && item.state === 'ready') return { ...item, state: 'cancelled', error: 'Cancelled' };
+        return item;
+      }),
+    }));
+
+    try {
+      const { useLibraryStore } = await import('@/state/libraryStore');
+      await useLibraryStore.getState().loadLibrary({ force: true, silent: true });
+    } catch {}
+  },
+
   retryItem: async (id: number) => {
     const item = get().items.find((i) => i.id === id);
     if (!item) return;
@@ -132,13 +180,12 @@ export const useImportQueueStore = create<ImportQueueState>((set, get) => ({
   clearCompleted: () => {
     set((state) => ({
       items: state.items.filter(
-        (item) => item.state !== 'ready' && item.state !== 'failed'
+        (item) => item.state !== 'ready' && item.state !== 'failed' && item.state !== 'cancelled'
       ),
     }));
-    try {
-      const { useLibraryStore } = require('@/state/libraryStore');
-      void useLibraryStore.getState().loadLibrary({ force: true, silent: true });
-    } catch {}
+    void import('@/state/libraryStore')
+      .then(({ useLibraryStore }) => useLibraryStore.getState().loadLibrary({ force: true, silent: true }))
+      .catch(() => {});
   },
 
   recoverJournalOnLaunch: async () => {
@@ -163,6 +210,7 @@ export const useImportQueueStore = create<ImportQueueState>((set, get) => ({
 }));
 
 let isProcessingQueue = false;
+let activeCancelMode: 'stop-keep' | 'cancel-all' | null = null;
 
 async function processQueue(): Promise<void> {
   if (isProcessingQueue) return;
@@ -173,6 +221,7 @@ async function processQueue(): Promise<void> {
 
   try {
     while (true) {
+      if (activeCancelMode) break;
       const nextItem = useImportQueueStore.getState().items.find((item) => item.state === 'queued');
       if (!nextItem) break;
 
@@ -325,11 +374,25 @@ async function processQueue(): Promise<void> {
           } catch {}
         }
 
+        if (activeCancelMode === 'cancel-all' && !ingestResult.isDuplicate) {
+          try {
+            const { useLibraryStore } = await import('@/state/libraryStore');
+            await useLibraryStore.getState().deleteBook(ingestResult.bookId);
+          } catch {}
+          await updateJob(db, nextItem.id, 'cancelled', 0, 'Cancelled');
+          useImportQueueStore.setState((s) => ({
+            items: s.items.map((i) => (i.id === nextItem.id ? { ...i, state: 'cancelled', error: 'Cancelled' } : i)),
+          }));
+          continue;
+        }
+
         await updateJob(db, nextItem.id, 'ready', 1);
 
         useImportQueueStore.setState((s) => ({
           items: s.items.map((i) =>
-            i.id === nextItem.id ? { ...i, state: 'ready', progress: 100, bookId: ingestResult.bookId } : i
+            i.id === nextItem.id
+              ? { ...i, state: 'ready', progress: 100, bookId: ingestResult.bookId, wasDuplicate: Boolean(ingestResult.isDuplicate) }
+              : i
           ),
         }));
       } catch (err: any) {

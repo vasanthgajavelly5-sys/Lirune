@@ -26,16 +26,15 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function jsonPathButton(path: string): string {
-  return `<button type="button" class="json-copy-path" data-path="${escapeHtml(path)}">Copy path</button>`;
-}
-
 function renderJsonTree(value: unknown, label: string, path: string, depth: number, state: { nodes: number }): string {
   state.nodes++;
-  if (state.nodes > 2000 || depth > 8) return `<div class="json-tree-leaf"><code class="json-tree-value">${escapeHtml(`${label}: ${JSON.stringify(value)}`)}</code>${jsonPathButton(path)}</div>`;
+  const safePath = escapeHtml(path);
+  if (state.nodes > 2000 || depth > 8) {
+    return `<div class="json-tree-leaf" data-path="${safePath}"><span class="json-key">${escapeHtml(label)}:</span><code class="json-tree-value">${escapeHtml(JSON.stringify(value))}</code></div>`;
+  }
   if (value === null || typeof value !== 'object') {
-    const kind = typeof value === 'string' ? 'json-str' : typeof value === 'number' ? 'json-num' : typeof value === 'boolean' ? 'json-bool' : '';
-    return `<div class="json-tree-leaf"><span>${escapeHtml(label)}</span><code class="${kind}">${escapeHtml(JSON.stringify(value))}</code>${jsonPathButton(path)}</div>`;
+    const kind = value === null ? 'json-null' : typeof value === 'string' ? 'json-str' : typeof value === 'number' ? 'json-num' : 'json-bool';
+    return `<div class="json-tree-leaf" data-path="${safePath}"><span class="json-key">${escapeHtml(label)}:</span><code class="${kind}">${escapeHtml(JSON.stringify(value))}</code></div>`;
   }
   const entries: [string, unknown][] = Array.isArray(value)
     ? value.map((item, index) => [String(index), item])
@@ -44,7 +43,7 @@ function renderJsonTree(value: unknown, label: string, path: string, depth: numb
   const nextPath = (key: string) => `${path}/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`;
   const visibleEntries = entries.slice(0, Math.max(0, 2000 - state.nodes));
   const truncated = visibleEntries.length < entries.length ? '<div class="json-tree-value">Remaining items omitted for performance.</div>' : '';
-  return `<details class="json-tree-node"${depth < 1 ? ' open' : ''}><summary><span>${escapeHtml(label)}</span><small>${entries.length} ${array ? 'items' : 'keys'}</small><button type="button" class="json-copy-path" data-path="${escapeHtml(path)}">Copy path</button></summary><div class="json-tree-children">${visibleEntries.map(([key, child]) => renderJsonTree(child, key, nextPath(key), depth + 1, state)).join('')}${truncated}</div></details>`;
+  return `<details class="json-tree-node"${depth < 1 ? ' open' : ''}><summary data-path="${safePath}"><span class="json-key">${escapeHtml(label)}:</span><small>${entries.length} ${array ? 'items' : 'keys'}</small></summary><div class="json-tree-children">${visibleEntries.map(([key, child]) => renderJsonTree(child, key, nextPath(key), depth + 1, state)).join('')}${truncated}</div></details>`;
 }
 
 export class StructuredTextParser {
@@ -75,20 +74,24 @@ export class StructuredTextParser {
   /**
    * Parse JSON safely.
    */
-  static parseJson(rawText: string, title = 'JSON Document', minified = false): ParsedStructuredText {
+  static parseJson(rawText: string, title = 'JSON Document', mode: boolean | 'tree' | 'pretty' | 'minified' = 'tree'): ParsedStructuredText {
+    const resolvedMode = mode === true ? 'minified' : mode === false ? 'tree' : mode;
     let parsedValue: unknown;
     let validJson = false;
     let pretty = rawText;
     try {
       parsedValue = JSON.parse(rawText);
       validJson = true;
-      pretty = JSON.stringify(parsedValue, null, minified ? undefined : 2);
+      pretty = JSON.stringify(parsedValue, null, resolvedMode === 'minified' ? undefined : 2);
     } catch {
       // keep raw if parse fails
     }
 
-    if (validJson && !minified) {
-      const html = `<div class="json-tree">${renderJsonTree(parsedValue, '$', '$', 0, { nodes: 0 })}</div>`;
+    if (validJson && resolvedMode === 'tree') {
+      const rootCount = Array.isArray(parsedValue)
+        ? `${parsedValue.length} items`
+        : (parsedValue && typeof parsedValue === 'object' ? `${Object.keys(parsedValue as Record<string, unknown>).length} keys` : typeof parsedValue);
+      const html = `<article class="json-page-card"><div class="json-page-header"><span class="json-format-pill">JSON</span><span class="json-doc-summary">${escapeHtml(rootCount)}</span></div><div class="json-page-pathbar"><span>Path:</span><code id="json-active-path">$</code><span id="json-copy-feedback"></span></div><div class="json-tree">${renderJsonTree(parsedValue, '$', '$', 0, { nodes: 0 })}</div><div class="json-page-footer">Page 1 of 1</div></article>`;
       return { title, format: 'json', lineCount: pretty.split(/\r?\n/).length, html };
     }
 
@@ -96,7 +99,6 @@ export class StructuredTextParser {
     const htmlLines = lines.map((line, idx) => {
       const lineNum = idx + 1;
       const escaped = escapeHtml(line);
-      // Syntax-highlight keys and strings/numbers
       const highlighted = escaped
         .replace(/(&quot;.*?&quot;)\s*:/g, '<span class="json-key">$1</span>:')
         .replace(/:\s*(&quot;.*?&quot;)/g, ': <span class="json-str">$1</span>')
@@ -105,7 +107,10 @@ export class StructuredTextParser {
       return `<div class="code-line"><span class="line-no">${lineNum}</span><span class="line-content">${highlighted}</span></div>`;
     });
 
-    const html = `<div class="lirune-code-view is-json">\n${htmlLines.join('\n')}\n</div>`;
+    const codeBody = `<div class="lirune-code-view is-json">\n${htmlLines.join('\n')}\n</div>`;
+    const html = validJson
+      ? `<article class="json-page-card"><div class="json-page-header"><span class="json-format-pill">JSON</span><span class="json-doc-summary">${resolvedMode === 'minified' ? 'Minified' : 'Pretty'}</span></div>${codeBody}<div class="json-page-footer">Page 1 of 1</div></article>`
+      : codeBody;
     return { title, format: 'json', lineCount: lines.length, html };
   }
 

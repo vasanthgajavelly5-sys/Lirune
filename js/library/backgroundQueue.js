@@ -6,12 +6,15 @@
 const LibraryBackgroundQueue = (() => {
   let queue = [];
   let autoHideTimer = null;
+  let cancelHandler = null;
+  let cancelChoicesOpen = false;
 
   function renderQueueModal() {
     const listEl = document.getElementById('import-queue-list');
     if (!listEl) return;
     if (queue.length === 0) {
       listEl.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-tertiary);">No files in import queue.</div>';
+      syncCancelControls(false);
       return;
     }
     listEl.innerHTML = queue.map(item => {
@@ -22,6 +25,8 @@ const LibraryBackgroundQueue = (() => {
         badgeHtml = '<span class="import-queue-badge importing"><span class="import-queue-spinner" style="width:10px;height:10px;"></span> Importing</span>';
       } else if (item.status === 'completed') {
         badgeHtml = '<span class="import-queue-badge completed">✓ Completed</span>';
+      } else if (item.status === 'cancelled') {
+        badgeHtml = '<span class="import-queue-badge cancelled">Cancelled</span>';
       } else {
         badgeHtml = `<span class="import-queue-badge error" title="${Utils.escapeAttr(item.error || 'Failed')}">✗ Error</span>`;
       }
@@ -35,6 +40,21 @@ const LibraryBackgroundQueue = (() => {
         </div>
       `;
     }).join('');
+    const hasActive = queue.some(i => i.status === 'pending' || i.status === 'importing');
+    syncCancelControls(hasActive);
+  }
+
+  function syncCancelControls(hasActive) {
+    const cancelBtn = document.getElementById('cancel-import-queue-btn');
+    const choices = document.getElementById('import-queue-cancel-choices');
+    if (!hasActive) {
+      cancelChoicesOpen = false;
+      cancelBtn?.classList.add('hidden');
+      choices?.classList.add('hidden');
+      return;
+    }
+    cancelBtn?.classList.toggle('hidden', cancelChoicesOpen);
+    choices?.classList.toggle('hidden', !cancelChoicesOpen);
   }
 
   function updatePill() {
@@ -43,6 +63,7 @@ const LibraryBackgroundQueue = (() => {
     if (!pill || !textEl) return;
     const activeOrPending = queue.filter(i => i.status === 'pending' || i.status === 'importing');
     const completed = queue.filter(i => i.status === 'completed').length;
+    const cancelled = queue.filter(i => i.status === 'cancelled').length;
     const total = queue.length;
 
     if (activeOrPending.length > 0) {
@@ -50,7 +71,7 @@ const LibraryBackgroundQueue = (() => {
       pill.classList.remove('hidden');
       textEl.textContent = `Importing ${completed + 1}/${total}`;
     } else if (total > 0) {
-      textEl.textContent = `Imported ${completed}/${total}`;
+      textEl.textContent = cancelled > 0 ? `Stopped ${completed}/${total}` : `Imported ${completed}/${total}`;
       clearTimeout(autoHideTimer);
       autoHideTimer = setTimeout(() => {
         pill.classList.add('hidden');
@@ -64,6 +85,7 @@ const LibraryBackgroundQueue = (() => {
 
   function enqueue(files) {
     clearTimeout(autoHideTimer);
+    cancelChoicesOpen = false;
     const newItems = Array.from(files).map((f, i) => ({
       id: `q_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
       name: f.name || 'Book',
@@ -84,9 +106,33 @@ const LibraryBackgroundQueue = (() => {
     updatePill();
   }
 
+  function setCancelHandler(handler) {
+    cancelHandler = typeof handler === 'function' ? handler : null;
+  }
+
+  function markCancelled(ids, includeAllBatch = false) {
+    const idSet = new Set(ids || []);
+    for (const item of queue) {
+      if (!idSet.has(item.id)) continue;
+      if (includeAllBatch || item.status === 'pending' || item.status === 'importing') {
+        item.status = 'cancelled';
+      }
+    }
+    cancelChoicesOpen = false;
+    updatePill();
+  }
+
+  async function triggerCancel(mode) {
+    cancelChoicesOpen = false;
+    syncCancelControls(false);
+    const handler = cancelHandler;
+    if (handler) await handler(mode);
+  }
+
   function openModal() {
     const modal = document.getElementById('import-queue-modal');
     if (!modal) return;
+    cancelChoicesOpen = false;
     renderQueueModal();
     modal.classList.remove('hidden');
   }
@@ -94,6 +140,7 @@ const LibraryBackgroundQueue = (() => {
   function closeModal() {
     const modal = document.getElementById('import-queue-modal');
     if (!modal) return;
+    cancelChoicesOpen = false;
     modal.classList.add('hidden');
   }
 
@@ -108,12 +155,26 @@ const LibraryBackgroundQueue = (() => {
     pill?.addEventListener('click', openModal);
     document.getElementById('close-import-queue-btn')?.addEventListener('click', closeModal);
     document.getElementById('dismiss-import-queue-btn')?.addEventListener('click', clear);
+    document.getElementById('cancel-import-queue-btn')?.addEventListener('click', () => {
+      cancelChoicesOpen = true;
+      renderQueueModal();
+    });
+    document.getElementById('import-continue-btn')?.addEventListener('click', () => {
+      cancelChoicesOpen = false;
+      renderQueueModal();
+    });
+    document.getElementById('import-stop-keep-btn')?.addEventListener('click', () => {
+      void triggerCancel('stop-keep');
+    });
+    document.getElementById('import-cancel-all-btn')?.addEventListener('click', () => {
+      void triggerCancel('cancel-all');
+    });
     document.getElementById('import-queue-modal')?.addEventListener('click', (e) => {
       if (e.target.id === 'import-queue-modal') closeModal();
     });
   }
 
-  return { enqueue, setStatus, updatePill, openModal, closeModal, init };
+  return { enqueue, setStatus, setCancelHandler, markCancelled, updatePill, openModal, closeModal, init };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

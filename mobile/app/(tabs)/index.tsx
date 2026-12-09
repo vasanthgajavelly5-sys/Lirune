@@ -437,6 +437,7 @@ export default function LibraryScreen() {
         </View>
       )}
 
+      {books.length > 0 && (
       <View style={!isCompactLayout ? styles.tabletSearchControlsRow : undefined}>
         <View
           style={[
@@ -478,6 +479,7 @@ export default function LibraryScreen() {
           </TouchableOpacity>
         )}
       </View>
+      )}
 
       {/* Status filters */}
       <View style={styles.chipsContainer}>

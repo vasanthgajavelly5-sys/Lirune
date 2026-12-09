@@ -288,8 +288,10 @@ const Library = (() => {
     // Sort books
     sortBooks(filtered, currentSort, viewPrefs.sortOrder);
 
+    const libContent = document.getElementById('lib-content');
     if (allBooks.length === 0) {
-      // Empty library: show hero drop zone
+      // Empty library: show hero drop zone without empty search clutter
+      if (libContent) libContent.classList.add('is-empty-library');
       if (dropZone) dropZone.classList.remove('has-books');
       if (libHeader) libHeader.classList.remove('visible');
       if (continueSection) continueSection.classList.remove('visible');
@@ -299,6 +301,7 @@ const Library = (() => {
     }
 
     // Has books: hide standalone drop zone, show library view
+    if (libContent) libContent.classList.remove('is-empty-library');
     if (dropZone) dropZone.classList.add('has-books');
     if (libHeader) libHeader.classList.add('visible');
     if (booksGrid) booksGrid.classList.add('visible');
@@ -1321,105 +1324,189 @@ const RENDER_BATCH_SIZE = 50;
 
   const BackgroundQueue = typeof LibraryBackgroundQueue !== 'undefined'
     ? LibraryBackgroundQueue
-    : (typeof require !== 'undefined' ? require('./library/backgroundQueue.js') : { enqueue: () => [], setStatus: () => {}, updatePill: () => {}, openModal: () => {}, closeModal: () => {}, init: () => {} });
+    : (typeof require !== 'undefined' ? require('./library/backgroundQueue.js') : { enqueue: () => [], setStatus: () => {}, setCancelHandler: () => {}, markCancelled: () => {}, updatePill: () => {}, openModal: () => {}, closeModal: () => {}, init: () => {} });
+
+  function createImportBatchController(queueItems) {
+    let cancelMode = null;
+    const importedRecords = [];
+    const queueIds = (queueItems || []).map(q => q.id);
+
+    async function rollbackImported() {
+      const toRemove = importedRecords.splice(0, importedRecords.length);
+      for (const rec of toRemove) {
+        if (!rec?.id) continue;
+        try {
+          await deleteBook(rec.id, { confirmed: true, refresh: false });
+        } catch (_) {}
+      }
+      return toRemove.length;
+    }
+
+    BackgroundQueue.setCancelHandler?.(async (mode) => {
+      if (cancelMode) return;
+      cancelMode = mode;
+      BackgroundQueue.markCancelled?.(queueIds, mode === 'cancel-all');
+      if (mode === 'cancel-all') {
+        await rollbackImported();
+        await loadAndRenderBooks();
+        Utils.toast('Import cancelled — removed all files from this batch', 'info');
+      } else {
+        if (importedRecords.length > 0) await loadAndRenderBooks();
+        Utils.toast(`Import stopped — loaded ${importedRecords.length} imported book${importedRecords.length === 1 ? '' : 's'}`, 'info');
+      }
+      BackgroundQueue.closeModal?.();
+    });
+
+    return {
+      isCancelled: () => cancelMode !== null,
+      getMode: () => cancelMode,
+      async trackOrRollback(bookData, qItem) {
+        if (!bookData || typeof bookData !== 'object') return false;
+        if (cancelMode === 'cancel-all') {
+          if (bookData.id) {
+            try { await deleteBook(bookData.id, { confirmed: true, refresh: true }); } catch (_) {}
+          }
+          if (qItem) BackgroundQueue.setStatus(qItem.id, 'cancelled');
+          return false;
+        }
+        importedRecords.push({ id: bookData.id, storageId: bookData.storageId });
+        if (qItem) BackgroundQueue.setStatus(qItem.id, 'completed');
+        return true;
+      },
+      finish() {
+        BackgroundQueue.setCancelHandler?.(null);
+      }
+    };
+  }
 
   async function processNativeFiles(fileList, _setStatus, updateProgress) {
     const queueItems = BackgroundQueue.enqueue(fileList);
+    const batch = createImportBatchController(queueItems);
     Utils.toast(`Importing ${fileList.length} book${fileList.length === 1 ? '' : 's'}...`);
 
     let importedCount = 0;
     const errors = [];
-    for (const [index, file] of fileList.entries()) {
-      const qItem = queueItems[index];
-      if (qItem) BackgroundQueue.setStatus(qItem.id, 'importing');
-      let savedStorageId = null;
-      try {
-        const completed = Math.round((index / fileList.length) * 100);
-        updateProgress?.(completed, `Importing ${index + 1} of ${fileList.length}: ${file.name}`);
-        const normalized = (file.path || '').toLowerCase();
-        if (normalized) {
-          const existing = allBooks.find(book =>
-            (book.sourcePath && book.sourcePath.toLowerCase() === normalized) ||
-            (book.diskPath && book.diskPath.toLowerCase() === normalized)
-          );
-          if (existing) {
+    try {
+      for (const [index, file] of fileList.entries()) {
+        if (batch.isCancelled()) break;
+        const qItem = queueItems[index];
+        if (qItem) BackgroundQueue.setStatus(qItem.id, 'importing');
+        let savedStorageId = null;
+        try {
+          const completed = Math.round((index / fileList.length) * 100);
+          updateProgress?.(completed, `Importing ${index + 1} of ${fileList.length}: ${file.name}`);
+          const normalized = (file.path || '').toLowerCase();
+          if (normalized) {
+            const existing = allBooks.find(book =>
+              (book.sourcePath && book.sourcePath.toLowerCase() === normalized) ||
+              (book.diskPath && book.diskPath.toLowerCase() === normalized)
+            );
+            if (existing) {
+              if (qItem) BackgroundQueue.setStatus(qItem.id, 'completed');
+              continue;
+            }
+          }
+
+          let fileData = file.data;
+          if (!fileData && file.path && window.noveraDesktop?.readBookFile) {
+            const res = await window.noveraDesktop.readBookFile(file.path);
+            fileData = res?.data;
+          }
+          if (batch.isCancelled()) {
+            fileData = null;
+            break;
+          }
+          if (!fileData) {
+            errors.push({ name: file.name, error: 'Could not read file' });
+            if (qItem) BackgroundQueue.setStatus(qItem.id, 'error', 'Could not read file');
+            continue;
+          }
+
+          const imported = await importOneFile(fileData, file.name, file.size, file.path);
+          fileData = null; // Release buffer immediately to free memory
+          if (imported === 'duplicate') {
             if (qItem) BackgroundQueue.setStatus(qItem.id, 'completed');
             continue;
           }
+          if (imported === 'skipped') {
+            errors.push({ name: file.name, error: 'Unsupported file type' });
+            if (qItem) BackgroundQueue.setStatus(qItem.id, 'error', 'Unsupported file type');
+            continue;
+          }
+          savedStorageId = imported?.storageId || null;
+          if (await batch.trackOrRollback(imported, qItem)) {
+            importedCount++;
+          }
+        } catch (err) {
+          console.error('Failed to import book:', file.name, err);
+          if (savedStorageId) {
+            try { await window.noveraDesktop.deleteBookFromStorage(savedStorageId); } catch (_) {}
+          }
+          if (!batch.isCancelled()) {
+            errors.push({ name: file.name, error: err.message || 'Unreadable file' });
+            if (qItem) BackgroundQueue.setStatus(qItem.id, 'error', err.message || 'Unreadable file');
+          }
         }
-
-        let fileData = file.data;
-        if (!fileData && file.path && window.noveraDesktop?.readBookFile) {
-          const res = await window.noveraDesktop.readBookFile(file.path);
-          fileData = res?.data;
-        }
-        if (!fileData) {
-          errors.push({ name: file.name, error: 'Could not read file' });
-          if (qItem) BackgroundQueue.setStatus(qItem.id, 'error', 'Could not read file');
-          continue;
-        }
-
-        const imported = await importOneFile(fileData, file.name, file.size, file.path);
-        fileData = null; // Release buffer immediately to free memory
-        if (imported === 'duplicate') {
-          if (qItem) BackgroundQueue.setStatus(qItem.id, 'completed');
-          continue;
-        }
-        if (imported === 'skipped') {
-          errors.push({ name: file.name, error: 'Unsupported file type' });
-          if (qItem) BackgroundQueue.setStatus(qItem.id, 'error', 'Unsupported file type');
-          continue;
-        }
-        if (savedStorageId && imported?.storageId) savedStorageId = imported.storageId;
-        importedCount++;
-        if (qItem) BackgroundQueue.setStatus(qItem.id, 'completed');
-      } catch (err) {
-        console.error('Failed to import book:', file.name, err);
-        if (savedStorageId) {
-          try { await window.noveraDesktop.deleteBookFromStorage(savedStorageId); } catch (_) {}
-        }
-        errors.push({ name: file.name, error: err.message || 'Unreadable file' });
-        if (qItem) BackgroundQueue.setStatus(qItem.id, 'error', err.message || 'Unreadable file');
       }
+    } finally {
+      batch.finish();
     }
 
-    updateProgress?.(100, `Finished: ${importedCount} book${importedCount === 1 ? '' : 's'} imported`);
+    if (batch.getMode() === 'cancel-all') {
+      updateProgress?.(0, 'Import cancelled');
+      return;
+    }
+
+    updateProgress?.(100, batch.isCancelled()
+      ? `Stopped: ${importedCount} book${importedCount === 1 ? '' : 's'} imported`
+      : `Finished: ${importedCount} book${importedCount === 1 ? '' : 's'} imported`);
     showBatchErrors(errors);
     if (importedCount > 0) {
-      Utils.toast(`Added ${importedCount} book${importedCount === 1 ? '' : 's'} to library`, 'success');
+      if (!batch.isCancelled()) Utils.toast(`Added ${importedCount} book${importedCount === 1 ? '' : 's'} to library`, 'success');
       await loadAndRenderBooks();
     }
   }
 
   async function processFiles(fileList) {
     const queueItems = BackgroundQueue.enqueue(fileList);
+    const batch = createImportBatchController(queueItems);
     Utils.toast(`Importing ${fileList.length} book${fileList.length === 1 ? '' : 's'}...`);
 
     let importedCount = 0;
     const errors = [];
-    for (const [index, file] of fileList.entries()) {
-      const qItem = queueItems[index];
-      if (qItem) BackgroundQueue.setStatus(qItem.id, 'importing');
-      try {
-        const arrayBuffer = await file.arrayBuffer();
-        const imported = await importOneFile(arrayBuffer, file.name, file.size, null);
-        if (imported === 'duplicate' || imported === 'skipped') {
-          if (qItem) BackgroundQueue.setStatus(qItem.id, 'completed');
-          continue;
+    try {
+      for (const [index, file] of fileList.entries()) {
+        if (batch.isCancelled()) break;
+        const qItem = queueItems[index];
+        if (qItem) BackgroundQueue.setStatus(qItem.id, 'importing');
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          if (batch.isCancelled()) break;
+          const imported = await importOneFile(arrayBuffer, file.name, file.size, null);
+          if (imported === 'duplicate' || imported === 'skipped') {
+            if (qItem) BackgroundQueue.setStatus(qItem.id, 'completed');
+            continue;
+          }
+          if (await batch.trackOrRollback(imported, qItem)) {
+            importedCount++;
+          }
+        } catch (err) {
+          console.error('Failed to import book:', file.name, err);
+          if (!batch.isCancelled()) {
+            Utils.toast(`Could not import "${file.name}"`, 'error');
+            errors.push({ name: file.name, error: err.message });
+            if (qItem) BackgroundQueue.setStatus(qItem.id, 'error', err.message);
+          }
         }
-        importedCount++;
-        if (qItem) BackgroundQueue.setStatus(qItem.id, 'completed');
-      } catch (err) {
-        console.error('Failed to import book:', file.name, err);
-        Utils.toast(`Could not import "${file.name}"`, 'error');
-        errors.push({ name: file.name, error: err.message });
-        if (qItem) BackgroundQueue.setStatus(qItem.id, 'error', err.message);
       }
+    } finally {
+      batch.finish();
     }
 
+    if (batch.getMode() === 'cancel-all') return;
     showBatchErrors(errors);
     if (importedCount > 0) {
-      Utils.toast(`Added ${importedCount} book${importedCount === 1 ? '' : 's'} to library`, 'success');
+      if (!batch.isCancelled()) Utils.toast(`Added ${importedCount} book${importedCount === 1 ? '' : 's'} to library`, 'success');
       await loadAndRenderBooks();
     }
   }

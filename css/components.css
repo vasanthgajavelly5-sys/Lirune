@@ -1711,6 +1711,32 @@ body.reader-open .zoom-overlay-home { display: none; }
   background: rgba(239, 68, 68, 0.12);
   color: #EF4444;
 }
+.import-queue-badge.cancelled {
+  background: rgba(107, 114, 128, 0.14);
+  color: var(--text-secondary);
+}
+.import-queue-cancel-choices {
+  margin-top: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--r-lg);
+  background: var(--bg-subtle, rgba(0, 0, 0, 0.03));
+  border: 1px solid var(--border-subtle);
+}
+.import-queue-cancel-choices.hidden,
+#cancel-import-queue-btn.hidden {
+  display: none !important;
+}
+.import-queue-cancel-prompt {
+  margin: 0 0 var(--sp-2);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.import-queue-cancel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
 
 /* Archive Inspection & Selective Import Modal */
 .archive-modal-box {

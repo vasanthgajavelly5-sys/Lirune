@@ -75,6 +75,12 @@
   min-width: 0;
 }
 
+#lib-content.is-empty-library .library-greeting {
+  width: min(1080px, calc(100% - 2 * clamp(var(--sp-5), 5vw, var(--sp-10))));
+  margin-inline: auto;
+  padding: var(--sp-6) 0 var(--sp-1);
+}
+
 .library-search-row {
   display: flex;
   align-items: center;
@@ -84,7 +90,8 @@
   padding: var(--sp-2) clamp(var(--sp-5), 4vw, var(--sp-10)) var(--sp-4);
 }
 
-.library-search-row:has(~ #lib-header:not(.visible)) .lib-controls {
+#lib-content.is-empty-library .library-search-row,
+.library-search-row:has(~ #lib-header:not(.visible)) {
   display: none;
 }
 
@@ -379,13 +386,13 @@
 
 /* ── Home / empty library ─────────────────────────────────── */
 #drop-zone {
-  min-height: calc(100vh - var(--topbar-h));
+  min-height: calc(100vh - var(--topbar-h) - 88px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--sp-5);
-  padding: clamp(var(--sp-6), 5vw, var(--sp-12));
+  padding: var(--sp-4) clamp(var(--sp-5), 5vw, var(--sp-10)) var(--sp-8);
   transition: background var(--dur-normal) var(--ease-io);
 }
 

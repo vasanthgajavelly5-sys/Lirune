@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { View, StyleSheet, ActivityIndicator, Text, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Text, TouchableOpacity, TextInput } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as FileSystem from 'expo-file-system/legacy';
 import { toFileUri } from '@/services/storage/FileStorage';
@@ -42,7 +42,8 @@ export function StructuredTextReaderView({
 }: StructuredTextReaderViewProps) {
   const [parsedText, setParsedText] = useState<ParsedStructuredText | null>(null);
   const [rawJson, setRawJson] = useState('');
-  const [isMinified, setIsMinified] = useState(false);
+  const [jsonMode, setJsonMode] = useState<'tree' | 'pretty' | 'minified'>('tree');
+  const [jsonFilter, setJsonFilter] = useState('');
   useEffect(() => {
     if (parsedText) onContentTextChange?.(parsedText.html);
   }, [parsedText, onContentTextChange]);
@@ -68,8 +69,9 @@ export function StructuredTextReaderView({
         let result: ParsedStructuredText;
         if (ext === 'json') {
           setRawJson(content);
-          setIsMinified(false);
-          result = StructuredTextParser.parseJson(content, book.title);
+          setJsonMode('tree');
+          setJsonFilter('');
+          result = StructuredTextParser.parseJson(content, book.title, 'tree');
         } else if (ext === 'yaml' || ext === 'yml') {
           result = StructuredTextParser.parseYaml(content, book.title);
         } else if (ext === 'log') {
@@ -142,18 +144,36 @@ export function StructuredTextReaderView({
     .xml-attr { color: ${palette.link}; }
     .xml-val { color: ${palette.text}; }
     .json-key { color: ${palette.link}; font-weight: bold; }
+    .json-page-card {
+      max-width: 780px;
+      margin: 8px auto 28px;
+      padding: 18px 16px;
+      border-radius: 14px;
+      border: 1px solid ${palette.border};
+      background-color: ${palette.surface || palette.bg};
+      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+    }
+    .json-page-header { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid ${palette.border}; margin-bottom: 10px; }
+    .json-format-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background-color: rgba(37,99,235,0.14); color: ${palette.link}; font-size: 11px; font-weight: 700; }
+    .json-doc-summary { font-size: 12px; color: ${palette.muted}; }
+    .json-page-pathbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background-color: ${palette.bg}; border: 1px solid ${palette.border}; margin-bottom: 12px; font-size: 12px; }
+    .json-page-pathbar > span:first-child { color: ${palette.muted}; font-weight: 600; }
+    .json-page-pathbar > code { flex: 1; font-family: monospace; color: ${palette.text}; overflow-wrap: anywhere; }
+    #json-copy-feedback { color: ${palette.link}; font-size: 11px; font-weight: 600; }
+    .json-page-footer { margin-top: 14px; padding-top: 10px; border-top: 1px solid ${palette.border}; text-align: center; font-size: 11px; color: ${palette.muted}; }
     .json-str { color: ${palette.text}; }
     .json-num { color: ${palette.link}; }
-    .json-bool { color: ${palette.link}; }
+    .json-bool { color: ${palette.link}; font-weight: 600; }
+    .json-null { color: ${palette.muted}; font-style: italic; }
     .json-tree { display: grid; gap: 4px; font-family: monospace; }
     .json-tree-node { margin-left: 8px; }
-    .json-tree-node > summary { display: flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer; color: ${palette.link}; }
-    .json-tree-node > summary small { color: ${palette.muted}; }
-    .json-tree-children { margin-left: 14px; padding-left: 8px; border-left: 1px solid ${palette.border}; }
-    .json-tree-leaf { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
-    .json-tree-leaf > span { color: ${palette.link}; }
+    .json-tree-node > summary { display: flex; align-items: center; gap: 8px; min-height: 30px; cursor: pointer; color: ${palette.link}; padding: 2px 6px; border-radius: 6px; }
+    .json-tree-node > summary small { color: ${palette.muted}; font-size: 11px; }
+    .json-tree-children { margin-left: 12px; padding-left: 10px; border-left: 1px solid ${palette.border}; }
+    .json-tree-leaf { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 6px; border-radius: 6px; }
     .json-tree-value { display: block; padding: 4px 0; color: ${palette.muted}; }
-    .json-copy-path { border: 1px solid ${palette.border}; border-radius: 6px; padding: 3px 7px; background: transparent; color: ${palette.text}; font-size: 11px; }
+    .is-selected-path { outline: 1px solid ${palette.link}; background-color: rgba(37,99,235,0.08); }
+    .is-filtered-out { display: none !important; }
     .yaml-key { color: ${palette.link}; font-weight: bold; }
     .yaml-comment { color: ${palette.muted}; font-style: italic; }
     .log-error { background-color: ${palette.muted}; color: ${palette.link}; }
@@ -162,29 +182,23 @@ export function StructuredTextReaderView({
     .log-debug { color: ${palette.muted}; }
   </style>
 </head>
-<body onclick="if (!event.target.closest('.json-copy-path')) window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' }))">
+<body onclick="if (!event.target.closest('.json-tree-leaf, summary, details, .json-page-pathbar')) window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' }))">
   ${parsedText.html}
   <script>
     document.addEventListener('click', function(event) {
-      var button = event.target.closest('.json-copy-path');
-      if (!button) return;
-      event.preventDefault();
-      event.stopPropagation();
-      var path = button.getAttribute('data-path') || '$';
-      function fallbackCopy() {
-        var input = document.createElement('textarea');
-        input.value = path;
-        input.style.position = 'fixed';
-        input.style.opacity = '0';
-        document.body.appendChild(input);
-        input.select();
-        var copied = document.execCommand('copy');
-        input.remove();
-        button.textContent = copied ? 'Copied' : 'Copy failed';
-      }
+      var target = event.target.closest('[data-path]');
+      if (!target) return;
+      var path = target.getAttribute('data-path') || '$';
+      var activeEl = document.getElementById('json-active-path');
+      var feedbackEl = document.getElementById('json-copy-feedback');
+      if (activeEl) activeEl.textContent = path;
+      document.querySelectorAll('.is-selected-path').forEach(function(el) { el.classList.remove('is-selected-path'); });
+      target.classList.add('is-selected-path');
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(path).then(function() { button.textContent = 'Copied'; }).catch(fallbackCopy);
-      } else fallbackCopy();
+        navigator.clipboard.writeText(path).then(function() {
+          if (feedbackEl) { feedbackEl.textContent = 'Copied'; setTimeout(function() { feedbackEl.textContent = ''; }, 1400); }
+        }).catch(function() {});
+      }
     }, true);
   </script>
 </body>
@@ -225,18 +239,65 @@ export function StructuredTextReaderView({
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       {parsedText.format === 'json' && (
         <View style={[styles.toolbar, { borderBottomColor: palette.border }]}>
-          <Text style={{ color: palette.muted, fontSize: 12 }}>JSON formatting</Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            onPress={() => {
-              const nextMinified = !isMinified;
-              setIsMinified(nextMinified);
-              setParsedText(StructuredTextParser.parseJson(rawJson, book.title, nextMinified));
-            }}
-            style={[styles.formatButton, { borderColor: palette.border, backgroundColor: palette.surface || palette.bg }]}
-          >
-            <Text style={{ color: palette.text, fontSize: 12, fontWeight: '600' }}>{isMinified ? 'Pretty print' : 'Minify'}</Text>
-          </TouchableOpacity>
+          <View style={styles.toolbarRow}>
+            <View style={styles.modeGroup}>
+              {(['tree', 'pretty', 'minified'] as const).map((mode) => {
+                const active = jsonMode === mode;
+                const label = mode === 'tree' ? 'Tree' : mode === 'pretty' ? 'Pretty' : 'Minified';
+                return (
+                  <TouchableOpacity
+                    key={mode}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      setJsonMode(mode);
+                      setParsedText(StructuredTextParser.parseJson(rawJson, book.title, mode));
+                    }}
+                    style={[
+                      styles.formatButton,
+                      {
+                        borderColor: active ? palette.link : palette.border,
+                        backgroundColor: active ? palette.link : (palette.surface || palette.bg),
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: active ? palette.bg : palette.text, fontSize: 12, fontWeight: '600' }}>{label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {jsonMode === 'tree' && (
+              <View style={styles.modeGroup}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => webViewRef.current?.injectJavaScript("document.querySelectorAll('details.json-tree-node').forEach(function(n){n.open=true;});true;")}
+                  style={[styles.formatButton, { borderColor: palette.border, backgroundColor: palette.surface || palette.bg }]}
+                >
+                  <Text style={{ color: palette.text, fontSize: 12, fontWeight: '500' }}>Expand</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => webViewRef.current?.injectJavaScript("var r=document.querySelector('.json-tree > details.json-tree-node');document.querySelectorAll('details.json-tree-node').forEach(function(n){n.open=(n===r);});true;")}
+                  style={[styles.formatButton, { borderColor: palette.border, backgroundColor: palette.surface || palette.bg }]}
+                >
+                  <Text style={{ color: palette.text, fontSize: 12, fontWeight: '500' }}>Collapse</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+          {jsonMode === 'tree' && (
+            <TextInput
+              value={jsonFilter}
+              onChangeText={(q) => {
+                setJsonFilter(q);
+                const safeQ = JSON.stringify(q.trim().toLowerCase());
+                webViewRef.current?.injectJavaScript(`(function(q){var leaves=document.querySelectorAll('.json-tree-leaf'),nodes=document.querySelectorAll('.json-tree-node'),root=document.querySelector('.json-tree > .json-tree-node');if(!q){leaves.forEach(function(l){l.classList.remove('is-filtered-out');});nodes.forEach(function(n){n.classList.remove('is-filtered-out');n.open=(n===root);});return;}nodes.forEach(function(n){n.classList.add('is-filtered-out');n.open=false;});leaves.forEach(function(l){var ok=(l.textContent||'').toLowerCase().includes(q);l.classList.toggle('is-filtered-out',!ok);if(ok){var p=l.parentElement&&l.parentElement.closest('details.json-tree-node');while(p){p.classList.remove('is-filtered-out');p.open=true;p=p.parentElement&&p.parentElement.closest('details.json-tree-node');}}});nodes.forEach(function(n){var s=n.querySelector(':scope > summary');if(s&&(s.textContent||'').toLowerCase().includes(q)){var p=n;while(p){p.classList.remove('is-filtered-out');p.open=true;p=p.parentElement&&p.parentElement.closest('details.json-tree-node');}}});})(${safeQ});true;`);
+              }}
+              placeholder="Filter keys or values..."
+              placeholderTextColor={palette.muted}
+              style={[styles.filterInput, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface || palette.bg }]}
+            />
+          )}
         </View>
       )}
       <WebView
@@ -256,8 +317,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  toolbar: { minHeight: 44, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth },
-  formatButton: { paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderRadius: 10 },
+  toolbar: { paddingHorizontal: 14, paddingVertical: 8, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  toolbarRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  modeGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  formatButton: { paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderRadius: 9 },
+  filterInput: { height: 36, paddingHorizontal: 10, borderWidth: 1, borderRadius: 9, fontSize: 13 },
   center: {
     flex: 1,
     justifyContent: 'center',

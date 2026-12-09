@@ -19,23 +19,31 @@ const ExpansionAdapters = (() => {
     return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
   }
 
-  function jsonPathButton(path) {
-    return `<button type="button" data-json-path="${Utils.escapeAttr(String(path ?? ''))}">Copy path</button>`;
+  function formatJsonPrimitive(value) {
+    if (value === null) return '<span class="json-val json-val-null">null</span>';
+    if (typeof value === 'boolean') return `<span class="json-val json-val-boolean">${String(value)}</span>`;
+    if (typeof value === 'number') return `<span class="json-val json-val-number">${String(value)}</span>`;
+    return `<span class="json-val json-val-string">${escape(JSON.stringify(value))}</span>`;
   }
 
   function renderJsonTree(value, key, depth, state, path = '$') {
     state.nodes++;
     const label = `${key}: `;
-    if (state.nodes > 2000 || depth > 8) return `<div class="json-tree-value"><code>${escape(label + JSON.stringify(value))}</code>${jsonPathButton(path)}</div>`;
+    const safePath = Utils.escapeAttr(String(path ?? '$'));
+    if (state.nodes > 2000 || depth > 8) {
+      return `<div class="json-tree-value" data-json-path="${safePath}"><span class="json-tree-key">${escape(label)}</span>${formatJsonPrimitive(value)}</div>`;
+    }
     if (value === null || typeof value !== 'object') {
-      return `<div class="json-tree-value"><code>${escape(label + JSON.stringify(value))}</code>${jsonPathButton(path)}</div>`;
+      return `<div class="json-tree-value" data-json-path="${safePath}"><span class="json-tree-key">${escape(label)}</span>${formatJsonPrimitive(value)}</div>`;
     }
     const entries = Array.isArray(value) ? value.map((item, index) => [String(index), item]) : Object.entries(value);
-    if (!entries.length) return `<div class="json-tree-value"><code>${escape(label + (Array.isArray(value) ? '[]' : '{}'))}</code>${jsonPathButton(path)}</div>`;
+    if (!entries.length) {
+      return `<div class="json-tree-value" data-json-path="${safePath}"><span class="json-tree-key">${escape(label)}</span><span class="json-val json-val-empty">${Array.isArray(value) ? '[]' : '{}'}</span></div>`;
+    }
     const kind = Array.isArray(value) ? 'array' : 'object';
     const visible = entries.slice(0, Math.max(0, 2000 - state.nodes));
     const truncated = visible.length < entries.length ? '<div class="json-tree-value">Remaining items omitted for performance.</div>' : '';
-    return `<details class="json-tree-node"${depth === 0 ? ' open' : ''}><summary><span>${escape(label)}</span><small>${entries.length} ${kind === 'array' ? 'items' : 'keys'}</small><button type="button" data-json-path="${Utils.escapeAttr(String(path ?? ''))}">Copy path</button></summary><div class="json-tree-children">${visible.map(([childKey, child]) => renderJsonTree(child, childKey, depth + 1, state, `${path}/${String(childKey).replace(/~/g, '~0').replace(/\//g, '~1')}`)).join('')}${truncated}</div></details>`;
+    return `<details class="json-tree-node"${depth < 2 ? ' open' : ''}><summary data-json-path="${safePath}"><span class="json-tree-key">${escape(label)}</span><small class="json-meta">${entries.length} ${kind === 'array' ? 'items' : 'keys'}</small></summary><div class="json-tree-children">${visible.map(([childKey, child]) => renderJsonTree(child, childKey, depth + 1, state, `${path}/${String(childKey).replace(/~/g, '~0').replace(/\//g, '~1')}`)).join('')}${truncated}</div></details>`;
   }
 
   class TextAdapter extends DocumentAdapter.Adapter {
@@ -93,39 +101,194 @@ const ExpansionAdapters = (() => {
 
     _mount() {
       super._mount();
-      const toggle = this.element?.querySelector('[data-json-toggle]');
-      const content = this.element?.querySelector('[data-json-content]');
-      if (toggle && content && this.parsedJson !== undefined) {
-        toggle.addEventListener('click', event => {
-          event.preventDefault();
-          event.stopPropagation();
-          this.jsonMinified = !this.jsonMinified;
-          content.innerHTML = this.jsonMinified
-            ? `<pre class="expansion-code">${escape(JSON.stringify(this.parsedJson))}</pre>`
-            : renderJsonTree(this.parsedJson, '$', 0, { nodes: 0 });
-          toggle.textContent = this.jsonMinified ? 'Pretty print' : 'Minify';
-        });
-      }
-      this.element?.addEventListener('click', async event => {
-        const button = event.target instanceof Element ? event.target.closest('[data-json-path]') : null;
-        if (button) {
-          event.preventDefault();
-          event.stopPropagation();
-          const path = button.getAttribute('data-json-path') || '$';
-          try {
-            await navigator.clipboard.writeText(path);
-            button.textContent = 'Copied';
-          } catch {
-            const input = document.createElement('textarea');
-            input.value = path;
-            input.style.position = 'fixed';
-            input.style.opacity = '0';
-            document.body.appendChild(input);
-            input.select();
-            const copied = document.execCommand('copy');
-            input.remove();
-            button.textContent = copied ? 'Copied' : 'Copy failed';
+      const content = this.element?.querySelector('.json-tree');
+      if (!content || this.parsedJson === undefined) return;
+
+      this.viewport?.classList.add('is-page-document', 'is-json-document');
+      this.element?.classList.add('is-page-document', 'is-json-document');
+      this.jsonViewMode = 'tree';
+
+      const doc = this.element.ownerDocument;
+      const toolbar = doc.createElement('div');
+      toolbar.className = 'json-page-toolbar';
+
+      const topRow = doc.createElement('div');
+      topRow.className = 'json-toolbar-row';
+
+      const modeGroup = doc.createElement('div');
+      modeGroup.className = 'json-mode-group';
+      const modes = [
+        ['tree', 'Tree'],
+        ['pretty', 'Pretty'],
+        ['minified', 'Minified']
+      ];
+      const modeButtons = new Map();
+
+      const actionGroup = doc.createElement('div');
+      actionGroup.className = 'json-action-group';
+      const filterInput = doc.createElement('input');
+      filterInput.type = 'search';
+      filterInput.className = 'json-filter-input';
+      filterInput.placeholder = 'Filter keys or values…';
+      filterInput.setAttribute('aria-label', 'Filter JSON keys or values');
+
+      const expandBtn = doc.createElement('button');
+      expandBtn.type = 'button';
+      expandBtn.className = 'json-tool-btn';
+      expandBtn.textContent = 'Expand all';
+
+      const collapseBtn = doc.createElement('button');
+      collapseBtn.type = 'button';
+      collapseBtn.className = 'json-tool-btn';
+      collapseBtn.textContent = 'Collapse all';
+
+      actionGroup.append(filterInput, expandBtn, collapseBtn);
+      topRow.append(modeGroup, actionGroup);
+
+      const pathBar = doc.createElement('div');
+      pathBar.className = 'json-path-bar';
+      const pathLabel = doc.createElement('span');
+      pathLabel.className = 'json-path-label';
+      pathLabel.textContent = 'Path:';
+      const pathCode = doc.createElement('code');
+      pathCode.className = 'json-path-value';
+      pathCode.textContent = '$';
+      const copyPathBtn = doc.createElement('button');
+      copyPathBtn.type = 'button';
+      copyPathBtn.className = 'json-tool-btn';
+      copyPathBtn.textContent = 'Copy path';
+      const filterStatus = doc.createElement('span');
+      filterStatus.className = 'json-filter-status';
+      pathBar.append(pathLabel, pathCode, copyPathBtn, filterStatus);
+
+      toolbar.append(topRow, pathBar);
+      content.parentElement?.insertBefore(toolbar, content);
+
+      const applyTreeFilter = (rawQuery) => {
+        const query = String(rawQuery || '').trim().toLowerCase();
+        const leaves = Array.from(content.querySelectorAll('.json-tree-value'));
+        const nodes = Array.from(content.querySelectorAll('.json-tree-node'));
+        if (!query) {
+          for (const leaf of leaves) leaf.classList.remove('is-filtered-out', 'is-filter-match');
+          const rootNode = content.firstElementChild;
+          for (const node of nodes) {
+            node.classList.remove('is-filtered-out');
+            node.open = node === rootNode || node.parentElement?.parentElement === rootNode;
           }
+          filterStatus.textContent = '';
+          return;
+        }
+        for (const node of nodes) {
+          node.classList.add('is-filtered-out');
+          node.open = false;
+        }
+        let matches = 0;
+        for (const leaf of leaves) {
+          const text = (leaf.textContent || '').toLowerCase();
+          const matched = text.includes(query);
+          leaf.classList.toggle('is-filtered-out', !matched);
+          leaf.classList.toggle('is-filter-match', matched);
+          if (matched) {
+            matches++;
+            let ancestor = leaf.parentElement?.closest('details.json-tree-node');
+            while (ancestor && content.contains(ancestor)) {
+              ancestor.classList.remove('is-filtered-out');
+              ancestor.open = true;
+              ancestor = ancestor.parentElement?.closest('details.json-tree-node');
+            }
+          }
+        }
+        for (const node of nodes) {
+          const summary = node.querySelector(':scope > summary');
+          if (summary && (summary.textContent || '').toLowerCase().includes(query)) {
+            matches++;
+            let ancestor = node;
+            while (ancestor && content.contains(ancestor)) {
+              ancestor.classList.remove('is-filtered-out');
+              ancestor.open = true;
+              ancestor = ancestor.parentElement?.closest('details.json-tree-node');
+            }
+          }
+        }
+        filterStatus.textContent = matches ? `${matches} match${matches === 1 ? '' : 'es'}` : 'No matches';
+      };
+
+      const renderMode = (mode) => {
+        this.jsonViewMode = mode;
+        for (const [key, btn] of modeButtons.entries()) {
+          const active = key === mode;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+        const treeControlsVisible = mode === 'tree';
+        filterInput.hidden = !treeControlsVisible;
+        expandBtn.hidden = !treeControlsVisible;
+        collapseBtn.hidden = !treeControlsVisible;
+        if (mode === 'tree') {
+          content.innerHTML = renderJsonTree(this.parsedJson, '$', 0, { nodes: 0 });
+          applyTreeFilter(filterInput.value);
+        } else if (mode === 'pretty') {
+          filterStatus.textContent = '';
+          content.innerHTML = `<pre class="expansion-code json-raw-pre">${escape(JSON.stringify(this.parsedJson, null, 2))}</pre>`;
+        } else {
+          filterStatus.textContent = '';
+          content.innerHTML = `<pre class="expansion-code json-raw-pre is-minified">${escape(JSON.stringify(this.parsedJson))}</pre>`;
+        }
+      };
+
+      for (const [key, label] of modes) {
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.className = `json-mode-btn${key === 'tree' ? ' is-active' : ''}`;
+        btn.dataset.jsonMode = key;
+        btn.setAttribute('aria-pressed', key === 'tree' ? 'true' : 'false');
+        btn.textContent = label;
+        btn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          renderMode(key);
+        });
+        modeButtons.set(key, btn);
+        modeGroup.appendChild(btn);
+      }
+
+      filterInput.addEventListener('input', () => {
+        if (this.jsonViewMode !== 'tree') renderMode('tree');
+        applyTreeFilter(filterInput.value);
+      });
+
+      expandBtn.addEventListener('click', (event) => {
+        event.preventDefault();
+        for (const node of content.querySelectorAll('details.json-tree-node')) node.open = true;
+      });
+
+      collapseBtn.addEventListener('click', (event) => {
+        event.preventDefault();
+        for (const node of content.querySelectorAll('details.json-tree-node')) {
+          node.open = node.parentElement === content;
+        }
+      });
+
+      content.addEventListener('click', (event) => {
+        const target = event.target.closest?.('[data-json-path]');
+        if (!target) return;
+        const selected = target.getAttribute('data-json-path') || '$';
+        pathCode.textContent = selected;
+        for (const active of content.querySelectorAll('.is-selected-path')) active.classList.remove('is-selected-path');
+        target.classList.add('is-selected-path');
+      });
+
+      copyPathBtn.addEventListener('click', async (event) => {
+        event.preventDefault();
+        const text = pathCode.textContent || '$';
+        try {
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+          else if (window.electronAPI?.writeClipboardText) window.electronAPI.writeClipboardText(text);
+          copyPathBtn.textContent = 'Copied';
+          setTimeout(() => { copyPathBtn.textContent = 'Copy path'; }, 1400);
+        } catch {
+          copyPathBtn.textContent = 'Copy failed';
+          setTimeout(() => { copyPathBtn.textContent = 'Copy path'; }, 1400);
         }
       });
     }
@@ -137,8 +300,16 @@ const ExpansionAdapters = (() => {
         try {
           const parsed = JSON.parse(raw);
           this.parsedJson = parsed;
-          this.jsonMinified = false;
-          return [{ id: 'section-1', label: this.record.title || 'JSON', depth: 0, html: `<div class="json-view-toolbar"><button type="button" data-json-toggle="true">Minify</button></div><div class="json-tree" data-json-content="true">${renderJsonTree(parsed, '$', 0, { nodes: 0 })}</div>` }];
+          this.jsonViewMode = 'tree';
+          const rootCount = Array.isArray(parsed)
+            ? `${parsed.length} items`
+            : (parsed && typeof parsed === 'object' ? `${Object.keys(parsed).length} keys` : typeof parsed);
+          return [{
+            id: 'section-1',
+            label: this.record.title || 'JSON',
+            depth: 0,
+            html: `<article class="doc-page-card json-page-card" data-page-number="1"><div class="doc-page-content"><div class="json-page-header"><span class="json-format-pill">JSON</span><span class="json-doc-summary">${escape(rootCount)}</span></div><div class="json-tree">${renderJsonTree(parsed, '$', 0, { nodes: 0 })}</div></div><div class="doc-page-footer">Page 1 of 1</div></article>`
+          }];
         } catch { /* preserve malformed JSON for reading */ }
       }
       return [{

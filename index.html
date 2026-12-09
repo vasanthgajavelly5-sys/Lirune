@@ -1277,7 +1277,16 @@
       <div id="import-queue-list" class="import-queue-list">
         <!-- populated dynamically -->
       </div>
+      <div id="import-queue-cancel-choices" class="import-queue-cancel-choices hidden" role="region" aria-label="Cancel import options">
+        <p class="import-queue-cancel-prompt">Cancel active import batch?</p>
+        <div class="import-queue-cancel-actions">
+          <button class="btn btn-secondary" id="import-stop-keep-btn" type="button">Stop &amp; load only imported</button>
+          <button class="btn btn-danger" id="import-cancel-all-btn" type="button">Cancel entirely</button>
+          <button class="btn btn-ghost" id="import-continue-btn" type="button">Keep importing</button>
+        </div>
+      </div>
       <div class="modal-footer">
+        <button class="btn btn-danger hidden" id="cancel-import-queue-btn" type="button">Cancel</button>
         <button class="btn btn-ghost" id="dismiss-import-queue-btn" type="button">Dismiss</button>
       </div>
     </div>

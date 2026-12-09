@@ -26,8 +26,10 @@ export function ImportQueuePill() {
   const { colors } = useThemeContext();
   const items = useImportQueueStore((s) => s.items);
   const clearCompleted = useImportQueueStore((s) => s.clearCompleted);
+  const cancelQueueBatch = useImportQueueStore((s) => s.cancelQueueBatch);
 
   const [isSheetVisible, setIsSheetVisible] = useState(false);
+  const [showCancelChoices, setShowCancelChoices] = useState(false);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scaleAnim = useRef(new Animated.Value(0)).current;
 
@@ -37,13 +39,18 @@ export function ImportQueuePill() {
   );
   const readyItems = items.filter((i) => i.state === 'ready');
   const failedItems = items.filter((i) => i.state === 'failed');
+  const cancelledItems = items.filter((i) => i.state === 'cancelled');
   const totalItems = items.length;
-  const doneCount = readyItems.length + failedItems.length;
+  const doneCount = readyItems.length + failedItems.length + cancelledItems.length;
 
   const isActive = activeItems.length > 0;
   const hasFinished = activeItems.length === 0 && totalItems > 0;
-  const allSucceeded = hasFinished && failedItems.length === 0;
+  const allSucceeded = hasFinished && failedItems.length === 0 && cancelledItems.length === 0;
   const hasFailed = hasFinished && failedItems.length > 0;
+
+  useEffect(() => {
+    if (!isActive) setShowCancelChoices(false);
+  }, [isActive]);
 
   // Only show pill when there are items in the queue
   const shouldShow = totalItems > 0;
@@ -184,6 +191,62 @@ export function ImportQueuePill() {
             </ScrollView>
 
             {/* Footer Actions */}
+            {isActive && !showCancelChoices && (
+              <TouchableOpacity
+                style={[styles.dismissBtn, { backgroundColor: 'rgba(239, 68, 68, 0.14)' }]}
+                onPress={() => setShowCancelChoices(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel import"
+              >
+                <Text style={[styles.dismissBtnText, { color: colors.error }]}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+            )}
+            {isActive && showCancelChoices && (
+              <View style={[styles.cancelChoicesBox, { borderColor: colors.borderSubtle, backgroundColor: colors.surfaceElevated }]}>
+                <Text style={[styles.cancelPrompt, { color: colors.text }]}>
+                  Cancel active import batch?
+                </Text>
+                <View style={styles.cancelActions}>
+                  <TouchableOpacity
+                    style={[styles.cancelOptionBtn, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}
+                    onPress={() => {
+                      setShowCancelChoices(false);
+                      void cancelQueueBatch('stop-keep');
+                      setIsSheetVisible(false);
+                    }}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[styles.dismissBtnText, { color: colors.text }]}>
+                      Stop &amp; load only imported
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.cancelOptionBtn, { backgroundColor: 'rgba(239, 68, 68, 0.14)', borderColor: colors.error }]}
+                    onPress={() => {
+                      setShowCancelChoices(false);
+                      void cancelQueueBatch('cancel-all');
+                      setIsSheetVisible(false);
+                    }}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[styles.dismissBtnText, { color: colors.error }]}>
+                      Cancel entirely
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.cancelOptionBtn, { backgroundColor: 'transparent', borderColor: 'transparent' }]}
+                    onPress={() => setShowCancelChoices(false)}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[styles.dismissBtnText, { color: colors.textSecondary }]}>
+                      Keep importing
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
             {hasFinished && (
               <TouchableOpacity
                 style={[styles.dismissBtn, { backgroundColor: colors.surfaceElevated }]}
@@ -220,6 +283,8 @@ function ImportQueueRow({ item, colors }: RowProps) {
         return <ActivityIndicator size="small" color={colors.accent} />;
       case 'ready':
         return <Ionicons name="checkmark-circle" size={18} color={colors.success} />;
+      case 'cancelled':
+        return <Ionicons name="remove-circle-outline" size={18} color={colors.textMuted} />;
       case 'failed':
         return <Ionicons name="close-circle" size={18} color={colors.error} />;
     }
@@ -230,6 +295,7 @@ function ImportQueueRow({ item, colors }: RowProps) {
       case 'queued': return 'Queued';
       case 'importing': return `Importing${item.progress > 0 ? ` ${item.progress}%` : '…'}`;
       case 'ready': return 'Done';
+      case 'cancelled': return 'Cancelled';
       case 'failed': return item.error ? `Failed: ${item.error}` : 'Failed';
     }
   };
@@ -390,5 +456,27 @@ const styles = StyleSheet.create({
   dismissBtnText: {
     fontSize: 14,
     fontWeight: '600',
+  },
+  cancelChoicesBox: {
+    marginHorizontal: 20,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 10,
+  },
+  cancelPrompt: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  cancelActions: {
+    gap: 8,
+  },
+  cancelOptionBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
   },
 });

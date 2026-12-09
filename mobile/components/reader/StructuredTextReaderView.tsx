@@ -200,6 +200,55 @@ export function StructuredTextReaderView({
         }).catch(function() {});
       }
     }, true);
+    function applyJsonFilter(raw) {
+      var q = String(raw || '').trim().toLowerCase();
+      var leaves = document.querySelectorAll('.json-tree-leaf');
+      var nodes = document.querySelectorAll('.json-tree-node');
+      var root = document.querySelector('.json-tree > .json-tree-node');
+      if (!q) {
+        leaves.forEach(function(l) { l.classList.remove('is-filtered-out'); });
+        nodes.forEach(function(n) { n.classList.remove('is-filtered-out'); n.open = (n === root); });
+        return;
+      }
+      nodes.forEach(function(n) { n.classList.add('is-filtered-out'); n.open = false; });
+      leaves.forEach(function(l) {
+        var ok = (l.textContent || '').toLowerCase().includes(q);
+        l.classList.toggle('is-filtered-out', !ok);
+        if (ok) {
+          var p = l.parentElement && l.parentElement.closest('details.json-tree-node');
+          while (p) {
+            p.classList.remove('is-filtered-out');
+            p.open = true;
+            p = p.parentElement && p.parentElement.closest('details.json-tree-node');
+          }
+        }
+      });
+      nodes.forEach(function(n) {
+        var s = n.querySelector(':scope > summary');
+        if (s && (s.textContent || '').toLowerCase().includes(q)) {
+          var p = n;
+          while (p) {
+            p.classList.remove('is-filtered-out');
+            p.open = true;
+            p = p.parentElement && p.parentElement.closest('details.json-tree-node');
+          }
+        }
+      });
+    }
+    function handleJsonHostMessage(event) {
+      try {
+        var msg = JSON.parse(event.data);
+        if (!msg) return;
+        if (msg.type === 'jsonFilter') applyJsonFilter(msg.query);
+        else if (msg.type === 'jsonExpandAll') document.querySelectorAll('details.json-tree-node').forEach(function(n) { n.open = true; });
+        else if (msg.type === 'jsonCollapseAll') {
+          var r = document.querySelector('.json-tree > details.json-tree-node');
+          document.querySelectorAll('details.json-tree-node').forEach(function(n) { n.open = (n === r); });
+        }
+      } catch (e) {}
+    }
+    window.addEventListener('message', handleJsonHostMessage);
+    document.addEventListener('message', handleJsonHostMessage);
   </script>
 </body>
 </html>`
@@ -270,14 +319,14 @@ export function StructuredTextReaderView({
               <View style={styles.modeGroup}>
                 <TouchableOpacity
                   accessibilityRole="button"
-                  onPress={() => webViewRef.current?.injectJavaScript("document.querySelectorAll('details.json-tree-node').forEach(function(n){n.open=true;});true;")}
+                  onPress={() => webViewRef.current?.postMessage(JSON.stringify({ type: 'jsonExpandAll' }))}
                   style={[styles.formatButton, { borderColor: palette.border, backgroundColor: palette.surface || palette.bg }]}
                 >
                   <Text style={{ color: palette.text, fontSize: 12, fontWeight: '500' }}>Expand</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   accessibilityRole="button"
-                  onPress={() => webViewRef.current?.injectJavaScript("var r=document.querySelector('.json-tree > details.json-tree-node');document.querySelectorAll('details.json-tree-node').forEach(function(n){n.open=(n===r);});true;")}
+                  onPress={() => webViewRef.current?.postMessage(JSON.stringify({ type: 'jsonCollapseAll' }))}
                   style={[styles.formatButton, { borderColor: palette.border, backgroundColor: palette.surface || palette.bg }]}
                 >
                   <Text style={{ color: palette.text, fontSize: 12, fontWeight: '500' }}>Collapse</Text>
@@ -290,8 +339,7 @@ export function StructuredTextReaderView({
               value={jsonFilter}
               onChangeText={(q) => {
                 setJsonFilter(q);
-                const safeQ = JSON.stringify(q.trim().toLowerCase());
-                webViewRef.current?.injectJavaScript(`(function(q){var leaves=document.querySelectorAll('.json-tree-leaf'),nodes=document.querySelectorAll('.json-tree-node'),root=document.querySelector('.json-tree > .json-tree-node');if(!q){leaves.forEach(function(l){l.classList.remove('is-filtered-out');});nodes.forEach(function(n){n.classList.remove('is-filtered-out');n.open=(n===root);});return;}nodes.forEach(function(n){n.classList.add('is-filtered-out');n.open=false;});leaves.forEach(function(l){var ok=(l.textContent||'').toLowerCase().includes(q);l.classList.toggle('is-filtered-out',!ok);if(ok){var p=l.parentElement&&l.parentElement.closest('details.json-tree-node');while(p){p.classList.remove('is-filtered-out');p.open=true;p=p.parentElement&&p.parentElement.closest('details.json-tree-node');}}});nodes.forEach(function(n){var s=n.querySelector(':scope > summary');if(s&&(s.textContent||'').toLowerCase().includes(q)){var p=n;while(p){p.classList.remove('is-filtered-out');p.open=true;p=p.parentElement&&p.parentElement.closest('details.json-tree-node');}}});})(${safeQ});true;`);
+                webViewRef.current?.postMessage(JSON.stringify({ type: 'jsonFilter', query: q }));
               }}
               placeholder="Filter keys or values..."
               placeholderTextColor={palette.muted}

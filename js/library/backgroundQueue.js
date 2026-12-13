@@ -8,27 +8,38 @@ const LibraryBackgroundQueue = (() => {
   let autoHideTimer = null;
   let cancelHandler = null;
   let cancelChoicesOpen = false;
+  let filterMode = 'all';
+
+  function syncFilterButtons() {
+    document.getElementById('queue-filter-all')?.classList.toggle('active', filterMode === 'all');
+    document.getElementById('queue-filter-imported')?.classList.toggle('active', filterMode === 'imported');
+  }
 
   function renderQueueModal() {
     const listEl = document.getElementById('import-queue-list');
     if (!listEl) return;
-    if (queue.length === 0) {
-      listEl.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-tertiary);">No files in import queue.</div>';
-      syncCancelControls(false);
+    syncFilterButtons();
+    const visible = filterMode === 'imported'
+      ? queue.filter(i => i.status === 'completed' || i.status === 'done')
+      : queue;
+    if (visible.length === 0) {
+      const msg = filterMode === 'imported' ? 'No successfully imported files in this queue.' : 'No files in import queue.';
+      listEl.innerHTML = `<div style="text-align:center;padding:24px;color:var(--text-tertiary);">${msg}</div>`;
+      syncCancelControls(queue.some(i => i.status === 'pending' || i.status === 'importing'));
       return;
     }
-    listEl.innerHTML = queue.map(item => {
+    listEl.innerHTML = visible.map(item => {
       let badgeHtml = '';
       if (item.status === 'pending') {
-        badgeHtml = '<span class="import-queue-badge pending">Pending</span>';
+        badgeHtml = '<span class="import-queue-badge pending">Queued</span>';
       } else if (item.status === 'importing') {
         badgeHtml = '<span class="import-queue-badge importing"><span class="import-queue-spinner" style="width:10px;height:10px;"></span> Importing</span>';
-      } else if (item.status === 'completed') {
-        badgeHtml = '<span class="import-queue-badge completed">✓ Completed</span>';
+      } else if (item.status === 'completed' || item.status === 'done') {
+        badgeHtml = '<span class="import-queue-badge completed">✓ Successfully Imported</span>';
       } else if (item.status === 'cancelled') {
         badgeHtml = '<span class="import-queue-badge cancelled">Cancelled</span>';
       } else {
-        badgeHtml = `<span class="import-queue-badge error" title="${Utils.escapeAttr(item.error || 'Failed')}">✗ Error</span>`;
+        badgeHtml = `<span class="import-queue-badge error" title="${Utils.escapeAttr(item.error || 'Failed')}">✗ Failed</span>`;
       }
       return `
         <div class="import-queue-item">
@@ -62,7 +73,7 @@ const LibraryBackgroundQueue = (() => {
     const textEl = document.getElementById('import-queue-text');
     if (!pill || !textEl) return;
     const activeOrPending = queue.filter(i => i.status === 'pending' || i.status === 'importing');
-    const completed = queue.filter(i => i.status === 'completed').length;
+    const completed = queue.filter(i => i.status === 'completed' || i.status === 'done').length;
     const cancelled = queue.filter(i => i.status === 'cancelled').length;
     const total = queue.length;
 
@@ -168,6 +179,14 @@ const LibraryBackgroundQueue = (() => {
     });
     document.getElementById('import-cancel-all-btn')?.addEventListener('click', () => {
       void triggerCancel('cancel-all');
+    });
+    document.getElementById('queue-filter-all')?.addEventListener('click', () => {
+      filterMode = 'all';
+      renderQueueModal();
+    });
+    document.getElementById('queue-filter-imported')?.addEventListener('click', () => {
+      filterMode = 'imported';
+      renderQueueModal();
     });
     document.getElementById('import-queue-modal')?.addEventListener('click', (e) => {
       if (e.target.id === 'import-queue-modal') closeModal();

@@ -482,6 +482,70 @@ ipcMain.handle('dialog:open-files', async (event) => {
   return { canceled: false, files: descriptors, errors };
 });
 
+ipcMain.handle('dialog:save-signed-pdf', async (event, defaultName) => {
+  requireTrustedSender(event);
+  if (!mainWindow) return { canceled: true, filePath: null };
+  const safeName = typeof defaultName === 'string' && /^[^<>:"/\\|?*\x00-\x1F]+\.pdf$/i.test(defaultName)
+    ? defaultName
+    : 'document-signed.pdf';
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: 'Save signed PDF copy',
+    defaultPath: path.join(app.getPath('documents'), safeName),
+    filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+  });
+  if (result.canceled || !result.filePath) return { canceled: true, filePath: null };
+  return { canceled: false, filePath: path.resolve(result.filePath) };
+});
+
+ipcMain.handle('dialog:open-direct-file', async (event) => {
+  requireTrustedSender(event);
+  if (!mainWindow) return { canceled: true, file: null };
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Open a book directly',
+    buttonLabel: 'Open',
+    filters: [
+      { name: 'Supported books', extensions: SUPPORTED_EXTENSIONS },
+      { name: 'EPUB eBooks (*.epub)', extensions: ['epub'] },
+      { name: 'PDF documents (*.pdf)', extensions: ['pdf'] },
+      { name: 'All Files (*.*)', extensions: ['*'] }
+    ],
+    properties: ['openFile']
+  });
+  if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+    return { canceled: true, file: null };
+  }
+  const resolved = path.resolve(result.filePaths[0]);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+    return { canceled: true, file: null };
+  }
+  authorizeBookPath(resolved);
+  return {
+    canceled: false,
+    file: { name: path.basename(resolved), path: resolved, size: fs.statSync(resolved).size }
+  };
+});
+
+ipcMain.handle('fs:write-signed-pdf', async (event, payload) => {
+  requireTrustedSender(event);
+  const { filePath, buffer, sourcePath } = payload || {};
+  if (typeof filePath !== 'string' || !buffer || !Buffer.isBuffer(Buffer.from(buffer))) {
+    return { success: false, error: 'Invalid signed PDF data' };
+  }
+  const resolved = path.resolve(filePath);
+  if (path.extname(resolved).toLowerCase() !== '.pdf') {
+    return { success: false, error: 'The destination must be a PDF file' };
+  }
+  if (typeof sourcePath === 'string' && sourcePath && path.resolve(sourcePath).toLowerCase() === resolved.toLowerCase()) {
+    return { success: false, error: 'Choose a new filename so the original PDF stays intact' };
+  }
+  try {
+    await fs.promises.writeFile(resolved, Buffer.from(buffer));
+    return { success: true, filePath: resolved };
+  } catch (err) {
+    return { success: false, error: err.message || 'Could not save the signed PDF' };
+  }
+});
+
 // Native Windows Folder Dialog (batch import with controlled streaming memory)
 ipcMain.handle('dialog:open-folder', async (event) => {
   requireTrustedSender(event);

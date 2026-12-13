@@ -74,13 +74,14 @@ test('Item 8: Theme dropdown sync with swatches', () => {
   assert.ok(settingsUiJs.includes('novera:readerThemeChange'), 'settingsUI must listen to novera:readerThemeChange to sync dropdown');
 });
 
-test('Item 9: Dedicated storage open loading screen ("Open With...")', () => {
+test('Item 9: Minimal opening book loading screen without modal or progress percentage', () => {
   const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  assert.ok(indexHtml.includes('id="storage-open-overlay"'), 'index.html must contain #storage-open-overlay');
-  assert.ok(indexHtml.includes('storage-open-progress-bar'), 'index.html must contain storage-open-progress-bar');
+  assert.ok(indexHtml.includes('id="reader-loading"'), 'index.html must contain #reader-loading');
+  assert.ok(indexHtml.includes('Opening book...'), 'index.html must display Opening book...');
+  assert.ok(!indexHtml.includes('id="storage-open-overlay"'), 'index.html must not contain legacy #storage-open-overlay');
 
-  const libraryJs = fs.readFileSync(path.join(root, 'js/library.js'), 'utf8');
-  assert.ok(libraryJs.includes('showStorageOpenOverlay'), 'library.js must show storage open overlay during file opening');
+  const libraryJs = fs.readFileSync(path.join(root, 'js', 'library.js'), 'utf8');
+  assert.ok(libraryJs.includes("Reader.showLoading?.(true, 'Opening book...')"), 'library.js must use Reader.showLoading during file opening');
 });
 
 test('Item 10: Background import queue pill and modal', () => {

@@ -59,6 +59,7 @@
       "./plugins/withAndroidConfigChanges",
       "./plugins/withReleaseSigning",
       "./plugins/withLegalNotices",
+      "./plugins/withWindowsShortCxxPath",
       [
         "expo-build-properties",
         {

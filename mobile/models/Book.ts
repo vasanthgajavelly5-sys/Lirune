@@ -386,7 +386,42 @@ export interface Book {
   dateAdded: number; // Timestamp ms
   lastReadDate?: number; // Timestamp ms
   availability: 'available' | 'missing';
+  isDirectOpen?: boolean;
   metadata?: Record<string, unknown>;
+}
+
+/** Builds a transient non-persisted Book handle for Direct Open (no SQLite library entry). */
+export function createDirectOpenBook(
+  uri: string,
+  name: string,
+  fileSize?: number,
+  formatHint?: string | null
+): Book {
+  const detected = formatHint && formatHint !== 'unknown'
+    ? SUPPORTED_FORMATS[formatHint as BookFormat] || getFormatFromExtension(name)
+    : getFormatFromExtension(name);
+  if (!detected.supported || detected.id === 'unknown') {
+    throw new Error(detected.reason || `Unsupported document format for "${name}".`);
+  }
+  const cleanTitle = name.replace(/\.[^.]+$/, '') || name || 'Untitled Document';
+  const isLocalPath = uri.startsWith('file://') || uri.startsWith('/');
+  return {
+    id: `direct_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    title: cleanTitle,
+    author: 'Local File',
+    format: detected.id as BookFormat,
+    uri,
+    filePath: isLocalPath ? uri : undefined,
+    originalName: name,
+    fileSize: fileSize || 0,
+    coverColor: '#3A3050',
+    progress: 0,
+    isFavorite: false,
+    collectionIds: [],
+    dateAdded: Date.now(),
+    availability: 'available',
+    isDirectOpen: true,
+  };
 }
 
 export interface Collection {

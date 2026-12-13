@@ -22,6 +22,10 @@ export interface EmptyStateProps {
     label: string;
     onPress: () => void;
   };
+  tertiaryAction?: {
+    label: string;
+    onPress: () => void;
+  };
   hint?: string;
   style?: ViewStyle;
 }
@@ -33,6 +37,7 @@ export function EmptyState({
   iconColor,
   action,
   secondaryAction,
+  tertiaryAction,
   hint,
   style,
 }: EmptyStateProps) {
@@ -89,6 +94,19 @@ export function EmptyState({
             </Text>
           </TouchableOpacity>
         )}
+
+        {tertiaryAction && (
+          <TouchableOpacity
+            style={styles.tertiaryAction}
+            onPress={tertiaryAction.onPress}
+            activeOpacity={0.7}
+            accessibilityLabel={tertiaryAction.label}
+          >
+            <Text style={[styles.tertiaryActionText, { color: colors.accent }]}>
+              {tertiaryAction.label}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {hint && (
@@ -100,9 +118,11 @@ export function EmptyState({
 
 export function EmptyLibraryState({
   onImport,
+  onOpenDirect,
   onOpenGuide,
 }: {
   onImport: () => void;
+  onOpenDirect?: () => void;
   onOpenGuide?: () => void;
 }) {
   return (
@@ -114,6 +134,11 @@ export function EmptyLibraryState({
       secondaryAction={
         onOpenGuide
           ? { label: 'How Lirune Works', onPress: onOpenGuide }
+          : undefined
+      }
+      tertiaryAction={
+        onOpenDirect
+          ? { label: 'Open without importing', onPress: onOpenDirect }
           : undefined
       }
       hint="Stored locally and privately on your device"
@@ -227,6 +252,15 @@ const styles = StyleSheet.create({
   },
   secondaryActionText: {
     fontSize: 14,
+    fontWeight: '600',
+  },
+  tertiaryAction: {
+    minHeight: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tertiaryActionText: {
+    fontSize: 13,
     fontWeight: '600',
   },
   hint: {

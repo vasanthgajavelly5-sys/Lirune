@@ -79,6 +79,7 @@
       "node_modules/libheif-js/**/*",
       "node_modules/xlsb-parser/**/*",
       "node_modules/cfb/**/*",
+      "node_modules/pdf-lib/**/*",
       "node_modules/pdfjs-dist/build/pdf.min.mjs",
       "node_modules/pdfjs-dist/build/pdf.worker.min.mjs",
       "node_modules/pdfjs-dist/cmaps/**/*",
@@ -341,6 +342,7 @@
     "libarchive-wasm": "1.2.0",
     "libheif-js": "^1.23.5",
     "msg-parser": "^1.0.10",
+    "pdf-lib": "1.17.1",
     "pdfjs-dist": "^4.10.38",
     "utif": "^3.1.0",
     "xlsb-parser": "^1.0.0-rc.2"

@@ -537,6 +537,7 @@ export default function ReaderScreen() {
       // the length of a database write is exactly the "two different chapter
       // numbers" report this ordering removes.
       useReaderStore.setState({ currentBook: updatedBook, chapterCount: count });
+      if (currentBook.isDirectOpen) return;
       try {
         await useLibraryStore.getState().updateBook(updatedBook);
       } catch (err) {

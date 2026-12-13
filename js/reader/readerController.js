@@ -199,7 +199,7 @@ const Reader = (() => {
       applyZoomToAdapter(zoomControl ? zoomControl.get() : 100);
       if (typeof AutoScroll !== 'undefined') AutoScroll.onBookOpened?.();
 
-      adapterAnnotations = currentFormat?.id === 'epub'
+      adapterAnnotations = (currentFormat?.id === 'epub' || bookRecord.isDirectOpen)
         ? []
         : await NoveraDB.getAnnotations(bookRecord.id).catch(() => []);
       renderNavigation();
@@ -239,7 +239,7 @@ const Reader = (() => {
     if (typeof AutoScroll !== 'undefined') AutoScroll.stop?.({ notify: false });
     stopProgressLoop();
     stopReadingStatsLoop();
-    if (adapter && currentRecord?.id) {
+    if (adapter && currentRecord?.id && !currentRecord?.isDirectOpen) {
       try { await persistProgress(); } catch (error) { console.warn('Progress save on close failed:', error); }
     }
     searchGeneration++;
@@ -267,7 +267,7 @@ const Reader = (() => {
   function startReadingStatsLoop() {
     stopReadingStatsLoop();
     readingStatsTimer = setInterval(async () => {
-      if (!currentRecord?.id || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      if (!currentRecord?.id || currentRecord?.isDirectOpen || document.visibilityState !== 'visible' || !document.hasFocus()) return;
       const now = new Date();
       const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       const totals = await NoveraDB.getPref('readingDailyTotals', {});
@@ -438,7 +438,7 @@ const Reader = (() => {
   }
 
   async function persistProgress() {
-    if (!currentRecord?.id || !adapter || AppPrefs.getAll().saveProgress === false) return;
+    if (!currentRecord?.id || currentRecord?.isDirectOpen || !adapter || AppPrefs.getAll().saveProgress === false) return;
     try {
       const progress = getProgress();
       const location = getLocation();
@@ -717,7 +717,7 @@ const Reader = (() => {
     const loader = document.getElementById('reader-loading');
     const label = document.getElementById('reader-loading-text');
     if (loader) loader.classList.toggle('hidden', !show);
-    if (label && text) label.textContent = text;
+    if (label) label.textContent = text || 'Opening book...';
   }
 
   // ---------------------------------------------------------------- fit modes
@@ -847,6 +847,7 @@ const Reader = (() => {
     refreshNavigationPanel,
     getFormatInfo,
     getAdapter,
+    showLoading,
     search,
     nextSearchResult,
     prevSearchResult,

@@ -6,6 +6,9 @@ const desktopApi = {
 
   // Native Windows File Dialogs
   openFileDialog: () => ipcRenderer.invoke('dialog:open-files'),
+  openDirectFileDialog: () => ipcRenderer.invoke('dialog:open-direct-file'),
+  saveSignedPdfDialog: (defaultName) => ipcRenderer.invoke('dialog:save-signed-pdf', defaultName),
+  writeSignedPdf: (filePath, buffer, sourcePath) => ipcRenderer.invoke('fs:write-signed-pdf', { filePath, buffer, sourcePath }),
   openFolderDialog: () => ipcRenderer.invoke('dialog:open-folder'),
 
   // Windows Explorer / Shell Integration

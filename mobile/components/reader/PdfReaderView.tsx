@@ -33,6 +33,7 @@ import { DEFAULT_HIGHLIGHT_COLOR, READER_THEMES } from '@/theme/Colors';
 import { useLibraryStore } from '@/state/libraryStore';
 import { SelectionPayload } from '@/services/reader/selectionBridge';
 import { logger } from '@/utils/logger';
+import { PdfSigningModal } from '@/components/reader/PdfSigningModal';
 
 const TAG = 'PdfReaderView';
 
@@ -126,6 +127,7 @@ export function PdfReaderView({
   const searchQueryRef = useRef<string>(searchQuery || '');
   const searchResultsRef = useRef<SearchResult[]>([]);
   const [searchCount, setSearchCount] = useState<number>(0);
+  const [isSigningOpen, setIsSigningOpen] = useState<boolean>(false);
 
   const palette = READER_THEMES[settings.theme] || READER_THEMES.night;
   const bookPath = toFileUri(book.filePath || book.uri || '');
@@ -1120,7 +1122,24 @@ export function PdfReaderView({
         >
           <Text style={styles.fitButtonText}>{fitMode === 'width' ? 'Fit page' : 'Fit width'}</Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setIsSigningOpen(true)}
+          activeOpacity={0.7}
+          style={styles.fitButton}
+          accessibilityRole="button"
+          accessibilityLabel="Sign PDF"
+        >
+          <Text style={styles.fitButtonText}>Sign</Text>
+        </TouchableOpacity>
       </View>
+      <PdfSigningModal
+        visible={isSigningOpen}
+        book={book}
+        sourceUri={bookPath}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onClose={() => setIsSigningOpen(false)}
+      />
     </View>
   );
 }

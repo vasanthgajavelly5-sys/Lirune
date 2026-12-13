@@ -9,8 +9,11 @@ const root = path.resolve(__dirname, '..', '..');
 
 test('reader opening states use the approved minimal loading copy across platforms', () => {
   const desktopHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const libraryJs = fs.readFileSync(path.join(root, 'js', 'library.js'), 'utf8');
   assert.match(desktopHtml, /aria-label="Opening book\.\.\."/);
   assert.match(desktopHtml, /id="reader-loading-text">Opening book\.\.\.<\/p>/);
+  assert.doesNotMatch(desktopHtml, /id="storage-open-overlay"/, 'Legacy modal storage-open overlay must stay removed');
+  assert.doesNotMatch(libraryJs, /showStorageOpenOverlay/, 'Library must route open loading through minimal Reader.showLoading');
 
   for (const reader of ['EpubReaderView.tsx', 'TxtReaderView.tsx', 'PdfReaderView.tsx', 'HtmlReaderView.tsx']) {
     const source = fs.readFileSync(path.join(root, 'mobile', 'components', 'reader', reader), 'utf8');

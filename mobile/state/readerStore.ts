@@ -160,6 +160,31 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
       return;
     }
 
+    if (book.isDirectOpen) {
+      if (sessionId !== activeOpenSession) return;
+      set({
+        currentBook: book,
+        progressPercent: 0,
+        currentCfi: null,
+        currentChapter: 'Chapter 1',
+        chapterCount: book.chapterCount || 1,
+        toc: [],
+        bookmarks: [],
+        highlights: [],
+        notes: [],
+        searchQuery: '',
+        searchResults: [],
+        isSearching: false,
+        activeMatchIndex: 0,
+        isControlsVisible: false,
+        isTOCVisible: false,
+        isSearchVisible: false,
+        isSettingsVisible: false,
+        isAnnotationsVisible: false,
+      });
+      return;
+    }
+
     const [bookmarks, highlights, notes, savedProgress] = await Promise.all([
       repo.getBookmarks(book.id),
       repo.getHighlights(book.id),
@@ -232,7 +257,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
    */
   flushPendingProgress: async () => {
     const { currentBook, progressPercent, currentCfi, currentChapter } = get();
-    if (!currentBook) return;
+    if (!currentBook || currentBook.isDirectOpen) return;
     await progressQueue.enqueue({
       bookId: currentBook.id,
       cfi: currentCfi || '',
@@ -249,6 +274,14 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
     if (!currentBook) return;
 
     const clampedPercent = Math.min(100, Math.max(0, Math.round(progressPercent)));
+    if (currentBook.isDirectOpen) {
+      set({
+        progressPercent: clampedPercent,
+        currentCfi: cfi !== undefined ? cfi : get().currentCfi,
+        currentChapter: chapter !== undefined ? chapter : get().currentChapter,
+      });
+      return;
+    }
     const nextCfi = cfi !== undefined ? cfi : get().currentCfi || '';
     if (nextCfi !== lastTrackedCfi || clampedPercent > lastTrackedProgress) {
       const pctGain = Math.max(0, clampedPercent - lastTrackedProgress);
@@ -275,7 +308,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
 
   toggleBookmark: async () => {
     const { currentBook, currentCfi, currentChapter, bookmarks } = get();
-    if (!currentBook) return;
+    if (!currentBook || currentBook.isDirectOpen) return;
 
     const repo = getBookRepository();
     const existing = bookmarks.find((b) => b.cfi === currentCfi);
@@ -304,7 +337,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
 
   addHighlight: async (text: string, color: string, cfiRange: string, note?: string) => {
     const { currentBook, currentChapter, highlights } = get();
-    if (!currentBook) return;
+    if (!currentBook || currentBook.isDirectOpen) return;
 
     const newHl: Highlight = {
       id: 'hl_' + Date.now(),
@@ -330,7 +363,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
 
   addNote: async (text: string, cfi: string, chapter?: string) => {
     const { currentBook, notes } = get();
-    if (!currentBook) return;
+    if (!currentBook || currentBook.isDirectOpen) return;
 
     const newNote: Note = {
       id: 'note_' + Date.now(),
@@ -400,7 +433,8 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
     }),
 
   setReadingSessionActive: async (active) => {
-    if (!get().currentBook) return;
+    const currentBook = get().currentBook;
+    if (!currentBook || currentBook.isDirectOpen) return;
     if (active) {
       if (!sessionStartedAt) sessionStartedAt = Date.now();
     } else if (sessionStartedAt) {

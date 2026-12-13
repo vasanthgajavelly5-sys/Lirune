@@ -193,9 +193,9 @@ export const useImportQueueStore = create<ImportQueueState>((set, get) => ({
       const db = await getDatabase();
       if (!db) return;
 
-      // Mark interrupted 'importing' jobs as failed
+      // Mark interrupted 'importing' or orphaned 'queued' jobs from closed sessions
       await db.runAsync(
-        `UPDATE jobs SET state = 'failed', error = 'Interrupted by app shutdown', updated_at = ? WHERE state = 'importing';`,
+        `UPDATE jobs SET state = 'failed', error = 'Interrupted by app shutdown', updated_at = ? WHERE state IN ('importing', 'queued');`,
         [Date.now()]
       );
 

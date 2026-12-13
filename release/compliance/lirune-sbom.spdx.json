@@ -532,6 +532,42 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm--pdf-lib-standard-fonts-1.0.0",
+      "name": "@pdf-lib/standard-fonts",
+      "versionInfo": "1.0.0",
+      "downloadLocation": "https://registry.npmjs.org/@pdf-lib/standard-fonts/-/standard-fonts-1.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @pdf-lib/standard-fonts contributors",
+      "comment": "desktop-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40pdf-lib/standard-fonts@1.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--pdf-lib-upng-1.0.1",
+      "name": "@pdf-lib/upng",
+      "versionInfo": "1.0.1",
+      "downloadLocation": "https://registry.npmjs.org/@pdf-lib/upng/-/upng-1.0.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @pdf-lib/upng contributors",
+      "comment": "desktop-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40pdf-lib/upng@1.0.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm--peculiar-asn1-schema-2.11.1",
       "name": "@peculiar/asn1-schema",
       "versionInfo": "2.11.1",
@@ -3948,6 +3984,42 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/path-webpack@0.0.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-pdf-lib-1.17.1",
+      "name": "pdf-lib",
+      "versionInfo": "1.17.1",
+      "downloadLocation": "https://registry.npmjs.org/pdf-lib/-/pdf-lib-1.17.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) pdf-lib contributors",
+      "comment": "desktop-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/pdf-lib@1.17.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-tslib-1.14.1",
+      "name": "tslib",
+      "versionInfo": "1.14.1",
+      "downloadLocation": "https://registry.npmjs.org/tslib/-/tslib-1.14.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "0BSD",
+      "licenseDeclared": "0BSD",
+      "copyrightText": "Copyright (c) tslib contributors",
+      "comment": "desktop-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/tslib@1.14.1"
         }
       ]
     },
@@ -8394,6 +8466,42 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/%40oxc-project/types@0.154.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-mobile-npm--pdf-lib-standard-fonts-1.0.0",
+      "name": "@pdf-lib/standard-fonts",
+      "versionInfo": "1.0.0",
+      "downloadLocation": "https://registry.npmjs.org/@pdf-lib/standard-fonts/-/standard-fonts-1.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @pdf-lib/standard-fonts contributors",
+      "comment": "mobile-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40pdf-lib/standard-fonts@1.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-mobile-npm--pdf-lib-upng-1.0.1",
+      "name": "@pdf-lib/upng",
+      "versionInfo": "1.0.1",
+      "downloadLocation": "https://registry.npmjs.org/@pdf-lib/upng/-/upng-1.0.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @pdf-lib/upng contributors",
+      "comment": "mobile-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40pdf-lib/upng@1.0.1"
         }
       ]
     },
@@ -16534,6 +16642,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-mobile-npm-pdf-lib-1.17.1",
+      "name": "pdf-lib",
+      "versionInfo": "1.17.1",
+      "downloadLocation": "https://registry.npmjs.org/pdf-lib/-/pdf-lib-1.17.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) pdf-lib contributors",
+      "comment": "mobile-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/pdf-lib@1.17.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-mobile-npm-pdfjs-dist-4.10.38",
       "name": "pdfjs-dist",
       "versionInfo": "4.10.38",
@@ -18744,6 +18870,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/json5@1.0.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-mobile-npm-tslib-1.14.1",
+      "name": "tslib",
+      "versionInfo": "1.14.1",
+      "downloadLocation": "https://registry.npmjs.org/tslib/-/tslib-1.14.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "0BSD",
+      "licenseDeclared": "0BSD",
+      "copyrightText": "Copyright (c) tslib contributors",
+      "comment": "mobile-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/tslib@1.14.1"
         }
       ]
     },
@@ -21897,6 +22041,16 @@
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--pdf-lib-standard-fonts-1.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--pdf-lib-upng-1.0.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm--peculiar-asn1-schema-2.11.1"
     },
@@ -22844,6 +22998,16 @@
       "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-path-webpack-0.0.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-pdf-lib-1.17.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-tslib-1.14.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
@@ -24079,6 +24243,16 @@
       "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-mobile-npm--oxc-project-types-0.154.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-mobile-npm--pdf-lib-standard-fonts-1.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-mobile-npm--pdf-lib-upng-1.0.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
@@ -26343,6 +26517,11 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
       "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-mobile-npm-pdf-lib-1.17.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
+      "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-mobile-npm-pdfjs-dist-4.10.38"
     },
     {
@@ -26954,6 +27133,11 @@
       "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-mobile-npm-json5-1.0.2"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-mobile-npm-tslib-1.14.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-cross-platform",

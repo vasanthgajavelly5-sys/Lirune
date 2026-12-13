@@ -25,7 +25,7 @@
 | **Mobile TypeScript** | `npm --prefix mobile run typecheck` | **PASS** | `0` errors after removing `as any` casts, fixing `NavigationContext.tsx`, and adding `hitSlop`/labels |
 | **Mobile Asset & Notice Checks** | `check:pdfjs` & `check:notices` | **PASS** | PDF.js `524,958` B + worker `1,445,485` B exact match; third-party notices verified |
 | **Mobile Unit & Integration** | `npm --prefix mobile test` | **PASS** | `461 / 461` tests across `11` suites passed (`0` failed, `0` skipped) including `Colors.light.textMuted: #666660` & `isAllowedLiruneUrl` |
-| **Architecture Boundaries** | `npx depcruise --config .dependency-cruiser.cjs ...` | **IMPROVED** | `0` circular dependencies (`202` modules / `1,026` deps); `2` documented shared-module imports (`autoScroll.ts`, `greetingService.ts`) |
+| **Architecture Boundaries** | `npx depcruise --config .dependency-cruiser.cjs ...` | **PASS (`0` errors, `0` warnings)** | `0` circular dependencies & `0` boundary errors (`202` modules / `1,026` deps); shared logic extracted to `shared/{autoScrollState,greeting}.js` |
 | **SBOM Generation** | `node scripts/generate-sboms.js` | **PASS** | `461` Windows / `805` Android / `910` iOS / `1,377` Root; `NOASSERTION=0` |
 | **Website Tests & Live Site** | `npm test` (`Lirune-Website`) & `verify-live.mjs` | **PASS** | `9 / 9` release-sync tests PASS; `358 / 358` static route/asset checks PASS; `21` live URLs HTTP `200` (`404` expected `404`) |
 | **Workflow YAML Validation** | YAML parse across `.github/workflows/*.yml` | **PASS** | `11 / 11` workflow files parsed validly (`9` Lirune + `2` Website) |

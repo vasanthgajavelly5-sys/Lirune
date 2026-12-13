@@ -77,6 +77,7 @@
       "index.html",
       "css/**/*",
       "js/**/*",
+      "shared/**/*",
       "assets/**/*",
       "node_modules/epubjs/**/*",
       "node_modules/jszip/**/*",

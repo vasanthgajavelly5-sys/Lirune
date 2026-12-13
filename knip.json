@@ -30,7 +30,6 @@
   "ignoreDependencies": [
     "eslint-plugin-perfectionist",
     "prettier",
-    "typedoc",
     "typescript",
     "electron-builder",
     "@expo/vector-icons",

@@ -54,10 +54,16 @@ Live Chromium CDP computed-color audit (`qa-evidence/ui/accessibility/desktop-a1
    - `mobile/components/reader/TtsControlsSheet.tsx`: Added `hitSlop={8}` to all 4 `tuningButton` pitch/rate controls.
    - `mobile/components/reader/PdfSigningModal.tsx`: Added `hitSlop={8}` to `closeBtn` and `hitSlop={6}` plus explicit `accessibilityLabel`s (`Decrease signature page`, `Increase signature page`, `Decrease signature width`, `Increase signature width`) on all 4 `stepBtn` controls.
    - `mobile/app/(tabs)/settings.tsx`: Added `hitSlop={8}` to all 8 `miniBtn` stepper controls.
-   - `mobile/app/(tabs)/annotations.tsx`: Added `hitSlop={6}` to `exportButton`.
-   - `mobile/app/(tabs)/collections.tsx`: Added `hitSlop={8}` and `accessibilityLabel`s (`Manage books in ...`, `Delete collection ...`) to collection action icons.
-2. **Static Heuristic Audit (`mobile_audit.py mobile`):**
-   - Checked `249` mobile files after fixes: `311` passed checks, `149` static style-size heuristic flags (`width`/`height` < 44 CSS values on badge/chip/stepped elements even where `hitSlop` expands the native hit rect), `893` heuristic warnings.
+   - `mobile/app/(tabs)/annotations.tsx`: Added `hitSlop={8}` (`50x50dp`) to `exportButton`.
+   - `mobile/app/(tabs)/collections.tsx`: Added `hitSlop={8}` and `accessibilityLabel`s (`Manage books in ...`, `Delete collection ...`, `Select color ...`, `accessibilityRole="radio"`) to collection action icons and color swatches.
+   - `mobile/app/reader.tsx`: Increased `highlightSwatch` `hitSlop` to `7` (`48x48dp`) and added `hitSlop={6}` on `defineActionBtn` and `highlightCancel` (`>= 48dp` height).
+2. **Static Heuristic Audit Classification (`mobile_audit.py mobile`):**
+   - Checked `249` mobile files: `311` passed checks, `149` static CSS sizing flags, `893` heuristic warnings.
+   - **Heuristic Classification:**
+     - **Genuine Issues Fixed:** Light `textMuted` contrast (`#888884` -> `#666660`), small interactive buttons missing `hitSlop` or `accessibilityLabel` (`SettingsSheet`, `TtsControlsSheet`, `PdfSigningModal`, `settings.tsx`, `annotations.tsx`, `collections.tsx`, `reader.tsx` swatches/pills).
+     - **False Positives:** Non-interactive elements matching `< 44px` CSS regexes (`index.tsx:1048/1058` progress label `width: 32` & icon container `22x22`; `collections.tsx:377` decorative `colorBar` `height: 36`; `hitSlop`-expanded buttons whose base style keeps compact visual `32-36px` boxes).
+     - **Platform-Specific / Acceptable Behavior:** Missing iOS SafeArea/haptic warnings inside web/fallback templates (`+not-found.tsx`, legacy `legal-notices.tsx` webview styles).
+     - **Requires Physical Device Verification:** Live Android TalkBack & Windows Narrator screen-reader audio (`NOT TESTED`).
 
 ---
 

@@ -1,11 +1,11 @@
-import GreetingEngine from '../../../js/greeting.js';
+import GreetingEngine from '../../../shared/greeting.js';
 
 export type {
   GreetingBook,
   GreetingPeriod,
   GreetingResult,
   PersistedGreetingState,
-} from '../../../js/greeting.js';
+} from '../../../shared/greeting.js';
 
 export const FOUR_HOURS_MS = GreetingEngine.FOUR_HOURS_MS;
 export const STORAGE_KEY = GreetingEngine.STORAGE_KEY;

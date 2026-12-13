@@ -195,6 +195,10 @@ export default function CollectionsScreen() {
               {PRESET_COLORS.map((c) => (
                 <TouchableOpacity
                   key={c}
+                  hitSlop={8}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: selectedColor === c }}
+                  accessibilityLabel={`Select color ${c}`}
                   style={[
                     styles.colorCircle,
                     { backgroundColor: c },

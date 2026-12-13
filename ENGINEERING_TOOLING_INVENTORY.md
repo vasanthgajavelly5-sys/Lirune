@@ -13,11 +13,10 @@
 | **Firebase Plugin** | `firebase` | Global Plugin | **Installed** (`C:\Users\vasanth\.gemini\config\plugins\firebase`), authenticated CLI session confirmed earlier for `lirune-reader-1aa95` | Website Hosting & Firebase deployment rules | GitHub CI secret `FIREBASE_SERVICE_ACCOUNT_LIRUNE_READER_1AA95` requires manual user upload |
 | **Ponytail (`ultra`)** | `ponytail` | Global Plugin & Skills | **Installed** (`C:\Users\vasanth\.gemini\config\plugins\ponytail` + `skills\ponytail*`, `defaultMode: ultra`) | Minimal-diff discipline, `ponytail-audit`, `ponytail-debt` | Active |
 | **GitHub CLI (`gh`)** | `gh` (system CLI) | System Global | **Installed & Authenticated** (`vasanthgajavelly5-sys`) | PRs, Workflows, Releases, Secret management, Security Alert APIs | Marketplace has no separate GitHub plugin; `gh` covers all GitHub operations natively |
-| **Android CLI / ADB** | `adb` (Android SDK) | System Global | **Installed** (`emulator` / `lirune_test_avd` + `adb`) | APK installation, logcat, live emulator lifecycle testing | Marketplace plugin `antigravity-plugins-official/plugin/android-cli-plugin` not installed (user must click `<plugin-card>` if desired) |
-| **SonarQube** | `antigravity-plugins-partners/plugin/sonarqube` | Marketplace Plugin | **Installed** (skills active; `sonarqube-cli` & Docker/Podman/Nerdctl absent) | Skipped per user confirmation (2026-12-13) | Relies on CodeQL, ESLint, Dependency Cruiser & Knip instead of heavy container MCP on `8.3 GB` RAM |
-| **Qodo** | `antigravity-plugins-partners/plugin/qodo` | Marketplace Plugin | **Not Installed** (requires user install via Marketplace card) | Pending user Marketplace install & account auth | Project-level ESLint + Dependency Cruiser + Knip + Ponytail audits cover local static review |
-| **Figma** | `antigravity-plugins-partners/plugin/figma` | Marketplace Plugin | **Not Installed** (requires user install via Marketplace card & Figma OAuth) | Pending user Marketplace install & Figma design file URL/auth | No Figma file supplied for Lirune; live UI checked via CDP & screenshots |
-| **Android CLI Plugin** | `antigravity-plugins-official/plugin/android-cli-plugin` | Marketplace Plugin | **Not Installed** (requires user install via Marketplace card) | Pending user Marketplace install | Native `adb` & Android SDK tools cover local emulator E2E cleanly |
+| **Android CLI / ADB** | `android-cli-plugin` + SDK `adb` | Global Plugin + System | **Plugin Installed** (`plugins\android-cli-plugin`); `android` CLI not on PATH; native SDK `adb` & `emulator` active | APK installation, `logcat`, `uiautomator`, `lirune_test_avd` + Maestro `2.11.0` | Native SDK `adb` + Maestro cover live emulator E2E cleanly |
+| **SonarQube** | `antigravity-plugins-partners/plugin/sonarqube` | Marketplace Plugin | **Installed** (skills active; `sonar` CLI & Docker/Podman absent, no account connected) | Skipped per user confirmation on `8.3 GB` RAM host | CodeQL, ESLint, Dependency Cruiser & Knip cover static security/quality |
+| **Qodo** | `antigravity-plugins-partners/plugin/qodo` | Marketplace Plugin | **Installed** (`plugins\qodo`), `qodo` CLI not installed & no plugin sign-in declared | Independent Qodo CLI/PR review unavailable without CLI login | ESLint + Dependency Cruiser + Knip + CodeQL + Ponytail review active |
+| **Figma** | `figma_figma` MCP Server | Marketplace Plugin | **Installed & Authenticated** (`whoami`: `Vasanth Gajavelly`, `View` seat / `starter` tier) | Verified MCP session (`whoami`) | No Figma design file URL supplied for Lirune; live UI verified via Electron CDP & Android screenshots |
 
 ---
 
@@ -25,13 +24,13 @@
 
 | Tool | Exact Version | License | Scope | Verification Status | Security & SBOM Check |
 |---|---|---|---|---|---|
-| `eslint` | `10.17.0` (Desktop root) / `9.39.5` (`mobile/`) | `MIT` | Desktop (`eslint.config.mjs`) & Mobile (`mobile/eslint.config.js`) | Configured & ready to execute | `0` vulnerabilities; SBOM `NOASSERTION=0` |
+| `eslint` | `10.17.0` (Desktop root) / `9.39.5` (`mobile/`) | `MIT` | Desktop (`eslint.config.mjs`) & Mobile (`mobile/eslint.config.js`) | `0` errors (`0` warnings on Mobile) | `0` vulnerabilities; SBOM `NOASSERTION=0` |
 | `eslint-plugin-perfectionist` | `5.14.0` | `MIT` | Root `devDependencies` (applied in `eslint.config.mjs`) | Configured & verified | `0` vulnerabilities |
 | `prettier` | `3.10.2` | `MIT` | Root `devDependencies` (`.prettierrc.json`, `.prettierignore`) | Configured & verified (`check` mode without mass whitespace reformatting) | `0` vulnerabilities |
-| `dependency-cruiser` | `18.9.1` | `MIT` | Root `devDependencies` (`.dependency-cruiser.cjs`) | Configured & verified (`node >=22` compatible with CI Node 22 & Node 26.7) | `0` vulnerabilities |
+| `dependency-cruiser` | `18.9.1` | `MIT` | Root `devDependencies` (`.dependency-cruiser.cjs`) | **`0` errors, `0` warnings** (`202` modules, `1,026` deps) | `0` vulnerabilities |
 | `knip` | `6.55.0` | `ISC` | Root `devDependencies` (`knip.json` covering Desktop + `mobile` workspace) | Configured & verified | `0` vulnerabilities |
-| `typedoc` | `0.28.20` | `Apache-2.0` | Root `devDependencies` (`typedoc.json`) | Verified (`TypeDoc 0.28.20` + TypeScript `6.0.3`) | `0` vulnerabilities; outputs excluded to `dist/docs-api` |
-| `typescript` | `6.0.3` | `Apache-2.0` | Root `devDependencies` + `mobile/devDependencies` | Verified (`TypeScript 6.0.3`) | Eliminates root `check:types` dependency on `mobile/node_modules` |
+| `scripts/gen-api-docs.mjs` | Zero-dep local script (`typescript@6.0.3`) | `GPL-3.0-only` | Replaces incompatible `typedoc@0.28.20` (`minimatch` conflict) | Verified (`npm run docs:api` -> `83` exports from `10` entrypoints) | `0` vulnerabilities; excludes private internals & secrets |
+| `typescript` | `6.0.3` | `Apache-2.0` | Root `devDependencies` + `mobile/devDependencies` | Verified (`npm run check:types` & `mobile run typecheck`: `0` errors) | Eliminates root `check:types` dependency on `mobile/node_modules` |
 
 ---
 

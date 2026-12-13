@@ -4,7 +4,7 @@
  * Slide-out drawer on phones; persistent side rail on larger screens / tablets.
  */
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -23,24 +23,9 @@ import { useThemeContext } from '@/theme/ThemeContext';
 
 import { LiruneBottomTabBar } from '@/components/navigation/LiruneBottomTabBar';
 import { AppThemeSwitch } from '@/components/navigation/AppThemeSwitch';
+import { NavigationContext, isNavRouteActive, useLiruneNavigation } from '@/components/navigation/NavigationContext';
 
-interface NavigationContextType {
-  isDrawerOpen: boolean;
-  openDrawer: () => void;
-  closeDrawer: () => void;
-  toggleDrawer: () => void;
-  isWideScreen: boolean;
-}
-
-const NavigationContext = createContext<NavigationContextType>({
-  isDrawerOpen: false,
-  openDrawer: () => {},
-  closeDrawer: () => {},
-  toggleDrawer: () => {},
-  isWideScreen: false,
-});
-
-export const useLiruneNavigation = () => useContext(NavigationContext);
+export { useLiruneNavigation, isNavRouteActive };
 
 interface NavItem {
   id: string;
@@ -48,22 +33,6 @@ interface NavItem {
   route: string;
   icon: keyof typeof Ionicons.glyphMap;
   activeIcon: keyof typeof Ionicons.glyphMap;
-}
-
-export function isNavRouteActive(route: string, pathname: string): boolean {
-  const cleanPath = (pathname || '').replace(/\/$/, '') || '/';
-
-  if (route === '/' || route === '/index') {
-    return cleanPath === '/' || cleanPath === '/(tabs)' || cleanPath === '/(tabs)/index';
-  }
-
-  const segment = route.replace(/^\//, '');
-  return (
-    cleanPath === `/${segment}` ||
-    cleanPath === `/(tabs)/${segment}` ||
-    cleanPath.startsWith(`/${segment}/`) ||
-    cleanPath.startsWith(`/(tabs)/${segment}/`)
-  );
 }
 
 const NAV_ITEMS: NavItem[] = [

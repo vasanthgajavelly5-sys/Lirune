@@ -1,0 +1,22 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": [
+    "mobile/models",
+    "mobile/state",
+    "mobile/services/pdf/pdfSigning.ts",
+    "mobile/services/reader",
+    "mobile/services/compliance"
+  ],
+  "entryPointStrategy": "expand",
+  "tsconfig": "mobile/tsconfig.json",
+  "exclude": [
+    "**/pdfjsAssets.ts",
+    "**/*.test.ts",
+    "**/node_modules/**"
+  ],
+  "out": "dist/docs-api",
+  "skipErrorChecking": true,
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "readme": "none"
+}

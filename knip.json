@@ -1,0 +1,70 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "main.js",
+    "preload.js",
+    "js/**/*.js",
+    "scripts/*.{js,mjs}",
+    "test/**/*.{js,mjs}",
+    "eslint.config.mjs"
+  ],
+  "project": [
+    "main.js",
+    "preload.js",
+    "js/**/*.{js,mjs}",
+    "scripts/**/*.{js,mjs}",
+    "test/**/*.{js,mjs}"
+  ],
+  "ignore": [
+    "dist/**",
+    "release/**",
+    "qa/**",
+    "qa-evidence/**",
+    ".qa-userdata/**",
+    "mobile/services/pdf/pdfjsAssets.ts",
+    "mobile/android/**",
+    "mobile/ios/**",
+    "mobile/.expo/**",
+    "mobile/dist/**"
+  ],
+  "ignoreDependencies": [
+    "eslint-plugin-perfectionist",
+    "prettier",
+    "typedoc",
+    "typescript",
+    "electron-builder",
+    "@expo/vector-icons",
+    "expo-build-properties",
+    "expo-splash-screen",
+    "expo-status-bar"
+  ],
+  "workspaces": {
+    "mobile": {
+      "entry": [
+        "index.ts",
+        "App.tsx",
+        "app/**/*.{ts,tsx}",
+        "scripts/*.js",
+        "plugins/*.js",
+        "metro.config.js",
+        "eslint.config.js",
+        "tests/**/*.test.ts"
+      ],
+      "project": [
+        "app/**/*.{ts,tsx}",
+        "components/**/*.{ts,tsx}",
+        "hooks/**/*.{ts,tsx}",
+        "models/**/*.ts",
+        "repositories/**/*.ts",
+        "services/**/*.{ts,tsx}",
+        "state/**/*.ts",
+        "theme/**/*.ts",
+        "types/**/*.ts",
+        "utils/**/*.ts",
+        "tests/**/*.ts",
+        "plugins/**/*.js",
+        "scripts/**/*.js"
+      ]
+    }
+  }
+}

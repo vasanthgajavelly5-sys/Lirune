@@ -14,4 +14,4 @@
 | **Desktop Production Audit** | **`0` vulnerabilities** | `npm run audit:prod` -> `audit-prod: 0 total vulns, 0 production high/critical. OK.` |
 | **Mobile Production Audit** | **`0` vulnerabilities** | `npm --prefix mobile audit --omit=dev --audit-level=high` -> `found 0 vulnerabilities` |
 | **Android APK Permission Boundary** | **PASS (`INTERNET` absent)** | `node scripts/check-apk-offline.js mobile/android/app/build/outputs/apk/release/app-release.apk` -> `Release APK has no INTERNET permission.` |
-| **GitHub Actions Signing / Deploy Secrets** | **Not Configured (`[]`)** | `gh secret list` empty on `Lirune` and `Lirune-Website`; workflows fail closed on missing release/deploy secrets instead of falling back silently |
+| **GitHub Actions Signing / Deploy Secrets** | **Android CI Secrets CONFIGURED / Website & Windows BLOCKED** | `LIRUNE_ANDROID_KEYSTORE_BASE64`, `LIRUNE_ANDROID_STORE_PASSWORD`, `LIRUNE_ANDROID_KEY_ALIAS`, and `LIRUNE_ANDROID_KEY_PASSWORD` configured on `vasanthgajavelly5-sys/Lirune` (`gh secret list` verified); `Lirune-Website` still awaits `FIREBASE_SERVICE_ACCOUNT_LIRUNE_READER_1AA95` |

@@ -7,11 +7,11 @@
 
 | Platform Target | Version | Source Archive Filename | Verified Size & SHA-256 (Local Candidate) | Secrets Excluded? |
 |---|---|---|---|---|
-| **Windows Desktop** | **`6.1.1`** | `Lirune-Reader-6.1.1-Windows-Corresponding-Source.zip` | `2,330,202` B (`147` files) / `E426E7EB2343B2C91D9E18BAE7882870A8C5B52F8E98BDA170CBD33A03F10ECA` | **Yes** |
-| **Android** | **`5.1.1`** (`versionCode 16`) | `Lirune-Reader-5.1.1-Android-Corresponding-Source.zip` | `2,570,284` B (`250` files) / `4B33617A82E53A7D501031120838AE7F0ECFA71DC4F494A181E0CE5B6D03019E` | **Yes** |
-| **iOS / iPadOS** | **`5.1.0`** (`PAUSED`) | `Lirune-Reader-5.1.0-iOS-Corresponding-Source.zip` | `2,573,645` B (`253` files) / `6B40531CE5204CF93A90D820D225DA24B9EC9B3541E9D74039D8C0D8A86A392A` | **Yes** |
+| **Windows Desktop** | **`6.1.1`** | `Lirune-Reader-6.1.1-Windows-Corresponding-Source.zip` | `2,371,889` B (`149` files) / `3CDB2D81ED866C89A740F4FDBFD8FB61556732ECC3511E25BF3855F4CC8630E9` | **Yes** |
+| **Android** | **`5.1.1`** (`versionCode 16`) | `Lirune-Reader-5.1.1-Android-Corresponding-Source.zip` | `2,596,118` B (`254` files) / `08C20FA6C737CFD4463C16DCD3459C390495C6851CFCA49CC228AF932F1A0B0F` | **Yes** |
+| **iOS / iPadOS** | **`5.1.0`** (`PAUSED`) | `Lirune-Reader-5.1.0-iOS-Corresponding-Source.zip` | `2,599,503` B (`257` files) / `F7F54197E54E215484AC1EFDC5E9093C75ADE14F2F03643914EE2CD392D70346` | **Yes** |
 
-*Published GitHub Releases `v6.1.1` and `android-v5.1.1` retain their corresponding-source bundles matching those published binaries (`db0b5a1b...` and `0f026939...`).*
+*Published GitHub Releases `v6.1.1` and `android-v5.1.1` currently carry `Lirune-Reader-6.1.1-Windows-Corresponding-Source.zip` (`2,328,227` B, `C537915E...`) and `Lirune-Reader-5.1.1-Android-Corresponding-Source.zip` (`2,568,279` B, `3866BD35...`).*
 
 ## 2. Key Package License Selections & Reciprocal Obligations
 

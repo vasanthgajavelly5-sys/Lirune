@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeContext } from '@/theme/ThemeContext';
-import { useLiruneNavigation, isNavRouteActive } from '@/components/navigation/LiruneSideNav';
+import { useLiruneNavigation, isNavRouteActive } from '@/components/navigation/NavigationContext';
 
 export interface BottomTabItem {
   id: string;

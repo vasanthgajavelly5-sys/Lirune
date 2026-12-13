@@ -259,7 +259,7 @@ jobs:
           unzip -l "$APK" | grep -q "assets/legal/LICENSE"
           if [ "$CI_EPHEMERAL_SIGNING" = "false" ]; then
             APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
-            FINGERPRINT=$("$APKSIGNER" verify --print-certs "$APK" | grep -i "SHA-256 digest" | head -n 1 | awk -F': ' '{print tolower($2)}')
+            FINGERPRINT=$("$APKSIGNER" verify --print-certs "$APK" | grep -i "SHA-256 digest" | head -n 1 | awk -F': ' '{print tolower($NF)}' | tr -d '[:space:]')
             if [ "$FINGERPRINT" != "ef68ec8a2182a7870debc0eceb28311a758d449219b84e7a9833379cdee516d1" ]; then
               echo "::error::Unexpected release certificate SHA-256: $FINGERPRINT"
               exit 1

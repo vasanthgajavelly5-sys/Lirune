@@ -91,10 +91,23 @@ describe('Mobile PDF Signing & Build/UI Parity', () => {
   });
 
   it('preserves About simplification, Direct Open isolation, Queue filters, and pdf-lib notice', () => {
+    const isAllowedLiruneUrl = (raw: string, expectedPath: string): boolean => {
+      try {
+        const u = new URL(raw);
+        return u.protocol === 'https:' && !u.username && !u.password && u.hostname === 'lirune-reader.web.app' && u.pathname === expectedPath;
+      } catch {
+        return false;
+      }
+    };
     const aboutSrc = fs.readFileSync(path.join(mobileRoot, 'app/(tabs)/about.tsx'), 'utf8');
-    const links = [...aboutSrc.matchAll(/openExternal\('(https:\/\/[^']+)'\)/g)].map((m) => new URL(m[1]));
-    assert.ok(links.some((u) => u.hostname === 'lirune-reader.web.app' && u.pathname === '/'));
-    assert.ok(links.some((u) => u.hostname === 'lirune-reader.web.app' && u.pathname === '/privacy'));
+    const links = [...aboutSrc.matchAll(/openExternal\('(https:\/\/[^']+)'\)/g)].map((m) => m[1]);
+    assert.ok(links.some((raw) => isAllowedLiruneUrl(raw, '/')));
+    assert.ok(links.some((raw) => isAllowedLiruneUrl(raw, '/privacy')));
+    assert.equal(isAllowedLiruneUrl('https://evil.com/https://lirune-reader.web.app', '/'), false);
+    assert.equal(isAllowedLiruneUrl('https://lirune-reader.web.app.evil.com/privacy', '/privacy'), false);
+    assert.equal(isAllowedLiruneUrl('https://user:pass@lirune-reader.web.app/', '/'), false);
+    assert.equal(isAllowedLiruneUrl('http://lirune-reader.web.app/', '/'), false);
+    assert.equal(isAllowedLiruneUrl('javascript:alert(1)', '/'), false);
     assert.ok(aboutSrc.includes('GNU General Public License v3.0'));
     assert.equal(aboutSrc.includes('noticesButton'), false);
 

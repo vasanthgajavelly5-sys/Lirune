@@ -21,7 +21,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useThemeContext } from '@/theme/ThemeContext';
 import {
@@ -30,7 +29,7 @@ import {
   NativeDirEntry,
   ArchiveEntry,
 } from '@/services/storage/NativeStorageBridge';
-import { SUPPORTED_DOCUMENT_MIMES, createDirectOpenBook } from '@/models/Book';
+import { createDirectOpenBook } from '@/models/Book';
 import { getDatabase } from '@/services/database/Database';
 import { useImportQueueStore } from '@/state/importQueueStore';
 import { useLibraryStore } from '@/state/libraryStore';
@@ -637,33 +636,6 @@ export default function FoldersScreen() {
       loadLocations();
     } catch (err) {
       logger.error(TAG, 'Failed to remove location', err);
-    }
-  };
-
-  // Add individual files
-  const handleAddFiles = async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: [...SUPPORTED_DOCUMENT_MIMES, '*/*'],
-        multiple: true,
-        copyToCacheDirectory: true,
-      });
-
-      if (result.canceled || !result.assets || result.assets.length === 0) return;
-
-      const toEnqueue = result.assets.map((a) => ({
-        uri: a.uri,
-        name: a.name,
-        format: a.name.split('.').pop()?.toLowerCase() || 'epub',
-        // DocumentPicker may return a cache file:// URI. Queue imports must
-        // copy it into durable app storage before creating the library row.
-        mode: 'managed' as const,
-      }));
-
-      await enqueue(toEnqueue);
-      setToastMessage(`Queued ${toEnqueue.length} file(s) for import`);
-    } catch (err) {
-      logger.error(TAG, 'Failed to pick individual files', err);
     }
   };
 

@@ -61,8 +61,7 @@ export const BOTTOM_TAB_ITEMS: BottomTabItem[] = [
 
 export function LiruneBottomTabBar() {
   const { isWideScreen } = useLiruneNavigation();
-  const { colors, scheme } = useThemeContext();
-  const isDark = scheme === 'dark';
+  const { colors } = useThemeContext();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();

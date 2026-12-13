@@ -172,6 +172,7 @@ export default function GlobalAnnotationsScreen() {
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
+            hitSlop={6}
             style={[styles.exportButton, { backgroundColor: colors.surfaceElevated }]}
             onPress={handleExportAnnotations}
             activeOpacity={0.7}

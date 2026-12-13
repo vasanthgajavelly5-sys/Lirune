@@ -253,7 +253,7 @@ export function TxtReaderView({
     return () => {
       cancelled = true;
     };
-  }, [currentChunkIndex, chunkOffsets, book.filePath, book.uri]);
+  }, [currentChunkIndex, chunkOffsets, bookPath]);
 
   // 4. Report progress from the byte offset, so it is accurate for any file size.
   useEffect(() => {
@@ -351,7 +351,7 @@ export function TxtReaderView({
     return () => {
       cancelled = true;
     };
-  }, [searchQuery, chunkOffsets, book.filePath, book.uri, onSearchResults]);
+  }, [searchQuery, chunkOffsets, bookPath, onSearchResults]);
 
   const goToChunk = useCallback(
     (index: number) => {

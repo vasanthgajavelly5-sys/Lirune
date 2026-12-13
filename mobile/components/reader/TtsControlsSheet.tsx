@@ -206,6 +206,7 @@ export function TtsControlsSheet({
       <View style={styles.voiceTuningRow}>
         <Text style={[styles.optionLabel, { color: palette.muted }]}>Pitch</Text>
         <TouchableOpacity
+          hitSlop={8}
           style={[styles.tuningButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
           onPress={() => ttsService.setPitch(ttsState.pitch - 0.1)}
           accessibilityLabel="Decrease voice pitch"
@@ -214,6 +215,7 @@ export function TtsControlsSheet({
         </TouchableOpacity>
         <Text style={[styles.tuningValue, { color: palette.text }]}>{ttsState.pitch.toFixed(1)}</Text>
         <TouchableOpacity
+          hitSlop={8}
           style={[styles.tuningButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
           onPress={() => ttsService.setPitch(ttsState.pitch + 0.1)}
           accessibilityLabel="Increase voice pitch"
@@ -222,6 +224,7 @@ export function TtsControlsSheet({
         </TouchableOpacity>
         <Text style={[styles.optionLabel, { color: palette.muted, marginLeft: 12 }]}>Volume</Text>
         <TouchableOpacity
+          hitSlop={8}
           style={[styles.tuningButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
           onPress={() => ttsService.setVolume(ttsState.volume - 0.1)}
           accessibilityLabel="Decrease speech volume"
@@ -230,6 +233,7 @@ export function TtsControlsSheet({
         </TouchableOpacity>
         <Text style={[styles.tuningValue, { color: palette.text }]}>{Math.round(ttsState.volume * 100)}%</Text>
         <TouchableOpacity
+          hitSlop={8}
           style={[styles.tuningButton, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
           onPress={() => ttsService.setVolume(ttsState.volume + 0.1)}
           accessibilityLabel="Increase speech volume"

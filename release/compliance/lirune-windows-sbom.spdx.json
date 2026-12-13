@@ -496,24 +496,6 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-desktop-npm--gerrit0-mini-shiki-3.23.0",
-      "name": "@gerrit0/mini-shiki",
-      "versionInfo": "3.23.0",
-      "downloadLocation": "https://registry.npmjs.org/@gerrit0/mini-shiki/-/mini-shiki-3.23.0.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) @gerrit0/mini-shiki contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40gerrit0/mini-shiki@3.23.0"
-        }
-      ]
-    },
-    {
       "SPDXID": "SPDXRef-desktop-npm--humanfs-core-0.19.2",
       "name": "@humanfs/core",
       "versionInfo": "0.19.2",
@@ -1756,96 +1738,6 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-desktop-npm--shikijs-engine-oniguruma-3.23.0",
-      "name": "@shikijs/engine-oniguruma",
-      "versionInfo": "3.23.0",
-      "downloadLocation": "https://registry.npmjs.org/@shikijs/engine-oniguruma/-/engine-oniguruma-3.23.0.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) @shikijs/engine-oniguruma contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40shikijs/engine-oniguruma@3.23.0"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-desktop-npm--shikijs-langs-3.23.0",
-      "name": "@shikijs/langs",
-      "versionInfo": "3.23.0",
-      "downloadLocation": "https://registry.npmjs.org/@shikijs/langs/-/langs-3.23.0.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) @shikijs/langs contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40shikijs/langs@3.23.0"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-desktop-npm--shikijs-themes-3.23.0",
-      "name": "@shikijs/themes",
-      "versionInfo": "3.23.0",
-      "downloadLocation": "https://registry.npmjs.org/@shikijs/themes/-/themes-3.23.0.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) @shikijs/themes contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40shikijs/themes@3.23.0"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-desktop-npm--shikijs-types-3.23.0",
-      "name": "@shikijs/types",
-      "versionInfo": "3.23.0",
-      "downloadLocation": "https://registry.npmjs.org/@shikijs/types/-/types-3.23.0.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) @shikijs/types contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40shikijs/types@3.23.0"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-desktop-npm--shikijs-vscode-textmate-10.1.0",
-      "name": "@shikijs/vscode-textmate",
-      "versionInfo": "10.1.0",
-      "downloadLocation": "https://registry.npmjs.org/@shikijs/vscode-textmate/-/vscode-textmate-10.1.0.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) @shikijs/vscode-textmate contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40shikijs/vscode-textmate@10.1.0"
-        }
-      ]
-    },
-    {
       "SPDXID": "SPDXRef-desktop-npm--sindresorhus-is-4.6.0",
       "name": "@sindresorhus/is",
       "versionInfo": "4.6.0",
@@ -1990,24 +1882,6 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-desktop-npm--types-hast-3.0.5",
-      "name": "@types/hast",
-      "versionInfo": "3.0.5",
-      "downloadLocation": "https://registry.npmjs.org/@types/hast/-/hast-3.0.5.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) @types/hast contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40types/hast@3.0.5"
-        }
-      ]
-    },
-    {
       "SPDXID": "SPDXRef-desktop-npm--types-http-cache-semantics-4.2.0",
       "name": "@types/http-cache-semantics",
       "versionInfo": "4.2.0",
@@ -2148,24 +2022,6 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/%40types/responselike@1.0.3"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-desktop-npm--types-unist-3.0.3",
-      "name": "@types/unist",
-      "versionInfo": "3.0.3",
-      "downloadLocation": "https://registry.npmjs.org/@types/unist/-/unist-3.0.3.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) @types/unist contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40types/unist@3.0.3"
         }
       ]
     },
@@ -3786,24 +3642,6 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/enhanced-resolve@5.27.2"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-desktop-npm-entities-4.5.0",
-      "name": "entities",
-      "versionInfo": "4.5.0",
-      "downloadLocation": "https://registry.npmjs.org/entities/-/entities-4.5.0.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "BSD-2-Clause",
-      "licenseDeclared": "BSD-2-Clause",
-      "copyrightText": "Copyright (c) entities contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/entities@4.5.0"
         }
       ]
     },
@@ -5662,24 +5500,6 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-desktop-npm-linkify-it-5.0.2",
-      "name": "linkify-it",
-      "versionInfo": "5.0.2",
-      "downloadLocation": "https://registry.npmjs.org/linkify-it/-/linkify-it-5.0.2.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) linkify-it contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/linkify-it@5.0.2"
-        }
-      ]
-    },
-    {
       "SPDXID": "SPDXRef-desktop-npm-localforage-1.10.0",
       "name": "localforage",
       "versionInfo": "1.10.0",
@@ -5806,42 +5626,6 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-desktop-npm-lunr-2.3.9",
-      "name": "lunr",
-      "versionInfo": "2.3.9",
-      "downloadLocation": "https://registry.npmjs.org/lunr/-/lunr-2.3.9.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) lunr contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/lunr@2.3.9"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-desktop-npm-markdown-it-14.3.3",
-      "name": "markdown-it",
-      "versionInfo": "14.3.3",
-      "downloadLocation": "https://registry.npmjs.org/markdown-it/-/markdown-it-14.3.3.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) markdown-it contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/markdown-it@14.3.3"
-        }
-      ]
-    },
-    {
       "SPDXID": "SPDXRef-desktop-npm-marks-pane-1.0.9",
       "name": "marks-pane",
       "versionInfo": "1.0.9",
@@ -5892,24 +5676,6 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/math-intrinsics@1.1.0"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-desktop-npm-mdurl-2.1.0",
-      "name": "mdurl",
-      "versionInfo": "2.1.0",
-      "downloadLocation": "https://registry.npmjs.org/mdurl/-/mdurl-2.1.0.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) mdurl contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/mdurl@2.1.0"
         }
       ]
     },
@@ -6918,24 +6684,6 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/punycode@2.3.1"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-desktop-npm-punycode.js-2.3.1",
-      "name": "punycode.js",
-      "versionInfo": "2.3.1",
-      "downloadLocation": "https://registry.npmjs.org/punycode.js/-/punycode.js-2.3.1.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) punycode.js contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/punycode.js@2.3.1"
         }
       ]
     },
@@ -8056,24 +7804,6 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-desktop-npm-typedoc-0.28.20",
-      "name": "typedoc",
-      "versionInfo": "0.28.20",
-      "downloadLocation": "https://registry.npmjs.org/typedoc/-/typedoc-0.28.20.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "Apache-2.0",
-      "licenseDeclared": "Apache-2.0",
-      "copyrightText": "Copyright (c) typedoc contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/typedoc@0.28.20"
-        }
-      ]
-    },
-    {
       "SPDXID": "SPDXRef-desktop-npm-typescript-6.0.3",
       "name": "typescript",
       "versionInfo": "6.0.3",
@@ -8088,24 +7818,6 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/typescript@6.0.3"
-        }
-      ]
-    },
-    {
-      "SPDXID": "SPDXRef-desktop-npm-uc.micro-2.1.0",
-      "name": "uc.micro",
-      "versionInfo": "2.1.0",
-      "downloadLocation": "https://registry.npmjs.org/uc.micro/-/uc.micro-2.1.0.tgz",
-      "filesAnalyzed": false,
-      "licenseConcluded": "MIT",
-      "licenseDeclared": "MIT",
-      "copyrightText": "Copyright (c) uc.micro contributors",
-      "comment": "desktop-npm; scope=build-time-only",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/uc.micro@2.1.0"
         }
       ]
     },
@@ -8730,11 +8442,6 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm--gerrit0-mini-shiki-3.23.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm--humanfs-core-0.19.2"
     },
     {
@@ -9080,31 +8787,6 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm--shikijs-engine-oniguruma-3.23.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm--shikijs-langs-3.23.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm--shikijs-themes-3.23.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm--shikijs-types-3.23.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm--shikijs-vscode-textmate-10.1.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm--sindresorhus-is-4.6.0"
     },
     {
@@ -9145,11 +8827,6 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm--types-hast-3.0.5"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm--types-http-cache-semantics-4.2.0"
     },
     {
@@ -9186,11 +8863,6 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm--types-responselike-1.0.3"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm--types-unist-3.0.3"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -9641,11 +9313,6 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-enhanced-resolve-5.27.2"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm-entities-4.5.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -10164,11 +9831,6 @@
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm-linkify-it-5.0.2"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-localforage-1.10.0"
     },
@@ -10204,16 +9866,6 @@
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm-lunr-2.3.9"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm-markdown-it-14.3.3"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-marks-pane-1.0.9"
     },
@@ -10226,11 +9878,6 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-math-intrinsics-1.1.0"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm-mdurl-2.1.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -10511,11 +10158,6 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-punycode-2.3.1"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm-punycode.js-2.3.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -10830,17 +10472,7 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm-typedoc-0.28.20"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-typescript-6.0.3"
-    },
-    {
-      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
-      "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm-uc.micro-2.1.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",

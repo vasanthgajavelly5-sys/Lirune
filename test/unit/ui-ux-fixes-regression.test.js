@@ -219,9 +219,22 @@ test('Desktop About page keeps single metadata entries, links to website/privacy
   assert.equal((aboutHtml.match(/Vasanth Gajavelly/g) || []).length, 1);
   assert.equal((aboutHtml.match(/id="about-version"/g) || []).length, 1);
   assert.equal((aboutHtml.match(/https:\/\/buymeacoffee\.com\/vasanthgajavelly/g) || []).length, 1);
-  const hrefs = [...aboutHtml.matchAll(/href="(https:\/\/[^"]+)"/g)].map((m) => new URL(m[1]));
-  assert.ok(hrefs.some((u) => u.hostname === 'lirune-reader.web.app' && u.pathname === '/'));
-  assert.ok(hrefs.some((u) => u.hostname === 'lirune-reader.web.app' && u.pathname === '/privacy'));
+  const isAllowedLiruneUrl = (raw, expectedPath) => {
+    try {
+      const u = new URL(raw);
+      return u.protocol === 'https:' && !u.username && !u.password && u.hostname === 'lirune-reader.web.app' && u.pathname === expectedPath;
+    } catch {
+      return false;
+    }
+  };
+  const hrefs = [...aboutHtml.matchAll(/href="(https:\/\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(hrefs.some((raw) => isAllowedLiruneUrl(raw, '/')));
+  assert.ok(hrefs.some((raw) => isAllowedLiruneUrl(raw, '/privacy')));
+  assert.equal(isAllowedLiruneUrl('https://evil.com/https://lirune-reader.web.app', '/'), false);
+  assert.equal(isAllowedLiruneUrl('https://lirune-reader.web.app.evil.com/privacy', '/privacy'), false);
+  assert.equal(isAllowedLiruneUrl('https://user:pass@lirune-reader.web.app/', '/'), false);
+  assert.equal(isAllowedLiruneUrl('http://lirune-reader.web.app/', '/'), false);
+  assert.equal(isAllowedLiruneUrl('javascript:alert(1)', '/'), false);
   assert.ok(aboutHtml.includes('GNU GPL v3.0'));
   assert.doesNotMatch(indexHtml, /open-legal-notices-btn|legal-notices-modal/);
   assert.doesNotMatch(settingsJs, /openLegalNoticesModal/);

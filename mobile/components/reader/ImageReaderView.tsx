@@ -111,18 +111,22 @@ export function ImageReaderView({
 
   const tapStartRef = React.useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const panStartRef = React.useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const gestureValuesRef = React.useRef({ imageScale, imageX, imageY });
+  gestureValuesRef.current = { imageScale, imageX, imageY };
   const panResponder = React.useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onPanResponderGrant: (evt) => {
+          const { imageX: curX, imageY: curY } = gestureValuesRef.current;
           tapStartRef.current = { x: evt.nativeEvent.pageX, y: evt.nativeEvent.pageY };
-          panStartRef.current = { x: imageX.value, y: imageY.value };
+          panStartRef.current = { x: curX.value, y: curY.value };
         },
         onPanResponderMove: (_, gesture) => {
-          if (imageScale.value > 1) {
-            imageX.value = panStartRef.current.x + gesture.dx;
-            imageY.value = panStartRef.current.y + gesture.dy;
+          const { imageScale: curScale, imageX: curX, imageY: curY } = gestureValuesRef.current;
+          if (curScale.value > 1) {
+            curX.value = panStartRef.current.x + gesture.dx;
+            curY.value = panStartRef.current.y + gesture.dy;
           }
         },
         onPanResponderRelease: (evt) => {

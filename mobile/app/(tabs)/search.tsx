@@ -234,12 +234,13 @@ export default function FilesScreen() {
   /**
    * Helper to scan a standard local or SAF directory recursively
    */
-  const scanDirectoryRecursive = async (
-    dirUri: string,
-    folderName: string,
-    depth = 0,
-    maxDepth = 5
-  ): Promise<DiscoveredFile[]> => {
+  const scanDirectoryRecursive = useCallback(
+    async (
+      dirUri: string,
+      folderName: string,
+      depth = 0,
+      maxDepth = 5
+    ): Promise<DiscoveredFile[]> => {
     if (depth > maxDepth) return [];
     const results: DiscoveredFile[] = [];
 
@@ -344,7 +345,7 @@ export default function FilesScreen() {
     }
 
     return results;
-  };
+  }, [isFileInLibrary]);
 
   /**
    * Action 1: Scan Phone.
@@ -360,7 +361,7 @@ export default function FilesScreen() {
    * already imported under UUID names, which is why the list used to fill up with
    * `0f8a….epub` rows.
    */
-  const handleScanPhone = async () => {
+  const handleScanPhone = useCallback(async () => {
     setIsScanning(true);
     setScanStatus('Checking storage access…');
 
@@ -506,7 +507,7 @@ export default function FilesScreen() {
       setIsScanning(false);
       setScanStatus('');
     }
-  };
+  }, [authorizedFolderUris, discoveredFiles, includeArchives, isFileInLibrary, scanAccessDismissed, scanDirectoryRecursive]);
 
   const handleCancelScan = useCallback(() => {
     void nativeStorage.cancelScan();
@@ -612,7 +613,7 @@ export default function FilesScreen() {
         `Discovered ${files.length} book${files.length === 1 ? '' : 's'} in ${folderName}`
       );
     } catch (err) {
-      logger.error(TAG, 'Error during folder scan', err);
+      logger.warn(TAG, 'Error during folder scan', err);
       setToastMessage('Unable to access selected folder.');
     } finally {
       setIsScanning(false);

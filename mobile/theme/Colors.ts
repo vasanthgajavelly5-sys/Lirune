@@ -50,7 +50,7 @@ export const Colors = {
     // Text
     text: '#1A1A18',
     textSecondary: '#5A5A56',
-    textMuted: '#888884',
+    textMuted: '#666660',
     textFaint: '#AAAAA8',
     // Accent
     accent: '#4C4666',

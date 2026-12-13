@@ -143,6 +143,8 @@ export default function CollectionsScreen() {
                 <TouchableOpacity
                   style={styles.deleteBtn}
                   onPress={() => setAssignTarget(item)}
+                  hitSlop={8}
+                  accessibilityLabel={`Manage books in ${item.name}`}
                 >
                   <Ionicons name="library-outline" size={18} color={colors.accent} />
                 </TouchableOpacity>
@@ -150,6 +152,8 @@ export default function CollectionsScreen() {
                 <TouchableOpacity
                   style={styles.deleteBtn}
                   onPress={() => setCollToDelete(item)}
+                  hitSlop={8}
+                  accessibilityLabel={`Delete collection ${item.name}`}
                 >
                   <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
                 </TouchableOpacity>

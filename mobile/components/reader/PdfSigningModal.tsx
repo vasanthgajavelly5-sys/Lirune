@@ -363,7 +363,7 @@ export function PdfSigningModal({
         <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.text }]}>Sign PDF</Text>
-            <TouchableOpacity onPress={onClose} accessibilityLabel="Close PDF signing" style={styles.closeBtn}>
+            <TouchableOpacity onPress={onClose} accessibilityLabel="Close PDF signing" hitSlop={8} style={styles.closeBtn}>
               <Ionicons name="close" size={22} color={colors.text} />
             </TouchableOpacity>
           </View>
@@ -438,10 +438,10 @@ export function PdfSigningModal({
               <View style={styles.stepperGroup}>
                 <Text style={[styles.label, { color: colors.textSecondary }]}>Page ({targetPage}/{safeTotalPages})</Text>
                 <View style={styles.stepper}>
-                  <TouchableOpacity style={[styles.stepBtn, { borderColor: colors.borderSubtle }]} onPress={() => setTargetPage((p) => Math.max(1, p - 1))}>
+                  <TouchableOpacity hitSlop={6} accessibilityLabel="Previous signature page" style={[styles.stepBtn, { borderColor: colors.borderSubtle }]} onPress={() => setTargetPage((p) => Math.max(1, p - 1))}>
                     <Text style={{ color: colors.text, fontWeight: '700' }}>-</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[styles.stepBtn, { borderColor: colors.borderSubtle }]} onPress={() => setTargetPage((p) => Math.min(safeTotalPages, p + 1))}>
+                  <TouchableOpacity hitSlop={6} accessibilityLabel="Next signature page" style={[styles.stepBtn, { borderColor: colors.borderSubtle }]} onPress={() => setTargetPage((p) => Math.min(safeTotalPages, p + 1))}>
                     <Text style={{ color: colors.text, fontWeight: '700' }}>+</Text>
                   </TouchableOpacity>
                 </View>
@@ -449,10 +449,10 @@ export function PdfSigningModal({
               <View style={styles.stepperGroup}>
                 <Text style={[styles.label, { color: colors.textSecondary }]}>Width ({sigWidth} pt)</Text>
                 <View style={styles.stepper}>
-                  <TouchableOpacity style={[styles.stepBtn, { borderColor: colors.borderSubtle }]} onPress={() => setSigWidth((w) => Math.max(80, w - 20))}>
+                  <TouchableOpacity hitSlop={6} accessibilityLabel="Decrease signature width" style={[styles.stepBtn, { borderColor: colors.borderSubtle }]} onPress={() => setSigWidth((w) => Math.max(80, w - 20))}>
                     <Text style={{ color: colors.text, fontWeight: '700' }}>-</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[styles.stepBtn, { borderColor: colors.borderSubtle }]} onPress={() => setSigWidth((w) => Math.min(320, w + 20))}>
+                  <TouchableOpacity hitSlop={6} accessibilityLabel="Increase signature width" style={[styles.stepBtn, { borderColor: colors.borderSubtle }]} onPress={() => setSigWidth((w) => Math.min(320, w + 20))}>
                     <Text style={{ color: colors.text, fontWeight: '700' }}>+</Text>
                   </TouchableOpacity>
                 </View>

@@ -493,7 +493,7 @@
     <div id="search-overlay" role="dialog" aria-modal="true" aria-label="Search within book">
       <div id="search-bar-wrap">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" id="search-input" placeholder="Search within book..." autocomplete="off">
+        <input type="text" id="search-input" placeholder="Search within book..." autocomplete="off" aria-label="Search within book">
         <span id="search-count">0 results</span>
         <div id="search-nav">
           <button class="btn btn-glass icon-btn btn-sm" id="search-prev-btn" title="Previous result">▲</button>
@@ -669,7 +669,7 @@
         <div class="setting-row setting-control-row">
           <div class="setting-label">Active profile<span>Switch or manage reading configurations</span></div>
           <div class="profile-control-cluster" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
-            <select id="reading-profile-select" class="glass-select" style="min-width:130px; padding:6px 10px; border-radius:var(--radius-sm); border:1px solid var(--border-soft); background:var(--surface-input); color:var(--text-main);">
+            <select id="reading-profile-select" aria-label="Reading profile" class="glass-select" style="min-width:130px; padding:6px 10px; border-radius:var(--radius-sm); border:1px solid var(--border-soft); background:var(--surface-input); color:var(--text-main);">
               <option value="default">Default</option>
               <option value="compact">Compact</option>
               <option value="night">Night Focus</option>
@@ -1217,7 +1217,7 @@
       </div>
       <div class="modal-body note-modal-body">
         <div class="note-quote" id="note-selected-text">"Selected quote will appear here"</div>
-        <textarea id="note-textarea" placeholder="Type your thoughts, reflections, or notes here..."></textarea>
+        <textarea id="note-textarea" aria-label="Annotation note" placeholder="Type your thoughts, reflections, or notes here..."></textarea>
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost" id="note-cancel-btn">Cancel</button>
@@ -1417,7 +1417,7 @@
           <p class="modal-subtitle">Add a local image-based signature to a copy of this PDF.</p>
         </div>
         <button class="btn btn-glass icon-btn" id="pdf-sign-close-btn" type="button" aria-label="Close PDF signing">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/></svg>
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
       <div class="modal-body pdf-sign-body">

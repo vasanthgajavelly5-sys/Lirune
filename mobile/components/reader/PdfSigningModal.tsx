@@ -164,12 +164,22 @@ export function PdfSigningModal({
   const [yRatio, setYRatio] = useState<number>(0.82);
   const [stageLayout, setStageLayout] = useState<{ width: number; height: number }>({ width: 240, height: 320 });
   const [saving, setSaving] = useState(false);
+  const [step, setStep] = useState<'edit' | 'review'>('edit');
+  const [pendingSignedPdf, setPendingSignedPdf] = useState<{
+    bytes: Uint8Array;
+    name: string;
+    size: number;
+    pageNumber: number;
+    pageCount: number;
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedCopy, setSavedCopy] = useState<{ uri: string; name: string; size: number } | null>(null);
 
   useEffect(() => {
     if (visible) {
       setTargetPage(Math.max(1, Math.min(safeTotalPages, currentPage || 1)));
+      setStep('edit');
+      setPendingSignedPdf(null);
       setErrorMsg(null);
       setSavedCopy(null);
     }
@@ -273,7 +283,7 @@ export function PdfSigningModal({
     }
   };
 
-  const handleSaveSignedCopy = async () => {
+  const handleApplyAndPreview = async () => {
     if (!signature) {
       setErrorMsg('Draw a signature or import a PNG/JPEG image first.');
       return;
@@ -304,7 +314,31 @@ export function PdfSigningModal({
       });
 
       const signedName = defaultSignedName(book.originalName || book.title);
-      const outBase64 = uint8ArrayToBase64(result.bytes);
+      setPendingSignedPdf({
+        bytes: result.bytes,
+        name: signedName,
+        size: result.bytes.length,
+        pageNumber: result.appliedPage,
+        pageCount: result.pageCount,
+      });
+      setStep('review');
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to apply signature to PDF.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveSignedCopy = async () => {
+    if (!pendingSignedPdf) {
+      await handleApplyAndPreview();
+      return;
+    }
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const outBase64 = uint8ArrayToBase64(pendingSignedPdf.bytes);
+      const signedName = pendingSignedPdf.name;
       let destUri: string;
 
       if (Platform.OS === 'android' && FileSystem.StorageAccessFramework?.requestDirectoryPermissionsAsync) {
@@ -337,7 +371,7 @@ export function PdfSigningModal({
         });
       }
 
-      setSavedCopy({ uri: destUri, name: signedName, size: result.bytes.length });
+      setSavedCopy({ uri: destUri, name: signedName, size: pendingSignedPdf.size });
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to save signed PDF.');
     } finally {
@@ -373,6 +407,8 @@ export function PdfSigningModal({
           </Text>
 
           <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+            {step === 'edit' ? (
+              <>
             <View style={styles.tabs}>
               <TouchableOpacity
                 style={[styles.tabBtn, { backgroundColor: mode === 'draw' ? colors.accent : colors.surfaceElevated }]}
@@ -486,12 +522,40 @@ export function PdfSigningModal({
             </View>
 
             {errorMsg && <Text style={[styles.errorText, { color: colors.error }]}>{errorMsg}</Text>}
-            {savedCopy && (
-              <View style={[styles.savedBox, { backgroundColor: colors.surfaceElevated, borderColor: colors.accent }]}>
-                <Text style={[styles.savedText, { color: colors.text }]}>Saved copy: {savedCopy.name}</Text>
-                <TouchableOpacity style={[styles.openCopyBtn, { backgroundColor: colors.accent }]} onPress={handleOpenSignedCopy}>
-                  <Text style={{ color: colors.accentForeground, fontWeight: '700', fontSize: 13 }}>Open Signed Copy</Text>
-                </TouchableOpacity>
+              </>
+            ) : (
+              <View style={[styles.savedBox, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
+                <Text style={[styles.title, { color: colors.text, fontSize: 15 }]}>Review Signed PDF</Text>
+                <Text style={[styles.savedText, { color: colors.textSecondary }]}>
+                  File: {pendingSignedPdf?.name} · Signed Page {pendingSignedPdf?.pageNumber} of {pendingSignedPdf?.pageCount} ({Math.max(1, Math.round((pendingSignedPdf?.size || 0) / 1024))} KB)
+                </Text>
+                {signature && (
+                  <View style={[styles.stage, { borderColor: colors.borderSubtle, height: 150 }]}>
+                    <Text style={[styles.stageWatermark, { color: colors.textMuted }]}>Signed Page {pendingSignedPdf?.pageNumber}</Text>
+                    <View
+                      style={[
+                        styles.stageHandle,
+                        {
+                          borderColor: colors.accent,
+                          backgroundColor: colors.accentSoft,
+                          left: `${Math.round(xRatio * 100)}%`,
+                          top: `${Math.round(yRatio * 100)}%`,
+                        },
+                      ]}
+                    >
+                      <Image source={{ uri: signature.dataUrl }} style={styles.stageImg} resizeMode="contain" />
+                    </View>
+                  </View>
+                )}
+                {errorMsg && <Text style={[styles.errorText, { color: colors.error }]}>{errorMsg}</Text>}
+                {savedCopy && (
+                  <View style={[styles.savedBox, { backgroundColor: colors.surface, borderColor: colors.accent }]}>
+                    <Text style={[styles.savedText, { color: colors.text }]}>Saved copy: {savedCopy.name}</Text>
+                    <TouchableOpacity style={[styles.openCopyBtn, { backgroundColor: colors.accent }]} onPress={handleOpenSignedCopy}>
+                      <Text style={{ color: colors.accentForeground, fontWeight: '700', fontSize: 13 }}>Open Signed Copy</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             )}
           </ScrollView>
@@ -499,21 +563,35 @@ export function PdfSigningModal({
           <View style={styles.footer}>
             <TouchableOpacity
               style={[styles.footerBtn, { borderColor: colors.borderSubtle, backgroundColor: colors.surfaceElevated }]}
-              onPress={onClose}
+              onPress={step === 'review' ? () => setStep('edit') : onClose}
             >
-              <Text style={{ color: colors.text, fontWeight: '600' }}>Close</Text>
+              <Text style={{ color: colors.text, fontWeight: '600' }}>{step === 'review' ? 'Back to Edit' : 'Close'}</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.footerBtn, { backgroundColor: colors.accent, borderColor: colors.accent }]}
-              onPress={handleSaveSignedCopy}
-              disabled={saving}
-            >
-              {saving ? (
-                <ActivityIndicator size="small" color={colors.accentForeground} />
-              ) : (
-                <Text style={{ color: colors.accentForeground, fontWeight: '700' }}>Save Signed Copy</Text>
-              )}
-            </TouchableOpacity>
+            {step === 'edit' ? (
+              <TouchableOpacity
+                style={[styles.footerBtn, { backgroundColor: colors.accent, borderColor: colors.accent }]}
+                onPress={handleApplyAndPreview}
+                disabled={saving}
+              >
+                {saving ? (
+                  <ActivityIndicator size="small" color={colors.accentForeground} />
+                ) : (
+                  <Text style={{ color: colors.accentForeground, fontWeight: '700' }}>Apply &amp; Review</Text>
+                )}
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[styles.footerBtn, { backgroundColor: colors.accent, borderColor: colors.accent }]}
+                onPress={handleSaveSignedCopy}
+                disabled={saving}
+              >
+                {saving ? (
+                  <ActivityIndicator size="small" color={colors.accentForeground} />
+                ) : (
+                  <Text style={{ color: colors.accentForeground, fontWeight: '700' }}>Save Signed Copy</Text>
+                )}
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       </View>

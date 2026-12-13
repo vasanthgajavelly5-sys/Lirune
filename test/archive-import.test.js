@@ -143,23 +143,28 @@ test('Live in-place test against Downloads/Villain_Young_Master_Novels.zip (read
   assert.equal(finalStat.mtimeMs, initialStat.mtimeMs, 'Target zip modification time must be unchanged');
 });
 
-test('index.html contains archive import modal and components', () => {
+test('index.html simplifies Add dialog to Files and Folder and includes virtual archive browser modal', () => {
   const indexPath = path.resolve(__dirname, '..', 'index.html');
   const html = fs.readFileSync(indexPath, 'utf-8');
 
-  assert.ok(html.includes('id="archive-import-modal"'), 'Must have archive import modal');
-  assert.ok(html.includes('id="archive-book-list"'), 'Must have archive book list container');
-  assert.ok(html.includes('id="archive-select-all-cb"'), 'Must have select all checkbox');
-  assert.ok(html.includes('id="import-selected-archive-btn"'), 'Must have import selected button');
-  assert.ok(html.includes('id="import-all-archive-btn"'), 'Must have import all button');
-  assert.ok(html.includes('id="import-archive-btn"'), 'Must have import archive option in Add modal');
+  assert.ok(html.includes('id="import-file-btn"'), 'Must have Files tile in Add modal');
+  assert.ok(html.includes('id="import-folder-btn"'), 'Must have Folder tile in Add modal');
+  assert.ok(!html.includes('id="import-archive-btn"'), 'Separate Archive tile must be removed from Add modal');
+  assert.ok(!html.includes('id="direct-open-file-btn"'), 'Separate Open Directly tile must be removed from Add modal');
+  assert.ok(html.includes('id="archive-import-modal"'), 'Must have virtual archive folder modal');
+  assert.ok(html.includes('id="archive-breadcrumbs"'), 'Must have archive breadcrumb trail');
+  assert.ok(html.includes('id="archive-book-list"'), 'Must have archive entry list container');
+  assert.ok(html.includes('id="archive-load-more-btn"'), 'Must have pagination load-more button');
 });
 
-test('preload.js exposes archive IPC bindings', () => {
+test('preload.js exposes streaming virtual archive IPC bindings', () => {
   const preloadPath = path.resolve(__dirname, '..', 'preload.js');
   const js = fs.readFileSync(preloadPath, 'utf-8');
 
   assert.ok(js.includes('inspectArchive'), 'Must expose inspectArchive');
   assert.ok(js.includes('extractArchiveFiles'), 'Must expose extractArchiveFiles');
-  assert.ok(js.includes('openArchiveDialog'), 'Must expose openArchiveDialog');
+  assert.ok(js.includes('importManagedArchive'), 'Must expose importManagedArchive');
+  assert.ok(js.includes('listManagedArchiveEntries'), 'Must expose listManagedArchiveEntries');
+  assert.ok(js.includes('extractArchiveEntryTemp'), 'Must expose extractArchiveEntryTemp');
+  assert.ok(js.includes('cleanupArchiveTemp'), 'Must expose cleanupArchiveTemp');
 });

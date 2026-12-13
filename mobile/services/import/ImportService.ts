@@ -7,9 +7,11 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
+  ArchiveContainer,
   Book,
   BookFormat,
   getFormatFromExtension,
+  isArchiveContainerFilename,
   SUPPORTED_DOCUMENT_MIMES,
 } from '@/models/Book';
 import { getBookRepository } from '@/repositories';
@@ -17,6 +19,7 @@ import { fileStorage } from '@/services/storage/FileStorage';
 import { ThumbnailService } from '@/services/storage/ThumbnailService';
 import { MetadataExtractor } from '@/services/metadata/MetadataExtractor';
 import { FormatDetector } from '@/services/discovery/FormatDetector';
+import { ArchiveLibraryService } from '@/services/archive/ArchiveLibraryService';
 import { findDuplicate } from './duplicateCheck';
 import {
   AppError,
@@ -39,6 +42,7 @@ function generateUUID(): string {
 export interface ImportResult {
   success: boolean;
   book?: Book;
+  archive?: ArchiveContainer;
   error?: AppError;
   cancelled?: boolean;
   isDuplicate?: boolean;
@@ -125,6 +129,21 @@ export class ImportService {
 
     try {
       logger.debug(TAG, 'Processing file import');
+
+      // Virtual archive folders (.zip/.rar/.7z) never unpack all entries into the books table
+      if (isArchiveContainerFilename(fileName)) {
+        const archive = await ArchiveLibraryService.importArchiveFile(sourceUri, fileName, fileSizeHint);
+        return { success: true, archive };
+      }
+
+      // Reject executable/app package containers upfront before copying
+      const rawExt = (fileName.split('.').pop() || '').toLowerCase();
+      if (['apk', 'aab', 'jar', 'xapk', 'apks', 'exe', 'dll', 'so', 'dex'].includes(rawExt)) {
+        throw new UnsupportedFormatError(
+          rawExt,
+          `Application package files (.${rawExt}) cannot be imported.`
+        );
+      }
 
       // 1. Initial format check by extension
       let formatInfo = getFormatFromExtension(fileName);

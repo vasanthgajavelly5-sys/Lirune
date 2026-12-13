@@ -594,6 +594,9 @@ const AutoScroll = (() => {
     if (speedSlider && String(speedSlider.value) !== String(speed)) {
       speedSlider.value = String(speed);
     }
+    if (speedSlider && typeof Utils !== 'undefined') {
+      Utils.syncRangeProgress?.(speedSlider);
+    }
     if (speedValue) {
       speedValue.textContent = `${speed} px/s`;
     }

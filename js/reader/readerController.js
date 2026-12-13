@@ -98,7 +98,10 @@ const Reader = (() => {
   let initialLocation = '';
   let lastStatsLocation = '';
   let lastStatsPercent = 0;
+  let lastStatsTick = 0;
   let initialProgressPercent = 0;
+  let interactionListenerHost = null;
+  let interactionHandler = null;
   let adapterAnnotations = [];
   let sessionFlowDefaultActive = false;
 
@@ -138,6 +141,9 @@ const Reader = (() => {
     userInteracted = false;
     initialLocation = bookRecord.currentCfi || '';
     initialProgressPercent = Number(bookRecord.progressPercent) || 0;
+    lastStatsLocation = initialLocation;
+    lastStatsPercent = initialProgressPercent;
+    lastStatsTick = Date.now();
 
     const bytes = await readRecordBytes(bookRecord);
     if (sessionToken !== currentSessionToken) return false;
@@ -199,6 +205,8 @@ const Reader = (() => {
       applyZoomToAdapter(zoomControl ? zoomControl.get() : 100);
       if (typeof AutoScroll !== 'undefined') AutoScroll.onBookOpened?.();
 
+      attachInteractionTracker(host);
+
       adapterAnnotations = (currentFormat?.id === 'epub' || bookRecord.isDirectOpen)
         ? []
         : await NoveraDB.getAnnotations(bookRecord.id).catch(() => []);
@@ -224,8 +232,12 @@ const Reader = (() => {
   async function readRecordBytes(record) {
     try {
       if (record.fileData) return record.fileData;
-      if (record.storageId && window.noveraDesktop?.readManagedBook) {
-        return await window.noveraDesktop.readManagedBook(record.storageId, record.fingerprint, record.fileSize);
+      const desktopApi = window.liruneDesktop || window.noveraDesktop;
+      if (record.tempPath && desktopApi?.readArchiveTempFile) {
+        return await desktopApi.readArchiveTempFile(record.tempPath);
+      }
+      if (record.storageId && desktopApi?.readManagedBook) {
+        return await desktopApi.readManagedBook(record.storageId, record.fingerprint, record.fileSize);
       }
     } catch (error) {
       console.warn('Could not read book bytes:', error);
@@ -233,12 +245,58 @@ const Reader = (() => {
     return null;
   }
 
+  function attachInteractionTracker(host) {
+    detachInteractionTracker();
+    if (!host) return;
+    interactionListenerHost = host;
+    interactionHandler = () => { userInteracted = true; };
+    host.addEventListener('wheel', interactionHandler, { passive: true });
+    host.addEventListener('pointerdown', interactionHandler, { passive: true });
+    host.addEventListener('keydown', interactionHandler, { passive: true });
+  }
+
+  function detachInteractionTracker() {
+    if (interactionListenerHost && interactionHandler) {
+      interactionListenerHost.removeEventListener('wheel', interactionHandler);
+      interactionListenerHost.removeEventListener('pointerdown', interactionHandler);
+      interactionListenerHost.removeEventListener('keydown', interactionHandler);
+    }
+    interactionListenerHost = null;
+    interactionHandler = null;
+  }
+
+  async function flushActiveReadingElapsed() {
+    if (!currentRecord?.id || currentRecord?.isDirectOpen) {
+      lastStatsTick = Date.now();
+      return;
+    }
+    const nowMs = Date.now();
+    const rawDelta = lastStatsTick ? nowMs - lastStatsTick : 0;
+    lastStatsTick = nowMs;
+    if (document.visibilityState !== 'visible') return;
+    const elapsed = Math.max(0, Math.min(10_000, rawDelta));
+    if (elapsed < 1000) return;
+    const now = new Date(nowMs);
+    const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const totals = await NoveraDB.getPref('readingDailyTotals', {});
+    const updated = totals && typeof totals === 'object' && !Array.isArray(totals) ? { ...totals } : {};
+    updated[key] = Math.max(0, Number(updated[key]) || 0) + elapsed;
+    const oldKeys = Object.keys(updated).sort();
+    for (const oldKey of oldKeys.slice(0, Math.max(0, oldKeys.length - 400))) delete updated[oldKey];
+    if (await NoveraDB.setPref('readingDailyTotals', updated)) {
+      document.dispatchEvent(new CustomEvent('lirune:reading-stats-updated'));
+    }
+  }
+
   async function close() {
     currentSessionToken++;
     showLoading(false);
     if (typeof AutoScroll !== 'undefined') AutoScroll.stop?.({ notify: false });
+    detachInteractionTracker();
     stopProgressLoop();
+    await flushActiveReadingElapsed().catch(() => {});
     stopReadingStatsLoop();
+    const closingTempPath = currentRecord?.tempPath || null;
     if (adapter && currentRecord?.id && !currentRecord?.isDirectOpen) {
       try { await persistProgress(); } catch (error) { console.warn('Progress save on close failed:', error); }
     }
@@ -248,6 +306,10 @@ const Reader = (() => {
     if (adapter) {
       try { await adapter.destroy?.(); } catch (error) { console.warn('Adapter cleanup warning:', error); }
     }
+    const desktopApi = window.liruneDesktop || window.noveraDesktop;
+    if (closingTempPath && desktopApi?.cleanupArchiveTemp) {
+      try { await desktopApi.cleanupArchiveTemp(closingTempPath); } catch (_) {}
+    }
     adapter = null;
     currentFormat = null;
     currentRecord = null;
@@ -255,6 +317,9 @@ const Reader = (() => {
     sessionFlowDefaultActive = false;
     userInteracted = false;
     initialLocation = '';
+    lastStatsLocation = '';
+    lastStatsPercent = 0;
+    lastStatsTick = 0;
     initialProgressPercent = 0;
     clearSearchUi();
   }
@@ -266,19 +331,10 @@ const Reader = (() => {
 
   function startReadingStatsLoop() {
     stopReadingStatsLoop();
-    readingStatsTimer = setInterval(async () => {
-      if (!currentRecord?.id || currentRecord?.isDirectOpen || document.visibilityState !== 'visible' || !document.hasFocus()) return;
-      const now = new Date();
-      const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      const totals = await NoveraDB.getPref('readingDailyTotals', {});
-      const updated = totals && typeof totals === 'object' && !Array.isArray(totals) ? totals : {};
-      updated[key] = Math.max(0, Number(updated[key]) || 0) + 30_000;
-      const oldKeys = Object.keys(updated).sort();
-      for (const oldKey of oldKeys.slice(0, Math.max(0, oldKeys.length - 400))) delete updated[oldKey];
-      if (await NoveraDB.setPref('readingDailyTotals', updated)) {
-        document.dispatchEvent(new CustomEvent('lirune:reading-stats-updated'));
-      }
-    }, 30_000);
+    lastStatsTick = Date.now();
+    readingStatsTimer = setInterval(() => {
+      void flushActiveReadingElapsed();
+    }, 5_000);
   }
 
   // ---------------------------------------------------------------- guards

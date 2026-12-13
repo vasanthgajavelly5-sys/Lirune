@@ -608,9 +608,35 @@ body.focus-mode #reader-toolbar {
   background: var(--accent);
 }
 .autoscroll-slider {
+  -webkit-appearance: none;
+  appearance: none;
   width: 96px;
-  accent-color: var(--accent);
+  height: 6px;
+  border-radius: var(--r-full, 999px);
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--slider-pct, 25%),
+    var(--border-default) var(--slider-pct, 25%),
+    var(--border-default) 100%
+  );
   cursor: pointer;
+}
+.autoscroll-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--r-full, 999px);
+  background: transparent;
+}
+.autoscroll-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--reader-theme-bg, var(--bg-surface));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
 }
 .autoscroll-speed-value {
   min-width: 56px;

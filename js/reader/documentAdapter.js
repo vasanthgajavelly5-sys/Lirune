@@ -45,13 +45,7 @@ const DocumentAdapter = (() => {
     }
 
     async loadBytes() {
-      if (this.record.fileData) return new Uint8Array(this.record.fileData);
-      const desktopApi = window.noveraDesktop || window.liruneDesktop;
-      if (this.record.storageId && desktopApi?.readManagedBook) {
-        const buffer = await desktopApi.readManagedBook(this.record.storageId, this.record.fingerprint, this.record.fileSize);
-        return new Uint8Array(buffer);
-      }
-      throw new Error(`This ${this.formatLabel || this.format || 'document'} file is unavailable.`);
+      return loadRecordBytes(this.record, this.formatLabel || this.format || 'document');
     }
 
     // ---- lifecycle -------------------------------------------------
@@ -812,7 +806,22 @@ const DocumentAdapter = (() => {
     return html.replace(/\s*xmlns(:[a-z0-9]+)?="http:\/\/www\.w3\.org\/1999\/xhtml"/gi, '');
   }
 
-  return { Adapter, escapeAttr, sanitizeHtml, validateZipBudget };
+  async function loadRecordBytes(record, label = 'document') {
+    const rec = record || {};
+    if (rec.fileData) return new Uint8Array(rec.fileData);
+    const desktopApi = window.liruneDesktop || window.noveraDesktop;
+    if (rec.tempPath && desktopApi?.readArchiveTempFile) {
+      const buffer = await desktopApi.readArchiveTempFile(rec.tempPath);
+      if (buffer) return new Uint8Array(buffer);
+    }
+    if (rec.storageId && desktopApi?.readManagedBook) {
+      const buffer = await desktopApi.readManagedBook(rec.storageId, rec.fingerprint, rec.fileSize);
+      if (buffer) return new Uint8Array(buffer);
+    }
+    throw new Error(`This ${label} file is unavailable.`);
+  }
+
+  return { Adapter, escapeAttr, sanitizeHtml, validateZipBudget, loadRecordBytes };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

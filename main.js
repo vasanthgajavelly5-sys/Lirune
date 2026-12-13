@@ -24,6 +24,7 @@ const JSZip = require('jszip');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const { fingerprintBuffer, storageIdForFingerprint, isStorageId } = require('./scripts/storage-contract');
+const ArchiveIndex = require('./shared/archiveIndex');
 
 if (process.platform === 'win32' && app?.setAppUserModelId) {
   app.setAppUserModelId('com.novera.reader');
@@ -190,6 +191,69 @@ function getBooksStorageDir() {
     fs.mkdirSync(booksDir, { recursive: true });
   }
   return booksDir;
+}
+
+function getArchivesStorageDir() {
+  const dir = path.join(app.getPath('userData'), 'archives');
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+
+function getArchiveTempDir() {
+  const dir = path.join(app.getPath('userData'), 'archive-temp');
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+
+const activeArchiveTempFiles = new Set();
+
+function safeRemovePath(targetPath) {
+  try {
+    if (targetPath && fs.existsSync(targetPath)) {
+      fs.rmSync(targetPath, { recursive: true, force: true });
+    }
+  } catch (e) {
+    console.warn('Archive temp cleanup skipped:', e?.message);
+  }
+}
+
+function cleanupArchiveTempPath(targetPath) {
+  if (typeof targetPath !== 'string' || !targetPath) return false;
+  const root = path.resolve(getArchiveTempDir());
+  const resolved = path.resolve(targetPath);
+  if (!resolved.startsWith(root + path.sep)) return false;
+  activeArchiveTempFiles.delete(resolved);
+  safeRemovePath(resolved);
+  const parentDir = path.dirname(resolved);
+  if (parentDir !== root && parentDir.startsWith(root + path.sep)) {
+    safeRemovePath(parentDir);
+  }
+  return true;
+}
+
+function cleanupAllArchiveTemps() {
+  activeArchiveTempFiles.clear();
+  try {
+    const dir = path.join(app.getPath('userData'), 'archive-temp');
+    if (fs.existsSync(dir)) {
+      for (const entry of fs.readdirSync(dir)) {
+        safeRemovePath(path.join(dir, entry));
+      }
+    }
+  } catch (e) {
+    console.warn('Cleanup archive temp directory failed:', e?.message);
+  }
+}
+
+function getManagedArchivePath(storageId) {
+  if (typeof storageId !== 'string' || !/^[a-f0-9]{64}\.(zip|7z|rar)$/i.test(storageId)) {
+    throw new Error('Invalid managed archive identity');
+  }
+  return path.join(getArchivesStorageDir(), storageId);
 }
 
 function getStoragePath(storageId) {
@@ -588,7 +652,7 @@ ipcMain.handle('dialog:open-folder', async (event) => {
           queue.push(full);
         } else if (entry.isFile()) {
           const ext = path.extname(entry.name).slice(1).toLowerCase();
-          if (SUPPORTED_EXTENSIONS.includes(ext)) {
+          if (SUPPORTED_EXTENSIONS.includes(ext) || ARCHIVE_EXTENSIONS.includes(ext)) {
             try {
               const resolved = path.resolve(full);
               authorizeBookPath(resolved);
@@ -1271,6 +1335,285 @@ ipcMain.handle('dialog:open-archive', async (event) => {
   };
 });
 
+async function inspectManagedArchiveFile(managedPath, ext) {
+  if (ext === 'zip') {
+    const parsed = ArchiveIndex.parseZipCentralDirectory(managedPath, SUPPORTED_EXTENSIONS);
+    return parsed;
+  }
+  const stat = fs.statSync(managedPath);
+  if (stat.size > MAX_BOOK_FILE_SIZE) {
+    throw new Error(`Archive exceeds maximum supported size (${MAX_BOOK_FILE_SIZE / 1024 / 1024}MB)`);
+  }
+  const buf = fs.readFileSync(managedPath);
+  const { ArchiveReader, libarchiveWasm } = require('libarchive-wasm');
+  const mod = await libarchiveWasm();
+  const i8 = new Int8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  const reader = new ArchiveReader(mod, i8);
+  const entries = [];
+  let totalParsed = 0;
+  let encryptedCount = 0;
+  const rawNamesForPkgCheck = [];
+  try {
+    if (reader.hasEncryptedData?.() === true) {
+      encryptedCount++;
+    }
+    for (const entry of reader.entries()) {
+      totalParsed++;
+      if (totalParsed > ArchiveIndex.MAX_ARCHIVE_LIST_ENTRIES) {
+        throw new Error(`Archive exceeds maximum entry limit (${ArchiveIndex.MAX_ARCHIVE_LIST_ENTRIES}).`);
+      }
+      if (entry.isEncrypted?.()) encryptedCount++;
+      const type = entry.getFiletype?.();
+      if (type === 'DIRECTORY' || type === 'Directory') {
+        entry.skipData?.();
+        continue;
+      }
+      const normPath = ArchiveIndex.normalizeArchiveEntryPath(entry.getPathname?.() || '');
+      if (!normPath) {
+        entry.skipData?.();
+        continue;
+      }
+      rawNamesForPkgCheck.push(normPath);
+      if (ArchiveIndex.isNoiseArchivePath(normPath)) {
+        entry.skipData?.();
+        continue;
+      }
+      const baseName = normPath.includes('/') ? normPath.slice(normPath.lastIndexOf('/') + 1) : normPath;
+      const dotIdx = baseName.lastIndexOf('.');
+      const entryExt = dotIdx >= 0 ? baseName.slice(dotIdx + 1).toLowerCase() : '';
+      const isNestedArchive = ARCHIVE_EXTENSIONS.includes(entryExt);
+      const isBook = SUPPORTED_EXTENSIONS.includes(entryExt) && !ARCHIVE_EXTENSIONS.includes(entryExt);
+      if (isBook || isNestedArchive) {
+        entries.push({
+          path: normPath,
+          name: baseName,
+          dir: normPath.includes('/') ? normPath.slice(0, normPath.lastIndexOf('/')) : '',
+          size: entry.getSize?.() || 0,
+          compressedSize: entry.getSize?.() || 0,
+          method: 0,
+          encrypted: Boolean(entry.isEncrypted?.()),
+          unsupportedCompression: false,
+          isNestedArchive,
+          ext: entryExt
+        });
+      }
+      entry.skipData?.();
+    }
+    ArchiveIndex.assertNotDisguisedPackage(rawNamesForPkgCheck, ext);
+  } finally {
+    reader.free();
+  }
+  return {
+    format: ext,
+    entries,
+    totalEntriesParsed: totalParsed,
+    supportedCount: entries.filter(e => !e.isNestedArchive).length,
+    encryptedCount,
+    unsupportedMethodCount: 0,
+    rejectedTraversalCount: 0
+  };
+}
+
+ipcMain.handle('archive:import-managed', async (event, { filePath, fileName, buffer } = {}) => {
+  requireTrustedSender(event);
+  let tempStaging = null;
+  try {
+    const resolvedInput = filePath ? path.resolve(filePath) : null;
+    const rawName = resolvedInput ? path.basename(resolvedInput) : path.basename(String(fileName || 'archive.zip'));
+    const ext = (path.extname(rawName).slice(1) || 'zip').toLowerCase();
+    if (!ARCHIVE_EXTENSIONS.includes(ext)) {
+      throw new Error(`"${rawName}" is not a supported archive (.zip, .7z, .rar).`);
+    }
+
+    let fingerprint = '';
+    let size = 0;
+    let sourceForCopy = null;
+
+    if (resolvedInput) {
+      if (!consumeAuthorizedBookPath(resolvedInput)) {
+        // Re-check existence cleanly only if path was authorized or dropped via dialog
+        if (!fs.existsSync(resolvedInput) || !fs.statSync(resolvedInput).isFile()) {
+          throw new Error('Archive file does not exist.');
+        }
+      }
+      const stat = fs.statSync(resolvedInput);
+      size = stat.size;
+      if (size === 0) throw new Error('Archive file is empty.');
+      if (size > 2 * 1024 * 1024 * 1024) throw new Error('Archive exceeds 2 GB maximum file size.');
+      fingerprint = await streamFileFingerprint(resolvedInput);
+      sourceForCopy = resolvedInput;
+    } else if (buffer) {
+      const buf = Buffer.from(buffer);
+      size = buf.length;
+      if (size === 0) throw new Error('Archive buffer is empty.');
+      if (size > MAX_BOOK_FILE_SIZE) throw new Error('Archive exceeds maximum supported size.');
+      fingerprint = fingerprintBuffer(buf);
+      tempStaging = path.join(getArchiveTempDir(), `stage_${Date.now()}_${fingerprint.slice(0, 8)}.${ext}`);
+      fs.writeFileSync(tempStaging, buf);
+      sourceForCopy = tempStaging;
+    } else {
+      throw new Error('No archive file provided.');
+    }
+
+    const storageId = `${fingerprint}.${ext}`;
+    const managedPath = getManagedArchivePath(storageId);
+    if (!fs.existsSync(managedPath)) {
+      fs.copyFileSync(sourceForCopy, managedPath);
+    }
+
+    let summary;
+    try {
+      summary = await inspectManagedArchiveFile(managedPath, ext);
+    } catch (inspectErr) {
+      // Do not keep corrupted or executable-disguised archives in managed storage
+      safeRemovePath(managedPath);
+      throw inspectErr;
+    }
+
+    if (summary.encryptedCount > 0 && summary.supportedCount === 0) {
+      safeRemovePath(managedPath);
+      throw new Error('Encrypted or password-protected archives are not supported.');
+    }
+
+    return {
+      success: true,
+      archive: {
+        id: `archive_${fingerprint.slice(0, 24)}`,
+        storageId,
+        originalName: rawName,
+        title: rawName.replace(/\.(zip|7z|rar)$/i, ''),
+        format: ext,
+        size,
+        fingerprint,
+        sourcePath: resolvedInput || null,
+        dateAdded: Date.now(),
+        lastOpenedDate: Date.now(),
+        availability: 'available',
+        entryCount: summary.totalEntriesParsed,
+        supportedBookCount: summary.supportedCount,
+        encryptedCount: summary.encryptedCount,
+        unsupportedMethodCount: summary.unsupportedMethodCount
+      }
+    };
+  } catch (err) {
+    return { success: false, error: err?.message || 'Failed to import archive.' };
+  } finally {
+    if (tempStaging) safeRemovePath(tempStaging);
+  }
+});
+
+ipcMain.handle('archive:list-entries', async (event, { storageId, folderPath = '', offset = 0, limit = 100 } = {}) => {
+  requireTrustedSender(event);
+  try {
+    const managedPath = getManagedArchivePath(storageId);
+    if (!fs.existsSync(managedPath)) {
+      return { success: false, missing: true, error: 'Archive file is missing from storage.' };
+    }
+    const ext = path.extname(storageId).slice(1).toLowerCase();
+    const summary = await inspectManagedArchiveFile(managedPath, ext);
+    const page = ArchiveIndex.listArchiveFolderPage(summary.entries, folderPath, offset, limit);
+    return {
+      success: true,
+      ...page,
+      encryptedCount: summary.encryptedCount,
+      unsupportedMethodCount: summary.unsupportedMethodCount
+    };
+  } catch (err) {
+    return { success: false, error: err?.message || 'Could not list archive contents.' };
+  }
+});
+
+ipcMain.handle('archive:extract-entry-temp', async (event, { storageId, entryPath } = {}) => {
+  requireTrustedSender(event);
+  try {
+    const managedPath = getManagedArchivePath(storageId);
+    if (!fs.existsSync(managedPath)) {
+      return { success: false, missing: true, error: 'Archive file is missing from storage.' };
+    }
+    const normEntry = ArchiveIndex.normalizeArchiveEntryPath(entryPath);
+    if (!normEntry) {
+      return { success: false, error: 'Invalid or unsafe archive entry path.' };
+    }
+    const ext = path.extname(storageId).slice(1).toLowerCase();
+    const baseName = path.basename(normEntry).replace(/[<>:"/\\|?*\x00-\x1F]/g, '_');
+    const sessionDir = path.join(getArchiveTempDir(), crypto.randomBytes(8).toString('hex'));
+    const tempPath = path.join(sessionDir, baseName);
+
+    if (ext === 'zip') {
+      await ArchiveIndex.extractZipEntryToFile(managedPath, normEntry, tempPath, {
+        supportedExtensions: SUPPORTED_EXTENSIONS,
+        maxEntryBytes: MAX_BOOK_FILE_SIZE
+      });
+    } else {
+      const buf = fs.readFileSync(managedPath);
+      const { ArchiveReader, libarchiveWasm } = require('libarchive-wasm');
+      const mod = await libarchiveWasm();
+      const i8 = new Int8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+      const reader = new ArchiveReader(mod, i8);
+      let written = false;
+      try {
+        for (const entry of reader.entries()) {
+          const itemPath = ArchiveIndex.normalizeArchiveEntryPath(entry.getPathname?.() || '');
+          if (itemPath !== normEntry) {
+            entry.skipData?.();
+            continue;
+          }
+          if (entry.isEncrypted?.()) throw new Error('Encrypted archive entry requires a password.');
+          const data = entry.readData();
+          if (!data) throw new Error('Entry contains no readable bytes.');
+          if (data.byteLength > MAX_BOOK_FILE_SIZE) throw new Error('Extracted entry exceeds maximum size.');
+          fs.mkdirSync(sessionDir, { recursive: true });
+          fs.writeFileSync(tempPath, Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+          written = true;
+          break;
+        }
+      } finally {
+        reader.free();
+      }
+      if (!written) throw new Error(`Entry not found inside archive: ${normEntry}`);
+    }
+
+    activeArchiveTempFiles.add(path.resolve(tempPath));
+    authorizeBookPath(tempPath);
+    const stat = fs.statSync(tempPath);
+    return {
+      success: true,
+      tempPath: path.resolve(tempPath),
+      name: baseName,
+      size: stat.size
+    };
+  } catch (err) {
+    return { success: false, error: err?.message || 'Could not extract archive entry.' };
+  }
+});
+
+ipcMain.handle('archive:read-temp-file', (event, tempPath) => {
+  requireTrustedSender(event);
+  const root = path.resolve(getArchiveTempDir());
+  const resolved = path.resolve(String(tempPath || ''));
+  if (!resolved.startsWith(root + path.sep) || !fs.existsSync(resolved)) {
+    throw new Error('Archive temporary file is no longer available.');
+  }
+  const buf = fs.readFileSync(resolved);
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+});
+
+ipcMain.handle('archive:cleanup-temp', (event, tempPath) => {
+  requireTrustedSender(event);
+  return cleanupArchiveTempPath(tempPath);
+});
+
+ipcMain.handle('archive:delete-managed', (event, storageId) => {
+  requireTrustedSender(event);
+  try {
+    const managedPath = getManagedArchivePath(storageId);
+    safeRemovePath(managedPath);
+    return true;
+  } catch {
+    return false;
+  }
+});
+
 ipcMain.handle('fs:get-storage-path', (event) => {
   requireTrustedSender(event);
   return getBooksStorageDir();
@@ -1793,6 +2136,7 @@ app.whenReady().then(() => {
     });
   }
 
+  cleanupAllArchiveTemps();
   createWindow();
   ensureWindowsRegistryAssociation();
 
@@ -1801,6 +2145,10 @@ app.whenReady().then(() => {
       createWindow();
     }
   });
+});
+
+app.on('before-quit', () => {
+  cleanupAllArchiveTemps();
 });
 
 app.on('window-all-closed', () => {
@@ -1829,6 +2177,8 @@ if (typeof module !== 'undefined' && module.exports) {
     ARCHIVE_EXTENSIONS,
     inspectArchiveBuffer,
     extractArchiveBuffer,
+    ArchiveIndex,
+    inspectManagedArchiveFile,
     PENDING_PATH_TTL_MS,
     MAX_BOOK_FILE_SIZE,
     MAX_ZIP_ENTRIES,

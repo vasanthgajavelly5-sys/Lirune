@@ -4,6 +4,7 @@
 
 import { create } from 'zustand';
 import {
+  ArchiveContainer,
   Book,
   Collection,
   ViewMode,
@@ -23,6 +24,7 @@ const TAG = 'LibraryStore';
 
 interface LibraryState {
   books: Book[];
+  archives: ArchiveContainer[];
   collections: Collection[];
   isLoading: boolean;
   hasLoaded: boolean;
@@ -39,6 +41,8 @@ interface LibraryState {
   // Actions
   loadLibrary: (options?: { silent?: boolean; force?: boolean }) => Promise<void>;
   importBook: () => Promise<Book | null>;
+  importItem: () => Promise<{ book?: Book; archive?: ArchiveContainer } | null>;
+  deleteArchive: (archiveId: string) => Promise<void>;
   deleteBook: (bookId: string) => Promise<void>;
   toggleFavorite: (bookId: string) => Promise<void>;
   createCollection: (name: string, color?: string) => Promise<Collection>;
@@ -65,6 +69,7 @@ let libraryLoadSeq = 0;
 
 export const useLibraryStore = create<LibraryState>((set, get) => ({
   books: [],
+  archives: [],
   collections: [],
   isLoading: false,
   hasLoaded: false,
@@ -98,9 +103,10 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     inFlightLibraryPromise = (async () => {
       const repo = getBookRepository();
       try {
-        const [books, collections, savedPrefs] = await Promise.all([
+        const [books, collections, archives, savedPrefs] = await Promise.all([
           repo.getBooks(),
           repo.getCollections(),
+          repo.getArchives ? repo.getArchives() : Promise.resolve([]),
           (repo as any).getPreference?.('libraryPreferences', null),
         ]);
 
@@ -111,6 +117,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
         const updates: Partial<LibraryState> = {
           books,
+          archives,
           collections,
           isLoading: false,
           hasLoaded: true,
@@ -147,7 +154,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     return inFlightLibraryPromise;
   },
 
-  importBook: async () => {
+  importItem: async () => {
     set({ error: null });
     const result = await ImportService.pickAndImportBook();
 
@@ -155,15 +162,37 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       return null;
     }
 
-    if (!result.success || !result.book) {
-      const errorMsg = result.error?.userMessage || 'Failed to import book.';
+    if (!result.success || (!result.book && !result.archive)) {
+      const errorMsg = result.error?.userMessage || 'Failed to import file.';
       set({ error: errorMsg });
       return null;
     }
 
-    // Refresh books
-    await get().loadLibrary();
-    return result.book;
+    await get().loadLibrary({ force: true });
+    return { book: result.book, archive: result.archive };
+  },
+
+  importBook: async () => {
+    const imported = await get().importItem();
+    return imported?.book || null;
+  },
+
+  deleteArchive: async (archiveId: string) => {
+    const repo = getBookRepository();
+    const arch = get().archives.find((a) => a.id === archiveId);
+    try {
+      await repo.deleteArchive?.(archiveId);
+      if (arch?.managedUri) {
+        const FileSystem = await import('expo-file-system/legacy');
+        await FileSystem.deleteAsync(arch.managedUri, { idempotent: true }).catch(() => {});
+      }
+      set((state) => ({
+        archives: state.archives.filter((a) => a.id !== archiveId),
+      }));
+    } catch (err) {
+      logger.error(TAG, `Failed to delete archive ${archiveId}`, err);
+      set({ error: 'Could not delete archive folder.' });
+    }
   },
 
   deleteBook: async (bookId: string) => {

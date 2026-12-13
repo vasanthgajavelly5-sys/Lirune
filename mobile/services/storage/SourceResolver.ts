@@ -8,7 +8,7 @@ import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Book } from '@/models/Book';
 import { getBookRepository } from '@/repositories';
-import { fileStorage, MAX_BASE64_FILE_BYTES } from '@/services/storage/FileStorage';
+import { fileStorage, MAX_BASE64_FILE_BYTES, toFileUri } from '@/services/storage/FileStorage';
 import { nativeStorage } from '@/services/storage/NativeStorageBridge';
 import { SourceUnavailableError } from '@/utils/errors';
 import { logger } from '@/utils/logger';
@@ -46,7 +46,7 @@ export class SourceResolver {
    */
   static async resolve(book: Book): Promise<ResolvedSource> {
     const startTime = Date.now();
-    const canonicalUri = book.uri || book.filePath || '';
+    const canonicalUri = toFileUri(book.uri || book.filePath || '');
 
     if (!canonicalUri) {
       logger.error(TAG, `Book [id: ${book.id}] has neither URI nor filePath`);
@@ -63,20 +63,21 @@ export class SourceResolver {
     }
 
     // 1. Check if book.filePath exists on disk
-    if (book.filePath) {
+    const normalizedFilePath = toFileUri(book.filePath || '');
+    if (normalizedFilePath) {
       try {
-        const fileInfo = await FileSystem.getInfoAsync(book.filePath);
+        const fileInfo = await FileSystem.getInfoAsync(normalizedFilePath);
         if (fileInfo.exists && !fileInfo.isDirectory) {
           logger.info(TAG, `Resolved book [id: ${book.id}] from direct filePath in ${Date.now() - startTime}ms`);
           return {
-            localPath: book.filePath,
+            localPath: normalizedFilePath,
             isTemporaryCache: false,
             canonicalUri,
             fileSize: fileInfo.size ?? book.fileSize,
           };
         }
       } catch (err) {
-        logger.warn(TAG, `Direct filePath check failed for ${book.filePath}`, err);
+        logger.warn(TAG, `Direct filePath check failed for ${normalizedFilePath}`, err);
       }
     }
 

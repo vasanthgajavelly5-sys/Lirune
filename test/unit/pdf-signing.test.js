@@ -42,7 +42,16 @@ test('PDF signature image validator accepts valid PNG/JPEG magic bytes and rejec
 test('Desktop PDF signing writes safely without overwriting source file', () => {
   const mainJs = fs.readFileSync(require.resolve('../../main.js'), 'utf8');
   const indexHtml = fs.readFileSync(require.resolve('../../index.html'), 'utf8');
+  const pdfSigningJs = fs.readFileSync(require.resolve('../../js/pdfSigning.js'), 'utf8');
   assert.ok(mainJs.includes('path.resolve(sourcePath).toLowerCase() === resolved.toLowerCase()'));
   assert.ok(indexHtml.includes('id="pdf-sign-stage-box"'));
+  assert.ok(indexHtml.includes('id="pdf-sign-review-step"'));
+  assert.ok(indexHtml.includes('id="pdf-sign-apply-btn"'));
+  assert.ok(indexHtml.includes('id="pdf-sign-page-preview"'));
   assert.ok(indexHtml.includes('not a cryptographic certificate'));
+  assert.ok(pdfSigningJs.includes('applyAndPreview'));
+  assert.ok(indexHtml.includes('id="library-info-btn"'));
+  assert.ok(indexHtml.includes('id="library-info-popover"'));
+  assert.ok(indexHtml.includes('Lirune Dev'));
+  assert.equal(indexHtml.includes('secondary-btn'), false);
 });

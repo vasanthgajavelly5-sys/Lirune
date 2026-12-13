@@ -1,7 +1,7 @@
 {
   "name": "lirune",
   "productName": "Lirune Reader",
-  "version": "6.1.1",
+  "version": "6.1.2",
   "description": "A private, open-source Windows EPUB reader",
   "main": "main.js",
   "scripts": {
@@ -104,7 +104,8 @@
       "!node_modules/pdfjs-dist/build/{pdf.mjs,pdf.sandbox.mjs,pdf.sandbox.min.mjs,pdf.worker.mjs}",
       "!node_modules/pdfjs-dist/build/*.mjs.map",
       "!node_modules/libarchive-wasm/src{,/**}",
-      "!node_modules/@napi-rs{,/**}"
+      "!node_modules/@napi-rs{,/**}",
+      "!.local-private{,/**}"
     ],
     "win": {
       "target": [

@@ -177,6 +177,7 @@ const SettingsUI = (() => {
     if (typeof Utils !== 'undefined' && typeof Utils.enhanceAllSelects === 'function') {
       Utils.enhanceAllSelects(host);
     }
+    Utils.syncAllRangeProgress?.(host);
   }
 
   function syncQuickControls() {
@@ -249,6 +250,7 @@ const SettingsUI = (() => {
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
     });
+    Utils.syncAllRangeProgress?.(host);
   }
 
   function libraryQuickMarkup() {
@@ -466,24 +468,44 @@ const SettingsUI = (() => {
     const todayKey = dayKey(new Date());
     const currentYear = new Date().getFullYear();
     const finishedThisYear = Array.isArray(books)
-      ? books.filter(book => Number(book.progressPercent) >= 100 && book.lastReadDate && new Date(book.lastReadDate).getFullYear() === currentYear).length
+      ? books.filter(book => !book.isArchiveEntry && Number(book.progressPercent) >= 100 && book.lastReadDate && new Date(book.lastReadDate).getFullYear() === currentYear).length
       : 0;
-    const todayPages = Number(activity[todayKey]?.pages) || 0;
-    const todayWords = Number(activity[todayKey]?.words) || 0;
+    // Filter corrupted synthetic spikes recorded when duration was 0ms before the open-location guard.
+    const validPages = (ms, rawPages) => {
+      const pages = Math.max(0, Number(rawPages) || 0);
+      if (ms <= 0 && pages > 20) return 0;
+      return pages;
+    };
     const days = Array.from({ length: 7 }, (_, index) => {
       const date = new Date();
       date.setDate(date.getDate() - (6 - index));
       const key = dayKey(date);
-      return { label: date.toLocaleDateString(undefined, { weekday: 'short' }), ms: Math.max(0, Number(daily[key]) || 0), pages: Number(activity[key]?.pages) || 0 };
+      const ms = Math.max(0, Number(daily[key]) || 0);
+      const pages = validPages(ms, activity[key]?.pages);
+      return { key, label: date.toLocaleDateString(undefined, { weekday: 'short' }), ms, pages };
     });
+    const todayMs = Math.max(0, Number(daily[todayKey]) || 0);
+    const todayPages = validPages(todayMs, activity[todayKey]?.pages);
     const total = Object.values(daily).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0);
     const formatDuration = ms => {
-      const minutes = Math.floor(ms / 60_000);
+      const totalSeconds = Math.floor(ms / 1000);
+      if (totalSeconds <= 0) return '0m';
+      if (totalSeconds < 60) return `${totalSeconds}s`;
+      const minutes = Math.floor(totalSeconds / 60);
       const hours = Math.floor(minutes / 60);
       return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
     };
     const maxDay = Math.max(1, ...days.map(day => day.ms));
-    host.innerHTML = `<div class="reading-stat-total"><strong>${Utils.escapeHTML(formatDuration(total))}</strong><span>Total time · ${finishedThisYear} finished this year · ${todayPages} pages (${todayWords.toLocaleString()} words) today</span></div><div class="reading-stat-days">${days.map(day => `<div class="reading-stat-day"><span>${Utils.escapeHTML(day.label)}</span><div><i style="width:${Math.min(100, day.ms / maxDay * 100)}%"></i></div><small>${Utils.escapeHTML(formatDuration(day.ms))}${day.pages ? ` · ${day.pages}p` : ''}</small></div>`).join('')}</div>`;
+    const hasActivity = total > 0 || days.some(day => day.pages > 0);
+    host.innerHTML = `
+      <div class="reading-stats-kpis">
+        <div class="reading-stat-kpi"><strong>${Utils.escapeHTML(formatDuration(total))}</strong><span>Total active time</span></div>
+        <div class="reading-stat-kpi"><strong>${finishedThisYear}</strong><span>Finished in ${currentYear}</span></div>
+        <div class="reading-stat-kpi"><strong>${todayPages.toLocaleString()}</strong><span>Pages read today</span></div>
+      </div>
+      <div class="reading-stat-days">${days.map(day => `<div class="reading-stat-day"><span>${Utils.escapeHTML(day.label)}</span><div><i style="width:${Math.min(100, (day.ms / maxDay) * 100)}%"></i></div><small>${Utils.escapeHTML(formatDuration(day.ms))}${day.pages ? ` · ${day.pages}p` : ''}</small></div>`).join('')}</div>
+      ${hasActivity ? '' : '<p class="reading-stat-empty">No reading activity recorded yet in the last 7 days.</p>'}
+    `;
   }
 
   let activeShortcutCategory = 'all';
@@ -536,6 +558,7 @@ const SettingsUI = (() => {
     if (typeof Utils !== 'undefined' && typeof Utils.enhanceAllSelects === 'function') {
       Utils.enhanceAllSelects(host);
     }
+    Utils.syncAllRangeProgress?.(host);
   }
 
   function buildAppThemeControls() {
@@ -618,11 +641,13 @@ const SettingsUI = (() => {
       ${switchRow('fs-esc-to-library', 'Press Escape to return to library', 'Close the active book and return to shelf using the Esc key', prefs.escToLibrary)}
       ${switchRow('fs-title-progress', 'Show progress in window title', 'Display active book title and percentage completion in title bar', prefs.windowTitleProgress)}
       ${switchRow('fs-open-shelf', 'Open library shelf after import', 'Immediately return to the shelf view whenever new books are imported', prefs.openShelfAfterImport)}
-      <div class="settings-group-header" style="margin-top:var(--sp-4);">
-        <div class="setting-section-title">Reading statistics</div>
-        <p class="setting-hint">Time is counted while Lirune is visible and focused. Totals stay on this device.</p>
-      </div>
-      <div id="reading-statistics" class="reading-statistics" aria-live="polite"><p class="setting-hint">Loading activity…</p></div>
+      <section class="reading-statistics-card" aria-label="Reading statistics">
+        <div class="settings-group-header">
+          <div class="setting-section-title">Reading statistics</div>
+          <p class="setting-hint">Time is counted while Lirune is visible and focused. Totals stay on this device.</p>
+        </div>
+        <div id="reading-statistics" class="reading-statistics" aria-live="polite"><p class="setting-hint">Loading activity…</p></div>
+      </section>
       <div class="setting-row" style="margin-top:var(--sp-3);">
         <div class="setting-text">
           <div class="setting-label">Custom offline dictionaries</div>
@@ -698,6 +723,7 @@ const SettingsUI = (() => {
     if (typeof Utils !== 'undefined' && typeof Utils.enhanceAllSelects === 'function') {
       Utils.enhanceAllSelects(host);
     }
+    Utils.syncAllRangeProgress?.(host);
   }
 
   function buildAccessibilityControls() {
@@ -1231,6 +1257,7 @@ const SettingsUI = (() => {
       button.classList.toggle('active', isActive);
       button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
+    Utils.syncAllRangeProgress?.(document.getElementById('settings-panel'));
   }
 
   function setSegment(id, value) {
@@ -1258,7 +1285,7 @@ const SettingsUI = (() => {
   // Expand / collapse
   // ---------------------------------------------------------------
 
-  function expand() {
+  function openSection(sectionId) {
     expanded = true;
     document.getElementById('full-settings')?.classList.remove('hidden');
     document.getElementById('quick-settings')?.classList.add('hidden');
@@ -1266,7 +1293,11 @@ const SettingsUI = (() => {
     document.getElementById('settings-back-btn')?.classList.remove('hidden');
     renderShortcuts();
     syncFullControls();
-    showSection(currentContext === 'reader' ? 'reading' : 'library');
+    showSection(sectionId);
+  }
+
+  function expand() {
+    openSection(currentContext === 'reader' ? 'reading' : 'library');
   }
 
   function collapse() {
@@ -1636,5 +1667,5 @@ const SettingsUI = (() => {
     });
   }
 
-  return { init, refresh, expand, collapse, isExpanded, getContext };
+  return { init, refresh, expand, collapse, openSection, isExpanded, getContext };
 })();

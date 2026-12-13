@@ -230,11 +230,16 @@ const BookFormat = (() => {
   }
 
   async function detectZip(fileName, arrayBuffer, ext) {
-    if (typeof JSZip === 'undefined' || !arrayBuffer) {
-      return { ...FORMATS.epub, source: 'extension', reason: 'Archive inspection unavailable.' };
+    const ZipLib = typeof JSZip !== 'undefined'
+      ? JSZip
+      : (typeof require !== 'undefined' ? require('jszip') : null);
+    if (!ZipLib || !arrayBuffer) {
+      const byExt = Object.values(FORMATS).find(format => format.extensions.includes(ext));
+      if (byExt) return { ...byExt, source: 'extension', reason: 'Archive inspection unavailable.' };
+      return { ...UNKNOWN, source: 'none', reason: 'Archive inspection unavailable.' };
     }
     try {
-      const zip = await JSZip.loadAsync(arrayBuffer);
+      const zip = await ZipLib.loadAsync(arrayBuffer);
       const names = Object.keys(zip.files);
 
       if (zip.file('META-INF/container.xml')) {
@@ -271,6 +276,12 @@ const BookFormat = (() => {
       if (zip.file('QuickLook/Preview.jpg') || zip.file('QuickLook/Thumbnail.jpg') || zip.file('Index/Document.iwa')) {
         const iworkFormat = ['numbers', 'key', 'pages'].includes(ext) ? ext : 'pages';
         return finish(iworkFormat, 'signature');
+      }
+      if (['apk', 'aab', 'jar'].includes(ext) ||
+          (zip.file('AndroidManifest.xml') && (zip.file('classes.dex') || zip.file('resources.arsc'))) ||
+          zip.file('BundleConfig.pb') ||
+          (zip.file('META-INF/MANIFEST.MF') && names.some(n => /\.class$/i.test(n)))) {
+        return { ...UNKNOWN, source: 'signature', reason: 'Application package archives (.apk, .aab, .jar) are not supported.' };
       }
 
       const hasFb2 = names.some(name => !zip.files[name].dir && extensionOf(name) === 'fb2');

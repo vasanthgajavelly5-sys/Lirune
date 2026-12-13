@@ -20,7 +20,10 @@ import {
   useWindowDimensions,
   Modal,
   Pressable,
+  Linking,
+  Platform,
 } from 'react-native';
+import Constants from 'expo-constants';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,7 +37,8 @@ import { BorderRadius, Spacing, Typography } from '@/theme';
 import { BookCard } from '@/components/BookCard';
 import { ThumbnailService } from '@/services/storage/ThumbnailService';
 import { getStoredCoverUri } from '@/utils/thumbnailUtils';
-import { Book, FilterType, SUPPORTED_DOCUMENT_MIMES, createDirectOpenBook } from '@/models/Book';
+import { ArchiveContainer, Book, FilterType } from '@/models/Book';
+import { ArchiveFolderModal } from '@/components/ArchiveFolderModal';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
 import { BookContextSheet } from '@/components/BookContextSheet';
 import { BookDetailsModal } from '@/components/BookDetailsModal';
@@ -54,6 +58,7 @@ import { fileStorage } from '@/services/storage/FileStorage';
 import { classifyLayout, getLibraryGridColumns } from '@/services/layout/responsiveLayout';
 import { useLibraryGreeting } from '@/hooks/useLibraryGreeting';
 import { LibraryGreetingHeader } from '@/components/LibraryGreetingHeader';
+import { LiruneHeadingDivider } from '@/components/LiruneHeadingDivider';
 import { LIBRARY_SORT_OPTIONS } from '@/services/library/grouping';
 
 export default function LibraryScreen() {
@@ -63,6 +68,7 @@ export default function LibraryScreen() {
 
   const {
     books,
+    archives,
     collections,
     isLoading,
     error,
@@ -72,7 +78,8 @@ export default function LibraryScreen() {
     filter,
     selectedCollectionId,
     loadLibrary,
-    importBook,
+    importItem,
+    deleteArchive,
     deleteBook,
     updateBook,
     toggleFavorite,
@@ -108,6 +115,9 @@ export default function LibraryScreen() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSortSheetVisible, setIsSortSheetVisible] = useState(false);
+  const [activeArchive, setActiveArchive] = useState<ArchiveContainer | null>(null);
+  const [archiveToDelete, setArchiveToDelete] = useState<ArchiveContainer | null>(null);
+  const [isInfoModalVisible, setIsInfoModalVisible] = useState(false);
 
   useEffect(() => {
     if (!isLibraryLoaded) {
@@ -124,14 +134,14 @@ export default function LibraryScreen() {
     if (!isSettingsLoaded || !isLibraryLoaded) return;
     if (useReaderStore.getState().currentBook) return;
 
-    if (!hasCompletedWelcome && books.length === 0) {
+    if (!hasCompletedWelcome && books.length === 0 && archives.length === 0) {
       // Fresh install: show intro first
       setIsWelcomeGuideVisible(true);
     } else if (!hasSeenPermissionPrompt) {
       // Already has books or skipped intro, but never saw permission prompt
       setIsPermissionModalVisible(true);
     }
-  }, [isSettingsLoaded, isLibraryLoaded, hasCompletedWelcome, hasSeenPermissionPrompt, books.length]);
+  }, [isSettingsLoaded, isLibraryLoaded, hasCompletedWelcome, hasSeenPermissionPrompt, books.length, archives.length]);
 
   // Filter & Sort books (Simplified to All, Reading, Favorites)
   const filteredBooks = useMemo(() => {
@@ -220,6 +230,12 @@ export default function LibraryScreen() {
     }, [loadLibrary])
   );
 
+  const filteredArchives = useMemo(() => {
+    if (selectedCollectionId !== 'all' || filter !== 'all') return [];
+    const q = searchQuery.trim().toLocaleLowerCase();
+    return archives.filter((a) => !q || `${a.name} ${a.originalName}`.toLocaleLowerCase().includes(q));
+  }, [archives, selectedCollectionId, filter, searchQuery]);
+
   // Actions
   const handleOpenBook = useCallback((book: Book) => {
     perf.mark('waterfall-tap');
@@ -233,31 +249,19 @@ export default function LibraryScreen() {
   const handleImport = async () => {
     setIsImporting(true);
     try {
-      const newBook = await importBook();
-      if (newBook) {
-        setToastMessage(`"${newBook.title}" added to your library`);
-        handleOpenBook(newBook);
+      const imported = await importItem();
+      if (imported?.book) {
+        setToastMessage(`"${imported.book.title}" added to your library`);
+        handleOpenBook(imported.book);
+      } else if (imported?.archive) {
+        setToastMessage(
+          `Archive folder "${imported.archive.name}" added (${imported.archive.supportedBookCount} books inside)`
+        );
       }
     } finally {
       setIsImporting(false);
     }
   };
-
-  const handleOpenDirect = useCallback(async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: SUPPORTED_DOCUMENT_MIMES,
-        copyToCacheDirectory: false,
-        multiple: false,
-      });
-      if (result.canceled || !result.assets?.[0]) return;
-      const asset = result.assets[0];
-      const directBook = createDirectOpenBook(asset.uri, asset.name || 'Document', asset.size);
-      handleOpenBook(directBook);
-    } catch (err: any) {
-      setToastMessage(err?.message || 'Could not open file directly');
-    }
-  }, [handleOpenBook]);
 
   const handleToggleFavorite = useCallback(async (book: Book) => {
     await toggleFavorite(book.id);
@@ -366,17 +370,19 @@ export default function LibraryScreen() {
     () => books.filter((b) => b.progress > 0 && b.progress < 100).length,
     [books]
   );
-  const continueBook = useMemo(
+  const continueBooks = useMemo(
     () => books
-      .filter((book) => book.availability === 'available' && book.progress > 0 && book.progress < 100)
-      .sort((a, b) => (b.lastReadDate || 0) - (a.lastReadDate || 0))[0] || null,
+      .filter((book) =>
+        book.availability === 'available'
+        && !book.isArchiveEntry
+        && Number(book.lastReadDate) > 0
+        && book.progress < 100
+      )
+      .sort((a, b) => (b.lastReadDate || 0) - (a.lastReadDate || 0))
+      .slice(0, 2),
     [books]
   );
-  const continueCoverUri = continueBook ? getStoredCoverUri(continueBook) : undefined;
-  const [continueCoverFailed, setContinueCoverFailed] = useState(false);
-  useEffect(() => {
-    setContinueCoverFailed(false);
-  }, [continueBook?.id, continueCoverUri]);
+  const [failedContinueCovers, setFailedContinueCovers] = useState<Record<string, boolean>>({});
   const libraryGreeting = useLibraryGreeting({ books, enabled: isLibraryLoaded });
   const favoritesCount = useMemo(
     () => books.filter((b) => b.isFavorite).length,
@@ -400,17 +406,6 @@ export default function LibraryScreen() {
           </View>
 
           <View style={styles.headerActions}>
-            {/* Direct Open Button */}
-            <TouchableOpacity
-              style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
-              onPress={handleOpenDirect}
-              accessibilityRole="button"
-              accessibilityLabel="Open file without importing"
-              activeOpacity={0.75}
-            >
-              <Ionicons name="folder-open-outline" size={20} color={colors.text} />
-            </TouchableOpacity>
-
             {/* Import Button */}
             <TouchableOpacity
               style={[styles.importButton, { backgroundColor: colors.accent }]}
@@ -445,6 +440,17 @@ export default function LibraryScreen() {
                 size={18}
                 color={colors.text}
               />
+            </TouchableOpacity>
+
+            {/* Toolbar Info Button */}
+            <TouchableOpacity
+              style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
+              onPress={() => setIsInfoModalVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="About Lirune Reader"
+              activeOpacity={0.7}
+            >
+              <Ionicons name="information-circle-outline" size={20} color={colors.text} />
             </TouchableOpacity>
           </View>
         </View>
@@ -693,52 +699,67 @@ export default function LibraryScreen() {
         </View>
       )}
 
-      {continueBook && (
-        <TouchableOpacity
-          style={[styles.continueCard, { backgroundColor: colors.card, borderColor: colors.borderSubtle }]}
-          onPress={() => void handleOpenBook(continueBook)}
-          activeOpacity={0.82}
-          accessibilityRole="button"
-          accessibilityLabel={`Continue reading ${continueBook.title}, by ${continueBook.author || 'Unknown author'}, ${Math.round(continueBook.progress)} percent complete`}
-        >
-          <View style={[styles.continueCover, { backgroundColor: colors.surfaceElevated }]}>
-            {continueCoverUri && !continueCoverFailed ? (
-              <Image
-                source={{ uri: continueCoverUri }}
-                style={styles.continueCoverImage}
-                resizeMode="cover"
-                onError={() => setContinueCoverFailed(true)}
-                accessible={false}
-              />
-            ) : (
-              <Ionicons name="book-outline" size={22} color={colors.accent} />
-            )}
+      {continueBooks.length > 0 && (
+        <View style={styles.continueSection}>
+          <View style={styles.continueHeadingWrap}>
+            <Text style={[styles.continueKicker, { color: colors.textSecondary }]}>
+              Continue reading
+            </Text>
+            <LiruneHeadingDivider color={colors.accent} testID="divider-continue-reading" />
           </View>
-          <View style={styles.continueInfo}>
-            <Text style={[styles.continueKicker, { color: colors.textSecondary }]}>Continue reading</Text>
-            <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>{continueBook.title}</Text>
-            <Text style={[styles.continueAuthor, { color: colors.textSecondary }]} numberOfLines={1}>{continueBook.author || 'Unknown author'}</Text>
-            <View style={styles.continueProgressRow}>
-              <View style={[styles.continueProgressTrack, { backgroundColor: colors.borderSubtle }]}>
-                <View style={[styles.continueProgressFill, { width: `${Math.max(0, Math.min(100, continueBook.progress))}%`, backgroundColor: colors.accent }]} />
-              </View>
-              <Text style={[styles.continueProgressText, { color: colors.textSecondary }]}>{Math.round(continueBook.progress)}%</Text>
-            </View>
+          <View style={styles.continueGrid}>
+            {continueBooks.map((item) => {
+              const coverUri = getStoredCoverUri(item);
+              const coverFailed = Boolean(failedContinueCovers[item.id]);
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[styles.continueCard, { backgroundColor: colors.card, borderColor: colors.borderSubtle }]}
+                  onPress={() => void handleOpenBook(item)}
+                  activeOpacity={0.82}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Continue reading ${item.title}, by ${item.author || 'Unknown author'}, ${Math.round(item.progress)} percent complete`}
+                >
+                  <View style={[styles.continueCover, { backgroundColor: colors.surfaceElevated }]}>
+                    {coverUri && !coverFailed ? (
+                      <Image
+                        source={{ uri: coverUri }}
+                        style={styles.continueCoverImage}
+                        resizeMode="cover"
+                        onError={() => setFailedContinueCovers((prev) => ({ ...prev, [item.id]: true }))}
+                        accessible={false}
+                      />
+                    ) : (
+                      <Ionicons name="book-outline" size={22} color={colors.accent} />
+                    )}
+                  </View>
+                  <View style={styles.continueInfo}>
+                    <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>{item.title}</Text>
+                    <Text style={[styles.continueAuthor, { color: colors.textSecondary }]} numberOfLines={1}>{item.author || 'Unknown author'}</Text>
+                    <View style={styles.continueProgressRow}>
+                      <View style={[styles.continueProgressTrack, { backgroundColor: colors.borderSubtle }]}>
+                        <View style={[styles.continueProgressFill, { width: `${Math.max(0, Math.min(100, item.progress))}%`, backgroundColor: colors.accent }]} />
+                      </View>
+                      <Text style={[styles.continueProgressText, { color: colors.textSecondary }]}>{Math.round(item.progress)}%</Text>
+                    </View>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+                </TouchableOpacity>
+              );
+            })}
           </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-        </TouchableOpacity>
+        </View>
       )}
 
       {/* Book List / Grid / Empty States */}
-      {(!isLibraryLoaded || isLoading) && books.length === 0 ? (
+      {(!isLibraryLoaded || isLoading) && books.length === 0 && archives.length === 0 ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={colors.accent} />
         </View>
-      ) : filteredBooks.length === 0 ? (
-        books.length === 0 ? (
+      ) : filteredBooks.length === 0 && filteredArchives.length === 0 ? (
+        books.length === 0 && archives.length === 0 ? (
           <EmptyLibraryState
             onImport={handleImport}
-            onOpenDirect={handleOpenDirect}
             onOpenGuide={() => setIsWelcomeGuideVisible(true)}
           />
         ) : filter === 'favorites' ? (
@@ -766,14 +787,15 @@ export default function LibraryScreen() {
         )
       ) : (
         <>
-          {!isCompactLayout && (
-            <View style={styles.tabletLibraryHeader}>
+          <View style={styles.tabletLibraryHeader}>
+            <View style={styles.libraryTitleRow}>
               <Text style={[styles.tabletSectionTitle, { color: colors.text }]}>My Library</Text>
               <Text style={[styles.tabletBookCount, { color: colors.textSecondary }]}>
                 {books.length} {books.length === 1 ? 'book' : 'books'}
               </Text>
             </View>
-          )}
+            <LiruneHeadingDivider color={colors.accent} testID="divider-my-library" />
+          </View>
           <FlatList
             data={filteredBooks}
             key={viewMode === 'grid' ? `grid_${gridColumns}_cols` : `single_col_${viewMode}`}
@@ -794,6 +816,45 @@ export default function LibraryScreen() {
               />
             }
             renderItem={renderBookItem}
+            ListHeaderComponent={
+              filteredArchives.length > 0 ? (
+                <View style={styles.archiveSection}>
+                  {filteredArchives.map((arch) => (
+                    <TouchableOpacity
+                      key={arch.id}
+                      style={[
+                        styles.archiveFolderCard,
+                        { backgroundColor: colors.card, borderColor: colors.borderSubtle },
+                      ]}
+                      onPress={() => setActiveArchive(arch)}
+                      onLongPress={() => setArchiveToDelete(arch)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open archive folder ${arch.name}, ${arch.supportedBookCount} books inside`}
+                    >
+                      <View style={[styles.archiveFolderIconWrap, { backgroundColor: colors.accentSoft }]}>
+                        <Ionicons name="folder-open" size={24} color={colors.accent} />
+                      </View>
+                      <View style={styles.archiveFolderInfo}>
+                        <Text style={[styles.archiveFolderName, { color: colors.text }]} numberOfLines={1}>
+                          {arch.name}
+                        </Text>
+                        <Text style={[styles.archiveFolderMeta, { color: colors.textSecondary }]} numberOfLines={1}>
+                          {arch.supportedBookCount} book{arch.supportedBookCount === 1 ? '' : 's'} inside · {arch.format.toUpperCase()} Folder
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.archiveFolderDeleteBtn}
+                        onPress={() => setArchiveToDelete(arch)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove archive folder ${arch.name}`}
+                      >
+                        <Ionicons name="trash-outline" size={18} color={colors.textSecondary} />
+                      </TouchableOpacity>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : undefined
+            }
           />
         </>
       )}
@@ -954,6 +1015,100 @@ export default function LibraryScreen() {
 
       {/* Import Queue Floating Pill */}
       <ImportQueuePill />
+
+      {/* Virtual Archive Folder Browser */}
+      <ArchiveFolderModal
+        visible={!!activeArchive}
+        archive={activeArchive}
+        onClose={() => setActiveArchive(null)}
+        onOpenEntryBook={(virtualBook) => handleOpenBook(virtualBook)}
+        onImportedEntryToLibrary={(book) => {
+          void loadLibrary({ force: true, silent: true });
+          setToastMessage(`"${book.title}" imported to Library`);
+        }}
+      />
+
+      {/* Delete Archive Confirmation */}
+      <LiruneDialog
+        visible={!!archiveToDelete}
+        title="Remove Archive Folder"
+        message={`Remove "${archiveToDelete?.name}" from your library? Reading progress inside this archive will be removed too.`}
+        icon="folder-outline"
+        confirmText="Remove"
+        cancelText="Cancel"
+        isDestructive={true}
+        onConfirm={async () => {
+          if (archiveToDelete) {
+            await deleteArchive(archiveToDelete.id);
+            setToastMessage('Archive folder removed');
+          }
+          setArchiveToDelete(null);
+        }}
+        onCancel={() => setArchiveToDelete(null)}
+      />
+
+      {/* Toolbar Info Modal */}
+      <Modal
+        visible={isInfoModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsInfoModalVisible(false)}
+      >
+        <Pressable style={styles.infoModalBackdrop} onPress={() => setIsInfoModalVisible(false)}>
+          <Pressable
+            style={[styles.infoModalCard, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}
+            onPress={() => {}}
+          >
+            <View style={styles.infoModalHead}>
+              <View style={[styles.infoModalIconOrb, { backgroundColor: colors.surfaceElevated }]}>
+                <Ionicons name="book" size={22} color={colors.accent} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.infoModalTitle, { color: colors.text }]}>Lirune Reader</Text>
+                <Text style={[styles.infoModalTagline, { color: colors.textSecondary }]}>A beautiful home for your books.</Text>
+              </View>
+            </View>
+            <View style={[styles.infoModalDivider, { backgroundColor: colors.borderSubtle }]} />
+            <View style={styles.infoModalMetaRow}>
+              <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Version</Text>
+              <Text style={[styles.infoModalVal, { color: colors.text }]}>
+                {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.3')}
+              </Text>
+            </View>
+            <View style={styles.infoModalMetaRow}>
+              <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Created by</Text>
+              <Text style={[styles.infoModalVal, { color: colors.text }]}>Vasanth Gajavelly</Text>
+            </View>
+            <View style={styles.infoModalMetaRow}>
+              <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Website</Text>
+              <TouchableOpacity onPress={() => { void Linking.openURL('https://lirune-reader.web.app').catch(() => {}); }} accessibilityRole="link">
+                <Text style={[styles.infoModalLink, { color: colors.accent }]}>Lirune Dev ↗</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.infoModalMetaRow}>
+              <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Licence</Text>
+              <Text style={[styles.infoModalVal, { color: colors.text }]}>GNU GPL v3.0</Text>
+            </View>
+            <View style={styles.infoModalActions}>
+              <TouchableOpacity
+                style={[styles.infoModalBtn, { backgroundColor: colors.accent }]}
+                onPress={() => {
+                  setIsInfoModalVisible(false);
+                  router.push('/about');
+                }}
+              >
+                <Text style={{ color: colors.accentForeground, fontWeight: '700', fontSize: 13 }}>Full About</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.infoModalBtn, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle, borderWidth: 1 }]}
+                onPress={() => setIsInfoModalVisible(false)}
+              >
+                <Text style={{ color: colors.text, fontWeight: '600', fontSize: 13 }}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -985,10 +1140,20 @@ const styles = StyleSheet.create({
     gap: 12,
     flex: 1,
   },
-  continueCard: {
-    marginHorizontal: Spacing.md,
+  continueSection: {
     marginTop: Spacing.sm,
-    minHeight: 96,
+    marginBottom: 4,
+  },
+  continueGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: Spacing.md,
+  },
+  continueCard: {
+    flexGrow: 1,
+    flexBasis: 280,
+    minHeight: 88,
     borderWidth: 1,
     borderRadius: BorderRadius.xl,
     flexDirection: 'row',
@@ -1012,6 +1177,10 @@ const styles = StyleSheet.create({
   continueInfo: {
     flex: 1,
     minWidth: 0,
+  },
+  continueHeadingWrap: {
+    paddingHorizontal: 16,
+    marginBottom: 8,
   },
   continueKicker: {
     ...Typography.labelSmall,
@@ -1102,12 +1271,16 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   tabletLibraryHeader: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  libraryTitleRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 10,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 2,
   },
   tabletSectionTitle: {
     ...Typography.titleMedium,
@@ -1315,5 +1488,85 @@ const styles = StyleSheet.create({
   clearFilterText: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  infoModalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+    backgroundColor: 'rgba(0,0,0,0.48)',
+  },
+  infoModalCard: {
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 18,
+    gap: 10,
+  },
+  infoModalHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  infoModalIconOrb: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoModalTitle: { fontSize: 17, fontWeight: '800' },
+  infoModalTagline: { fontSize: 12.5, marginTop: 2 },
+  infoModalDivider: { height: StyleSheet.hairlineWidth, marginVertical: 2 },
+  infoModalMetaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  infoModalKey: { fontSize: 12.5 },
+  infoModalVal: { fontSize: 12.5, fontWeight: '600' },
+  infoModalLink: { fontSize: 12.5, fontWeight: '700' },
+  infoModalActions: { flexDirection: 'row', gap: 10, marginTop: 6 },
+  infoModalBtn: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  archiveSection: {
+    gap: 8,
+    marginBottom: 12,
+  },
+  archiveFolderCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 12,
+    minHeight: 68,
+  },
+  archiveFolderIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  archiveFolderInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  archiveFolderName: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  archiveFolderMeta: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  archiveFolderDeleteBtn: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

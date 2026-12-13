@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const mobilePkg = JSON.parse(fs.readFileSync(path.join(root, 'mobile', 'package.json'), 'utf8'));
 
-const FORBIDDEN_PATTERN = /(^|\/)(\.env(\..*)?|.*\.(keystore|jks|pem|key|pfx|p12|p8|mobileprovision))$|^dist\/|^release\/.*-artifacts\//i;
+const FORBIDDEN_PATTERN = /(^|\/)(\.env(\..*)?|\.local-private\/.*|.*\.(keystore|jks|pem|key|pfx|p12|p8|mobileprovision))$|^dist\/|^release\/.*-artifacts\//i;
 
 function crc32(buf) {
   let crc = 0xffffffff;

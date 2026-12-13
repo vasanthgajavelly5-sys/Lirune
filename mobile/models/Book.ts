@@ -387,7 +387,44 @@ export interface Book {
   lastReadDate?: number; // Timestamp ms
   availability: 'available' | 'missing';
   isDirectOpen?: boolean;
+  isArchiveEntry?: boolean;
+  archiveId?: string;
+  entryPath?: string;
+  tempCachePath?: string;
   metadata?: Record<string, unknown>;
+}
+
+export interface ArchiveContainer {
+  id: string;
+  name: string;
+  originalName: string;
+  format: 'zip' | 'rar' | '7z';
+  managedUri: string;
+  sourceUri?: string;
+  sizeBytes: number;
+  fingerprint: string;
+  entryCount: number;
+  supportedBookCount: number;
+  availability: 'available' | 'missing';
+  dateAdded: number;
+  lastOpenedDate: number;
+}
+
+export function isArchiveContainerFilename(name: string): boolean {
+  const ext = (name || '').split('.').pop()?.toLowerCase() || '';
+  return ext === 'zip' || ext === 'rar' || ext === '7z';
+}
+
+export function buildVirtualArchiveBookId(archiveId: string, normalizedEntryPath: string): string {
+  // FNV-1a 64-bit style dual 32-bit digest avoids external deps and guarantees unique virtual IDs
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < normalizedEntryPath.length; i++) {
+    const c = normalizedEntryPath.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+  }
+  return `archbook::${archiveId}::${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
 }
 
 /** Builds a transient non-persisted Book handle for Direct Open (no SQLite library entry). */

@@ -824,6 +824,33 @@ class LiruneStorageModule(private val reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun extractEntryToTemp(handleId: String, entryPath: String, promise: Promise) {
+        moduleScope.launch(Dispatchers.IO) {
+            try {
+                val res = archiveBrowser.extractEntryToTemp(handleId, entryPath)
+                val map = Arguments.createMap().apply {
+                    putString("tempPath", res.tempPath)
+                    putDouble("size", res.size.toDouble())
+                    putString("format", res.format)
+                    putString("name", res.name)
+                }
+                promise.resolve(map)
+            } catch (e: Exception) {
+                promise.reject("ARCHIVE_TEMP_ERROR", e.message, e)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun cleanupArchiveTemp(tempPath: String, promise: Promise) {
+        try {
+            promise.resolve(archiveBrowser.cleanupTempFile(tempPath))
+        } catch (e: Exception) {
+            promise.resolve(false)
+        }
+    }
+
+    @ReactMethod
     fun closeArchive(handleId: String, promise: Promise) {
         try {
             val closed = archiveBrowser.closeArchive(handleId)

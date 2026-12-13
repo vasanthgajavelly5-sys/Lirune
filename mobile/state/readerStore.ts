@@ -222,11 +222,16 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
     sessionStartedAt = Date.now();
     lastTrackedProgress = savedProgress?.progressPercent ?? book.progress ?? 0;
     lastTrackedCfi = savedProgress?.cfi ?? book.currentCfi ?? '';
+    if (!book.isArchiveEntry && !book.isDirectOpen) {
+      const openedAt = Date.now();
+      void repo.updateBook({ ...book, lastReadDate: openedAt }).catch(() => {});
+    }
   },
 
   closeBook: async () => {
     activeOpenSession++;
     const { currentBook } = get();
+    const closingTempCache = currentBook?.tempCachePath || null;
     if (currentBook) {
       await get().setReadingSessionActive(false);
       await get().flushPendingProgress();
@@ -246,6 +251,14 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
     sessionBaseTimeSpent = 0;
     sessionInitialTimeSpent = 0;
     sessionRecordedMs = 0;
+    if (closingTempCache) {
+      try {
+        const { nativeStorage } = await import('@/services/storage/NativeStorageBridge');
+        await nativeStorage.cleanupArchiveTemp(closingTempCache);
+      } catch (err) {
+        logger.warn(TAG, 'Failed to clean archive temp cache file', err);
+      }
+    }
   },
 
   /**
@@ -283,7 +296,8 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
       return;
     }
     const nextCfi = cfi !== undefined ? cfi : get().currentCfi || '';
-    if (nextCfi !== lastTrackedCfi || clampedPercent > lastTrackedProgress) {
+    const isInitialZeroScroll = nextCfi === 'scroll:0' && lastTrackedCfi === '' && clampedPercent === 0;
+    if (!isInitialZeroScroll && (nextCfi !== lastTrackedCfi || clampedPercent > lastTrackedProgress)) {
       const pctGain = Math.max(0, clampedPercent - lastTrackedProgress);
       const estimatedPages = Math.max(1, Math.min(50, Math.round((pctGain / 100) * Math.max(20, (currentBook.chapterCount || 1) * 12))));
       lastTrackedCfi = nextCfi;

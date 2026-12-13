@@ -118,27 +118,20 @@ export function EmptyState({
 
 export function EmptyLibraryState({
   onImport,
-  onOpenDirect,
   onOpenGuide,
 }: {
   onImport: () => void;
-  onOpenDirect?: () => void;
   onOpenGuide?: () => void;
 }) {
   return (
     <EmptyState
       title="Your Library is Empty"
-      message="A calm, private home for your books. Import EPUB, PDF, TXT, or another format supported on this device to begin reading."
+      message="A calm, private home for your books. Import EPUB, PDF, TXT, or archive folders stored locally on this device to begin reading."
       icon="bookmark"
-      action={{ label: 'Import Book', onPress: onImport }}
+      action={{ label: 'Import File', onPress: onImport }}
       secondaryAction={
         onOpenGuide
           ? { label: 'How Lirune Works', onPress: onOpenGuide }
-          : undefined
-      }
-      tertiaryAction={
-        onOpenDirect
-          ? { label: 'Open without importing', onPress: onOpenDirect }
           : undefined
       }
       hint="Stored locally and privately on your device"

@@ -236,6 +236,11 @@ test('Desktop About page keeps single metadata entries, links to website/privacy
   assert.equal(isAllowedLiruneUrl('http://lirune-reader.web.app/', '/'), false);
   assert.equal(isAllowedLiruneUrl('javascript:alert(1)', '/'), false);
   assert.ok(aboutHtml.includes('GNU GPL v3.0'));
+  assert.ok(indexHtml.includes('About Lirune Reader'));
+  assert.ok(indexHtml.includes('What you can do'));
+  assert.ok(indexHtml.includes('Designed for reading'));
+  assert.ok(indexHtml.includes('Supported platforms'));
+  assert.ok(indexHtml.includes('Useful links'));
   assert.doesNotMatch(indexHtml, /open-legal-notices-btn|legal-notices-modal/);
   assert.doesNotMatch(settingsJs, /openLegalNoticesModal/);
   assert.match(cssComp, /\.btn-secondary\s*\{/, '.btn-secondary must define explicit border and background styling');
@@ -248,4 +253,15 @@ test('Desktop Direct Open reads source files without persisting into managed lib
   assert.ok(libraryJs.includes('isDirectOpen: true'));
   assert.ok(appJs.includes('openDirectReader'));
   assert.ok(readerCtrl.includes('currentRecord?.isDirectOpen'));
+});
+
+test('Desktop Library applies fading accent divider only under Continue Reading and My Library headings', () => {
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const libraryCss = fs.readFileSync(path.join(ROOT, 'css', 'library.css'), 'utf8');
+  const matches = indexHtml.match(/class="[^"]*\blibrary-heading-divider\b[^"]*"/g) || [];
+  assert.equal(matches.length, 2, 'Exactly two library headings may carry .library-heading-divider');
+  assert.match(indexHtml, /<div class="continue-label library-heading-divider">Continue Reading<\/div>/);
+  assert.match(indexHtml, /<div id="lib-header" class="library-heading-divider">/);
+  assert.match(libraryCss, /\.library-heading-divider::after\s*\{[\s\S]*linear-gradient\([\s\S]*var\(--accent-text\)/);
+  assert.doesNotMatch(indexHtml, /Recently Added[^<]*library-heading-divider|Collections[^<]*library-heading-divider|Offline Dictionaries[^<]*library-heading-divider/);
 });

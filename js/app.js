@@ -50,8 +50,10 @@ const App = (() => {
     if (typeof AutoScroll !== 'undefined') AutoScroll.init();
 
     window.noveraDesktop?.getVersion?.().then(version => {
-      const versionEl = document.getElementById('about-version');
-      if (versionEl) versionEl.textContent = version;
+      for (const id of ['about-version', 'info-popover-version']) {
+        const versionEl = document.getElementById(id);
+        if (versionEl) versionEl.textContent = version;
+      }
     }).catch(() => {});
 
     bindNavigationEvents();
@@ -170,12 +172,15 @@ const App = (() => {
       openLibrary();
       return;
     }
+    if (!book.isDirectOpen && !book.isArchiveEntry && book.id) {
+      await NoveraDB.updateBookMetadata(book.id, { lastReadDate: Date.now() }).catch(() => {});
+    }
     document.getElementById('sign-pdf-btn')?.classList.toggle('hidden', book.format !== 'pdf');
   }
 
-  async function openReader(bookId) {
+  async function openReader(bookId, overrideRecord = null) {
     currentDirectBook = null;
-    const book = await NoveraDB.getBook(bookId);
+    const book = overrideRecord || await NoveraDB.getBook(bookId);
     if (!book) {
       Utils.toast('Could not find book in storage', 'error');
       return;
@@ -206,6 +211,9 @@ const App = (() => {
     if (!success) {
       openLibrary();
       return;
+    }
+    if (!book.isDirectOpen && !book.isArchiveEntry && book.id) {
+      await NoveraDB.updateBookMetadata(book.id, { lastReadDate: Date.now() }).catch(() => {});
     }
     document.getElementById('sign-pdf-btn')?.classList.toggle('hidden', book.format !== 'pdf');
   }
@@ -408,6 +416,38 @@ const App = (() => {
         closeDrawer(settingsPanel);
       });
     }
+
+    // Toolbar Info popover
+    const infoBtn = document.getElementById('library-info-btn');
+    const infoPopover = document.getElementById('library-info-popover');
+    const infoOpenAboutBtn = document.getElementById('info-open-about-btn');
+    const closeInfoPopover = () => {
+      if (!infoPopover || infoPopover.classList.contains('hidden')) return;
+      infoPopover.classList.add('hidden');
+      infoBtn?.setAttribute('aria-expanded', 'false');
+    };
+    if (infoBtn && infoPopover) {
+      infoBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        const willOpen = infoPopover.classList.contains('hidden');
+        infoPopover.classList.toggle('hidden', !willOpen);
+        infoBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
+      document.addEventListener('click', e => {
+        if (!infoPopover.contains(e.target) && !infoBtn.contains(e.target)) closeInfoPopover();
+      });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') closeInfoPopover();
+      });
+    }
+    infoOpenAboutBtn?.addEventListener('click', () => {
+      closeInfoPopover();
+      if (!settingsPanel?.classList.contains('open')) {
+        toggleDrawer(settingsPanel);
+      }
+      SettingsUI.refresh();
+      SettingsUI.openSection?.('about');
+    });
 
     // Annotations drawer
     const annBtn = document.getElementById('annotations-toggle-btn');

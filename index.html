@@ -77,6 +77,10 @@
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06-.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
 
+        <button class="btn btn-glass icon-btn" id="library-info-btn" title="About Lirune Reader" aria-label="About Lirune Reader" aria-expanded="false" aria-controls="library-info-popover">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6"/><circle cx="12" cy="7.5" r=".75" fill="currentColor" stroke="none"/></svg>
+        </button>
+
         <div class="app-theme-switch" id="app-theme-switch" role="radiogroup" aria-label="Application theme mode" data-state="light">
           <span class="app-theme-track" aria-hidden="true">
             <span class="app-theme-thumb"></span>
@@ -105,6 +109,27 @@
         </div>
       </div>
     </nav>
+
+    <!-- Toolbar Info Popover -->
+    <div id="library-info-popover" class="info-popover hidden" role="dialog" aria-modal="false" aria-labelledby="info-popover-title">
+      <div class="info-popover-head">
+        <img src="assets/icon.png" alt="" class="info-popover-icon" aria-hidden="true">
+        <div>
+          <div id="info-popover-title" class="info-popover-title">Lirune Reader</div>
+          <p class="info-popover-tagline">A beautiful home for your books.</p>
+        </div>
+      </div>
+      <div class="info-popover-meta">
+        <div><span>Version</span><strong id="info-popover-version">…</strong></div>
+        <div><span>Created by</span><strong>Vasanth Gajavelly</strong></div>
+        <div><span>Website</span><a href="https://lirune-reader.web.app" target="_blank" rel="noopener noreferrer">Lirune Dev ↗</a></div>
+        <div><span>Licence</span><strong>GNU GPL v3.0</strong></div>
+      </div>
+      <div class="info-popover-actions">
+        <button class="btn btn-secondary btn-sm" id="info-open-about-btn" type="button">Full About</button>
+        <a href="https://lirune-reader.web.app/privacy" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Privacy</a>
+      </div>
+    </div>
 
     <!-- Library Content Scroll Area -->
     <main id="lib-content" class="lib-content">
@@ -149,7 +174,7 @@
 
       <!-- Continue Reading Strip -->
       <section id="continue-section" aria-label="Continue reading">
-        <div class="continue-label">Continue Reading</div>
+        <div class="continue-label library-heading-divider">Continue Reading</div>
         <div id="continue-cards" class="continue-cards">
           <div id="continue-card" class="continue-card" tabindex="0" role="button" aria-label="Continue reading current book">
             <!-- Dynamically filled by library.js -->
@@ -158,7 +183,7 @@
       </section>
 
       <!-- Library Section Header -->
-      <div id="lib-header">
+      <div id="lib-header" class="library-heading-divider">
         <div class="lib-title-group">
           <h1 class="lib-title">My Library</h1>
           <span class="lib-count" id="book-count">0 books</span>
@@ -285,7 +310,7 @@
           </button>
 
           <button class="btn btn-glass icon-btn hidden" id="sign-pdf-btn" title="Sign PDF" aria-label="Sign PDF">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="m14.5 3.5 3 3L11 13H8v-3l6.5-6.5Z"/></svg>
           </button>
 
           <!-- Bookmark Current Page -->
@@ -668,18 +693,18 @@
         </div>
         <div class="setting-row setting-control-row">
           <div class="setting-label">Active profile<span>Switch or manage reading configurations</span></div>
-          <div class="profile-control-cluster" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
-            <select id="reading-profile-select" aria-label="Reading profile" class="glass-select" style="min-width:130px; padding:6px 10px; border-radius:var(--radius-sm); border:1px solid var(--border-soft); background:var(--surface-input); color:var(--text-main);">
+          <div class="profile-control-cluster">
+            <select id="reading-profile-select" aria-label="Reading profile" class="glass-select">
               <option value="default">Default</option>
               <option value="compact">Compact</option>
               <option value="night">Night Focus</option>
               <option value="legibility">High Legibility</option>
             </select>
-            <button class="btn btn-ghost" id="save-profile-btn" type="button" style="font-size:12px; padding:6px 10px; border-radius:var(--radius-sm);">Save Profile</button>
-            <button class="btn btn-ghost" id="delete-profile-btn" type="button" style="font-size:12px; padding:6px 10px; border-radius:var(--radius-sm);">Delete Profile</button>
+            <button class="btn btn-ghost btn-sm" id="save-profile-btn" type="button">Save Profile</button>
+            <button class="btn btn-ghost btn-sm" id="delete-profile-btn" type="button">Delete Profile</button>
           </div>
         </div>
-        <div class="setting-row" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-soft);">
+        <div class="setting-row profile-override-row">
           <div class="setting-label">Book override<span>Save reading preferences for this book only</span></div>
           <button class="setting-switch" id="fs-per-book-override" type="button" role="switch" aria-checked="false" aria-label="Save reading preferences for this book only">
             <span class="setting-switch-thumb"></span>
@@ -734,7 +759,7 @@
           </button>
         </div>
         <div class="font-import-row">
-          <button class="secondary-btn" id="import-custom-font" type="button">Import font</button>
+          <button class="btn btn-secondary btn-sm" id="import-custom-font" type="button">Import font</button>
           <input id="custom-font-input" type="file" accept=".ttf,.otf,.woff2,font/ttf,font/otf,font/woff2" hidden>
           <span class="setting-hint">Stored locally on this device; TTF, OTF, or WOFF2, up to 8 MB.</span>
         </div>
@@ -985,13 +1010,54 @@
               <div class="about-meta">
                 <div><span>Version</span><strong id="about-version">…</strong></div>
                 <div><span>Created by</span><strong>Vasanth Gajavelly</strong></div>
-                <div><span>Website</span><a href="https://lirune-reader.web.app" target="_blank" rel="noopener noreferrer" id="about-website-link">lirune-reader.web.app ↗</a></div>
+                <div><span>Website</span><a href="https://lirune-reader.web.app" target="_blank" rel="noopener noreferrer" id="about-website-link">Lirune Dev ↗</a></div>
                 <div><span>Licence</span><strong>GNU GPL v3.0</strong></div>
               </div>
               <p class="about-copy">Your books, reading progress and annotations stay on your device.</p>
               <div class="about-actions">
                 <a href="https://buymeacoffee.com/vasanthgajavelly" target="_blank" rel="noopener noreferrer" class="btn btn-glow" aria-label="Support Lirune Reader on Buy Me a Coffee"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v2M14 3v2M5 8h14l-1.2 10.1A3.3 3.3 0 0 1 14.5 21h-5a3.3 3.3 0 0 1-3.3-2.9L5 8Z"/><path d="M19 10h1a2 2 0 0 1 0 4h-1M8 11v4M12 11v4M16 11v4"/></svg>Buy Me a Coffee</a>
-                <a href="https://lirune-reader.web.app/privacy" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">Privacy Policy</a>
+                <a href="https://lirune-reader.web.app/privacy" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Privacy Policy</a>
+              </div>
+            </section>
+
+            <section class="settings-group about-section-card" aria-labelledby="about-overview-title">
+              <div class="setting-section-title" id="about-overview-title">About Lirune Reader</div>
+              <p class="about-copy">Lirune Reader is a calm, offline-first reading space built by Lirune Dev for long-form books, comics, PDFs, and everyday documents—without accounts, tracking, or distractions.</p>
+            </section>
+
+            <section class="settings-group about-section-card" aria-labelledby="about-capabilities-title">
+              <div class="setting-section-title" id="about-capabilities-title">What you can do</div>
+              <ul class="about-feature-list">
+                <li>Read supported ebooks, PDFs, comics, spreadsheets, presentations, and documents in one personal library.</li>
+                <li>Open ZIP, RAR, and 7z archives as virtual folders and read supported entries without unpacking whole archives.</li>
+                <li>Customize themes, typefaces, spacing, margins, and reusable reading profiles across Light and Dark modes.</li>
+                <li>Navigate chapters, browse tables of contents, search supported text, and track reading progress and statistics.</li>
+                <li>Keep bookmarks, highlights, notes, and local PDF visual signature copies stored safely on your device.</li>
+              </ul>
+            </section>
+
+            <div class="about-two-col">
+              <section class="settings-group about-section-card" aria-labelledby="about-design-title">
+                <div class="setting-section-title" id="about-design-title">Designed for reading</div>
+                <p class="about-copy">Everything stays local on this device: no sign-in walls, no reading telemetry, and full portable backup and restore whenever you move computers.</p>
+              </section>
+              <section class="settings-group about-section-card" aria-labelledby="about-platforms-title">
+                <div class="setting-section-title" id="about-platforms-title">Supported platforms</div>
+                <div class="about-platform-chips">
+                  <span class="about-platform-chip">Windows 10 / 11</span>
+                  <span class="about-platform-chip">Android 7.0+</span>
+                </div>
+                <p class="about-copy">Built for Windows desktop reading workflows and Android phones and tablets.</p>
+              </section>
+            </div>
+
+            <section class="settings-group about-section-card" aria-labelledby="about-links-title">
+              <div class="setting-section-title" id="about-links-title">Useful links</div>
+              <div class="about-links-grid">
+                <a href="https://lirune-reader.web.app" target="_blank" rel="noopener noreferrer" class="about-link-tile"><span>Lirune Dev Website</span><small>Product home &amp; downloads ↗</small></a>
+                <a href="https://github.com/vasanthgajavelly5-sys/Lirune" target="_blank" rel="noopener noreferrer" class="about-link-tile"><span>GitHub Repository</span><small>Source code &amp; releases ↗</small></a>
+                <a href="https://lirune-reader.web.app/changelog" target="_blank" rel="noopener noreferrer" class="about-link-tile"><span>Release Notes</span><small>Changelog &amp; updates ↗</small></a>
+                <a href="https://lirune-reader.web.app/licenses" target="_blank" rel="noopener noreferrer" class="about-link-tile"><span>Open-Source Licences</span><small>GPL-3.0 &amp; attributions ↗</small></a>
               </div>
             </section>
           </section>
@@ -1027,7 +1093,7 @@
       <div class="modal-header">
         <div>
           <h2 id="import-title">Add to Lirune Reader</h2>
-          <p class="modal-subtitle">Choose files or a folder to import books.</p>
+          <p class="modal-subtitle">Choose files or a folder to add books or archives.</p>
         </div>
         <button class="btn btn-glass icon-btn" id="close-import-btn" aria-label="Close import chooser">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1045,7 +1111,7 @@
           </div>
           <div class="import-option-text">
             <strong>Files</strong>
-            <small>Choose individual books from your PC</small>
+            <small>Choose books or archive files from your PC</small>
           </div>
         </button>
         <button class="import-option" id="import-folder-btn">
@@ -1056,32 +1122,7 @@
           </div>
           <div class="import-option-text">
             <strong>Folder</strong>
-            <small>Recursively scan and import a directory</small>
-          </div>
-        </button>
-        <button class="import-option" id="direct-open-file-btn">
-          <div class="import-option-icon" aria-hidden="true">
-            <svg class="import-svg-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
-              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
-            </svg>
-          </div>
-          <div class="import-option-text">
-            <strong>Open Directly</strong>
-            <small>Read a book from disk without importing into Library</small>
-          </div>
-        </button>
-        <button class="import-option" id="import-archive-btn">
-          <div class="import-option-icon" aria-hidden="true">
-            <svg class="import-svg-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="21 8 21 21 3 21 3 8"/>
-              <rect x="1" y="3" width="22" height="5"/>
-              <line x1="10" y1="12" x2="14" y2="12"/>
-            </svg>
-          </div>
-          <div class="import-option-text">
-            <strong>Archive</strong>
-            <small>Inspect and select books inside .zip, .7z</small>
+            <small>Scan a folder for books and archives</small>
           </div>
         </button>
       </div>
@@ -1131,7 +1172,13 @@
             <label>Series number<input id="details-edit-series-index" type="number" min="0" step="any"></label>
             <label>Custom tags<input id="details-edit-tags" type="text" maxlength="2000" placeholder="Separate tags with commas"></label>
             <label>Description<textarea id="details-edit-description" maxlength="5000" rows="4"></textarea></label>
-            <label>Cover image<input id="details-edit-cover" type="file" accept="image/*"></label>
+            <label>Cover image
+              <span class="file-picker-row">
+                <button class="btn btn-secondary btn-sm" id="details-edit-cover-btn" type="button">Choose cover image</button>
+                <span class="file-picker-name" id="details-edit-cover-name">No image selected</span>
+              </span>
+              <input id="details-edit-cover" type="file" accept="image/*" hidden>
+            </label>
           </div>
           <div class="book-details-meta">
             <div class="detail-kv">
@@ -1318,33 +1365,30 @@
     </div>
   </div>
 
-  <!-- Archive Inspection & Selective Import Modal -->
+  <!-- Virtual Archive Folder Browser Modal -->
   <div id="archive-import-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="archive-modal-title">
     <div class="modal-box archive-modal-box">
       <div class="modal-header">
         <div class="archive-modal-header-text">
-          <h2 id="archive-modal-title">Import Books from Archive</h2>
-          <p id="archive-modal-subtitle" class="modal-subtitle">Found books inside archive</p>
+          <h2 id="archive-modal-title">Archive Folder</h2>
+          <p id="archive-modal-subtitle" class="modal-subtitle">Browse and read books inside archive</p>
         </div>
-        <button class="btn btn-glass icon-btn modal-close-btn" id="close-archive-modal-btn" type="button" aria-label="Close archive chooser">
+        <button class="btn btn-glass icon-btn modal-close-btn" id="close-archive-modal-btn" type="button" aria-label="Close archive folder">
           <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
       <div class="archive-modal-toolbar">
-        <label class="archive-select-all-label">
-          <input type="checkbox" id="archive-select-all-cb" checked>
-          <span>Select all books</span>
-        </label>
-        <span id="archive-selection-count" class="archive-selection-count">0 books selected</span>
+        <div id="archive-breadcrumbs" class="archive-breadcrumbs" role="navigation" aria-label="Archive folder path"></div>
+        <span id="archive-selection-count" class="archive-selection-count">0 items</span>
       </div>
+      <div id="archive-state-banner" class="archive-state-banner hidden" role="status"></div>
       <div id="archive-book-list" class="archive-book-list" role="list">
         <!-- populated dynamically -->
       </div>
       <div class="modal-footer archive-modal-footer">
-        <button class="btn btn-ghost" id="cancel-archive-import-btn" type="button">Cancel</button>
+        <button class="btn btn-secondary hidden" id="archive-load-more-btn" type="button">Load more entries</button>
         <div class="archive-footer-actions">
-          <button class="btn btn-secondary" id="import-all-archive-btn" type="button">Import All</button>
-          <button class="btn btn-primary" id="import-selected-archive-btn" type="button">Import Selected</button>
+          <button class="btn btn-ghost" id="cancel-archive-import-btn" type="button">Close</button>
         </div>
       </div>
     </div>
@@ -1421,36 +1465,61 @@
         </button>
       </div>
       <div class="modal-body pdf-sign-body">
-        <div class="pdf-sign-tabs" role="tablist" aria-label="Signature method">
-          <button class="btn btn-ghost pdf-sign-tab active" id="pdf-sign-draw-tab" type="button" role="tab" aria-selected="true">Draw</button>
-          <button class="btn btn-ghost pdf-sign-tab" id="pdf-sign-image-tab" type="button" role="tab" aria-selected="false">Image</button>
-        </div>
-        <div id="pdf-sign-draw-pane">
-          <canvas id="pdf-sign-canvas" class="pdf-sign-canvas" width="560" height="220" aria-label="Draw your signature"></canvas>
-          <div class="pdf-sign-actions">
-            <button class="btn btn-ghost btn-sm" id="pdf-sign-undo-btn" type="button">Undo</button>
-            <button class="btn btn-ghost btn-sm" id="pdf-sign-clear-btn" type="button">Clear</button>
+        <div id="pdf-sign-edit-step" class="pdf-sign-edit-step">
+          <div class="pdf-sign-create-col">
+            <div class="pdf-sign-tabs" role="tablist" aria-label="Signature method">
+              <button class="btn btn-ghost btn-sm pdf-sign-tab active" id="pdf-sign-draw-tab" type="button" role="tab" aria-selected="true">Draw</button>
+              <button class="btn btn-ghost btn-sm pdf-sign-tab" id="pdf-sign-image-tab" type="button" role="tab" aria-selected="false">Image</button>
+            </div>
+            <div id="pdf-sign-draw-pane">
+              <canvas id="pdf-sign-canvas" class="pdf-sign-canvas" width="560" height="220" aria-label="Draw your signature"></canvas>
+              <div class="pdf-sign-actions">
+                <button class="btn btn-secondary btn-sm" id="pdf-sign-undo-btn" type="button">Undo</button>
+                <button class="btn btn-ghost btn-sm" id="pdf-sign-clear-btn" type="button">Clear</button>
+              </div>
+            </div>
+            <div id="pdf-sign-image-pane" class="hidden">
+              <input id="pdf-sign-image-input" type="file" accept="image/png,image/jpeg" hidden>
+              <button class="btn btn-secondary btn-sm" id="pdf-sign-image-btn" type="button">Choose signature image</button>
+              <canvas id="pdf-sign-image-preview" class="pdf-sign-canvas hidden" width="560" height="220" aria-label="Signature image preview"></canvas>
+            </div>
+          </div>
+          <div class="pdf-sign-preview-col">
+            <div class="pdf-sign-stage-header">
+              <span>Live Page Preview</span>
+              <small id="pdf-sign-page-status">Page 1</small>
+            </div>
+            <div id="pdf-sign-stage" class="pdf-sign-stage" aria-label="Drag to position signature on PDF page">
+              <canvas id="pdf-sign-page-preview" class="pdf-sign-page-preview" width="210" height="280"></canvas>
+              <div id="pdf-sign-stage-box" class="pdf-sign-stage-box" title="Drag signature">
+                <img id="pdf-sign-stage-img" class="pdf-sign-stage-img hidden" alt="">
+                <span id="pdf-sign-stage-label">Signature</span>
+              </div>
+            </div>
+          </div>
+          <div class="pdf-sign-placement">
+            <label>Page <input id="pdf-sign-page" type="number" min="1" value="1"></label>
+            <label><span>Width <strong id="pdf-sign-width-val">180px</strong></span><input id="pdf-sign-width" class="glass-slider" type="range" min="60" max="360" value="180"></label>
+            <label><span>X position <strong id="pdf-sign-x-val">50%</strong></span><input id="pdf-sign-x" class="glass-slider" type="range" min="0" max="100" value="50"></label>
+            <label><span>Y position <strong id="pdf-sign-y-val">80%</strong></span><input id="pdf-sign-y" class="glass-slider" type="range" min="0" max="100" value="80"></label>
           </div>
         </div>
-        <div id="pdf-sign-image-pane" class="hidden">
-          <input id="pdf-sign-image-input" type="file" accept="image/png,image/jpeg" hidden>
-          <button class="btn btn-glass" id="pdf-sign-image-btn" type="button">Choose signature image</button>
-          <canvas id="pdf-sign-image-preview" class="pdf-sign-canvas hidden" width="560" height="220" aria-label="Signature image preview"></canvas>
-        </div>
-        <div id="pdf-sign-stage" class="pdf-sign-stage" aria-label="Drag to position signature on page">
-          <div id="pdf-sign-stage-box" class="pdf-sign-stage-box" title="Drag signature">Signature</div>
-        </div>
-        <div class="pdf-sign-placement">
-          <label>Page <input id="pdf-sign-page" type="number" min="1" value="1"></label>
-          <label>Width (px) <input id="pdf-sign-width" type="range" min="60" max="360" value="180"></label>
-          <label>X (%) <input id="pdf-sign-x" type="range" min="0" max="100" value="50"></label>
-          <label>Y (%) <input id="pdf-sign-y" type="range" min="0" max="100" value="80"></label>
+        <div id="pdf-sign-review-step" class="pdf-sign-review-step hidden">
+          <div class="pdf-sign-review-head">
+            <strong>Review Signed PDF</strong>
+            <span id="pdf-sign-review-meta">Rendered preview of the signed output page.</span>
+          </div>
+          <div class="pdf-sign-review-frame">
+            <canvas id="pdf-sign-review-canvas" class="pdf-sign-review-canvas" width="320" height="420"></canvas>
+          </div>
         </div>
         <p class="pdf-sign-disclosure">Visible electronic signature image added locally to a new copy (not a cryptographic certificate).</p>
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost" id="pdf-sign-cancel-btn" type="button">Cancel</button>
-        <button class="btn btn-accent" id="pdf-sign-confirm-btn" type="button">Save signed copy</button>
+        <button class="btn btn-ghost hidden" id="pdf-sign-back-btn" type="button">Back to edit</button>
+        <button class="btn btn-accent" id="pdf-sign-apply-btn" type="button">Apply &amp; preview</button>
+        <button class="btn btn-accent hidden" id="pdf-sign-confirm-btn" type="button">Save signed copy</button>
       </div>
     </div>
   </div>

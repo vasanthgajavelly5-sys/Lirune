@@ -64,6 +64,12 @@ const desktopApi = {
   openArchiveDialog: () => ipcRenderer.invoke('dialog:open-archive'),
   inspectArchive: (filePathOrDescriptor) => ipcRenderer.invoke('archive:inspect', filePathOrDescriptor),
   extractArchiveFiles: (options) => ipcRenderer.invoke('archive:extract', options),
+  importManagedArchive: (options) => ipcRenderer.invoke('archive:import-managed', options),
+  listManagedArchiveEntries: (options) => ipcRenderer.invoke('archive:list-entries', options),
+  extractArchiveEntryTemp: (options) => ipcRenderer.invoke('archive:extract-entry-temp', options),
+  readArchiveTempFile: (tempPath) => ipcRenderer.invoke('archive:read-temp-file', tempPath),
+  cleanupArchiveTemp: (tempPath) => ipcRenderer.invoke('archive:cleanup-temp', tempPath),
+  deleteManagedArchive: (storageId) => ipcRenderer.invoke('archive:delete-managed', storageId),
   onNativeFullscreenChanged: (callback) => {
     ipcRenderer.on('native-fullscreen-changed', (_event, isFullscreen) => callback(Boolean(isFullscreen)));
   }

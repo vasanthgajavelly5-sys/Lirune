@@ -109,6 +109,10 @@ describe('Mobile PDF Signing & Build/UI Parity', () => {
     assert.equal(isAllowedLiruneUrl('http://lirune-reader.web.app/', '/'), false);
     assert.equal(isAllowedLiruneUrl('javascript:alert(1)', '/'), false);
     assert.ok(aboutSrc.includes('GNU General Public License v3.0'));
+    assert.ok(aboutSrc.includes('About Lirune Reader'));
+    assert.ok(aboutSrc.includes('What you can do'));
+    assert.ok(aboutSrc.includes('Designed for reading'));
+    assert.ok(aboutSrc.includes('Supported platforms'));
     assert.equal(aboutSrc.includes('noticesButton'), false);
 
     const storeSrc = fs.readFileSync(path.join(mobileRoot, 'state/readerStore.ts'), 'utf8');
@@ -125,8 +129,57 @@ describe('Mobile PDF Signing & Build/UI Parity', () => {
 
     const pdfReaderSrc = fs.readFileSync(path.join(mobileRoot, 'components/reader/PdfReaderView.tsx'), 'utf8');
     assert.ok(pdfReaderSrc.includes('PdfSigningModal'));
+    assert.ok(pdfReaderSrc.includes('Sign PDF'));
+
+    const signingModalSrc = fs.readFileSync(path.join(mobileRoot, 'components/reader/PdfSigningModal.tsx'), 'utf8');
+    assert.ok(signingModalSrc.includes('handleApplyAndPreview'));
+    assert.ok(signingModalSrc.includes('Review Signed PDF'));
+
+    const homeSrc = fs.readFileSync(path.join(mobileRoot, 'app/(tabs)/index.tsx'), 'utf8');
+    assert.ok(homeSrc.includes('continueBooks'));
+    assert.ok(homeSrc.includes('.slice(0, 2)'));
+    assert.ok(homeSrc.includes('information-circle-outline'));
+    assert.ok(homeSrc.includes('Lirune Dev'));
+
+    const settingsSrc = fs.readFileSync(path.join(mobileRoot, 'app/(tabs)/settings.tsx'), 'utf8');
+    assert.ok(settingsSrc.includes('Reading Statistics'));
+    assert.ok(settingsSrc.includes('readingDailyTotals'));
 
     const noticesSrc = fs.readFileSync(path.join(mobileRoot, 'services/compliance/thirdPartyNotices.ts'), 'utf8');
     assert.ok(noticesSrc.includes('pdf-lib'));
+
+    const dividerSrc = fs.readFileSync(path.join(mobileRoot, 'components/LiruneHeadingDivider.tsx'), 'utf8');
+    assert.ok(dividerSrc.includes('LiruneHeadingDivider'));
+    const ingestorKt = fs.readFileSync(
+      path.join(mobileRoot, 'android/app/src/main/java/com/lirune/reader/storage/Ingestor.kt'),
+      'utf8'
+    );
+    const dosIdx = ingestorKt.indexOf('DigestOutputStream(fos, md).use');
+    const syncIdx = ingestorKt.indexOf('fos.fd.sync()');
+    const fosRenameIdx = ingestorKt.indexOf('if (!partFile.renameTo(finalFile))');
+    assert.ok(dosIdx !== -1 && syncIdx > dosIdx && syncIdx < fosRenameIdx, 'Ingestor must call fos.fd.sync() before closing streams');
+    assert.ok(ingestorKt.includes('SyncFailedException'), 'Ingestor must guard fsync on virtual filesystems');
+    assert.ok(ingestorKt.includes('pathOrUri = "file://${finalFile.absolutePath}"'), 'Ingestor managed pathOrUri must use file:// scheme for Expo FileSystem');
+    const pluginIngestorKt = fs.readFileSync(
+      path.join(mobileRoot, 'plugins/native/lirune-storage/Ingestor.kt'),
+      'utf8'
+    );
+    assert.equal(pluginIngestorKt, ingestorKt, 'Expo config plugin Ingestor.kt must stay synced with android Ingestor.kt');
+    const sourceResolverTs = fs.readFileSync(path.join(mobileRoot, 'services/storage/SourceResolver.ts'), 'utf8');
+    assert.ok(sourceResolverTs.includes('toFileUri('), 'SourceResolver must normalize POSIX paths via toFileUri');
+    const dividerUses = homeSrc.match(/<LiruneHeadingDivider\b/g) || [];
+    assert.equal(dividerUses.length, 2, 'Only Continue reading and My Library render LiruneHeadingDivider');
+    assert.ok(homeSrc.includes('testID="divider-continue-reading"'));
+    assert.ok(homeSrc.includes('testID="divider-my-library"'));
+    const otherScreens = [
+      'app/folders/index.tsx',
+      'app/(tabs)/settings.tsx',
+      'app/(tabs)/collections.tsx',
+      'app/(tabs)/about.tsx',
+    ];
+    for (const rel of otherScreens) {
+      const src = fs.readFileSync(path.join(mobileRoot, rel), 'utf8');
+      assert.equal(src.includes('LiruneHeadingDivider'), false, `${rel} must not use LiruneHeadingDivider`);
+    }
   });
 });

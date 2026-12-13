@@ -65,6 +65,13 @@ data class ArchiveInfo(
     )
 }
 
+data class TempExtractResult(
+    val tempPath: String,
+    val size: Long,
+    val format: String,
+    val name: String
+)
+
 interface ArchiveReader : AutoCloseable {
     fun open(password: String? = null, encoding: String? = null): ArchiveInfo
     fun list(virtualPath: String, offset: Int, limit: Int): List<ArchiveEntryItem>
@@ -232,6 +239,63 @@ class ArchiveBrowser(
             existingSha256List = existingSha256List,
             jobId = jobId
         )
+    }
+
+    suspend fun extractEntryToTemp(
+        handleId: String,
+        entryPath: String
+    ): TempExtractResult = withContext(Dispatchers.IO) {
+        val session = getSession(handleId)
+        val cleanName = File(entryPath).name.replace(Regex("[<>:\"/\\\\|?*\\x00-\\x1F]"), "_").ifBlank { "book" }
+        val sniff = session.reader.sniffEntry(entryPath)
+        if (sniff.kind != "book") {
+            throw UnsupportedOperationException("Unsupported: Cannot open ${sniff.kind} entry (${sniff.reason})")
+        }
+        val format = if (sniff.format.isNotBlank() && sniff.format != "unknown") sniff.format else getExt(cleanName)
+        val tempRoot = File(context.cacheDir, "archive_temp")
+        val sessionDir = File(tempRoot, UUID.randomUUID().toString())
+        sessionDir.mkdirs()
+        val destFile = File(sessionDir, cleanName)
+        var totalBytes = 0L
+        val maxEntryBytes = 256L * 1024L * 1024L
+        try {
+            session.reader.openEntry(entryPath).use { input ->
+                FileOutputStream(destFile).use { output ->
+                    val buffer = ByteArray(8192)
+                    var read: Int
+                    while (input.read(buffer).also { read = it } != -1) {
+                        totalBytes += read
+                        if (totalBytes > maxEntryBytes) {
+                            throw SecurityException("Extracted entry exceeds 256 MB size limit")
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                    output.flush()
+                }
+            }
+            TempExtractResult(
+                tempPath = destFile.absolutePath,
+                size = totalBytes,
+                format = format,
+                name = cleanName
+            )
+        } catch (e: Exception) {
+            try { destFile.delete() } catch (_: Exception) {}
+            try { sessionDir.delete() } catch (_: Exception) {}
+            throw e
+        }
+    }
+
+    fun cleanupTempFile(tempPath: String): Boolean {
+        val tempRoot = File(context.cacheDir, "archive_temp").canonicalFile
+        val target = File(tempPath).canonicalFile
+        if (!target.path.startsWith(tempRoot.path + File.separator)) return false
+        val deleted = target.delete()
+        val parent = target.parentFile
+        if (parent != null && parent.canonicalPath != tempRoot.canonicalPath && parent.listFiles().isNullOrEmpty()) {
+            parent.delete()
+        }
+        return deleted
     }
 
     fun closeArchive(handleId: String): Boolean {

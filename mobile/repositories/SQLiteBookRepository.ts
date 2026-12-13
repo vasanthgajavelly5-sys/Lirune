@@ -5,6 +5,7 @@
 
 import { Platform } from 'react-native';
 import {
+  ArchiveContainer,
   Book,
   Collection,
   Bookmark,
@@ -24,6 +25,13 @@ const BACKUP_PREFERENCE_KEYS = new Set([
   'appTheme', 'readerTheme', 'accentColor', 'readerSettings', 'libraryView',
   'appPrefs', 'readingProfiles', 'accessibility', 'bookOverrides', 'savedVocabulary',
 ]);
+
+function parseArchiveVirtualBookId(bookId: string): { archiveId: string; hash: string } | null {
+  if (typeof bookId !== 'string' || !bookId.startsWith('archbook::')) return null;
+  const parts = bookId.split('::');
+  if (parts.length < 3 || !parts[1]) return null;
+  return { archiveId: parts[1], hash: parts[2] };
+}
 
 function sanitizeBackupBook(raw: any): Book | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.id !== 'string' ||
@@ -526,6 +534,21 @@ export class SQLiteBookRepository implements BookRepository {
     const db = await getDatabase();
     if (!db) return [];
     try {
+      if (parseArchiveVirtualBookId(bookId)) {
+        const rows = await db.getAllAsync<any>(
+          `SELECT id, virtualBookId as bookId, cfi, chapter, note as previewText, dateCreated
+           FROM archive_annotations WHERE virtualBookId = ? AND kind = 'bookmark' ORDER BY dateCreated DESC`,
+          [bookId]
+        );
+        return rows.map((r) => ({
+          id: r.id,
+          bookId: r.bookId,
+          cfi: r.cfi,
+          chapter: r.chapter || 'Chapter',
+          previewText: r.previewText || undefined,
+          dateCreated: r.dateCreated,
+        }));
+      }
       const rows = await db.getAllAsync<BookmarkRow>(
         'SELECT * FROM bookmarks WHERE bookId = ? ORDER BY dateCreated DESC',
         [bookId]
@@ -583,6 +606,25 @@ export class SQLiteBookRepository implements BookRepository {
     const db = await getDatabase();
     if (!db) return;
     try {
+      const archMeta = parseArchiveVirtualBookId(bookmark.bookId);
+      if (archMeta) {
+        await db.runAsync(
+          `INSERT OR REPLACE INTO archive_annotations
+           (id, virtualBookId, archiveId, kind, cfi, text, color, note, chapter, dateCreated, dateModified)
+           VALUES (?, ?, ?, 'bookmark', ?, NULL, NULL, ?, ?, ?, ?)`,
+          [
+            bookmark.id,
+            bookmark.bookId,
+            archMeta.archiveId,
+            bookmark.cfi,
+            bookmark.previewText || null,
+            bookmark.chapter,
+            bookmark.dateCreated,
+            bookmark.dateCreated,
+          ]
+        );
+        return;
+      }
       await db.runAsync(
         `INSERT OR REPLACE INTO bookmarks (id, bookId, cfi, chapter, previewText, dateCreated)
          VALUES (?, ?, ?, ?, ?, ?)`,
@@ -610,6 +652,7 @@ export class SQLiteBookRepository implements BookRepository {
     if (!db) return;
     try {
       await db.runAsync('DELETE FROM bookmarks WHERE id = ?', [id]);
+      await db.runAsync('DELETE FROM archive_annotations WHERE id = ?', [id]);
     } catch (err) {
       logger.error(TAG, `Error removing bookmark ${id}`, err);
       throw err;
@@ -627,6 +670,23 @@ export class SQLiteBookRepository implements BookRepository {
     const db = await getDatabase();
     if (!db) return [];
     try {
+      if (parseArchiveVirtualBookId(bookId)) {
+        const rows = await db.getAllAsync<any>(
+          `SELECT id, virtualBookId as bookId, cfi as cfiRange, text, color, note, chapter, dateCreated
+           FROM archive_annotations WHERE virtualBookId = ? AND kind = 'highlight' ORDER BY dateCreated DESC`,
+          [bookId]
+        );
+        return rows.map((r) => ({
+          id: r.id,
+          bookId: r.bookId,
+          cfiRange: r.cfiRange,
+          text: r.text || '',
+          color: r.color || '#FFEB3B',
+          note: r.note || undefined,
+          chapter: r.chapter || undefined,
+          dateCreated: r.dateCreated,
+        }));
+      }
       const rows = await db.getAllAsync<HighlightRow>(
         'SELECT * FROM highlights WHERE bookId = ? ORDER BY dateCreated DESC',
         [bookId]
@@ -691,6 +751,27 @@ export class SQLiteBookRepository implements BookRepository {
     const db = await getDatabase();
     if (!db) return;
     try {
+      const archMeta = parseArchiveVirtualBookId(highlight.bookId);
+      if (archMeta) {
+        await db.runAsync(
+          `INSERT OR REPLACE INTO archive_annotations
+           (id, virtualBookId, archiveId, kind, cfi, text, color, note, chapter, dateCreated, dateModified)
+           VALUES (?, ?, ?, 'highlight', ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            highlight.id,
+            highlight.bookId,
+            archMeta.archiveId,
+            highlight.cfiRange,
+            highlight.text,
+            highlight.color,
+            highlight.note || null,
+            highlight.chapter || null,
+            highlight.dateCreated,
+            highlight.dateCreated,
+          ]
+        );
+        return;
+      }
       await db.runAsync(
         `INSERT OR REPLACE INTO highlights (id, bookId, cfiRange, text, color, note, chapter, dateCreated)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -718,6 +799,7 @@ export class SQLiteBookRepository implements BookRepository {
     if (!db) return;
     try {
       await db.runAsync('DELETE FROM highlights WHERE id = ?', [id]);
+      await db.runAsync('DELETE FROM archive_annotations WHERE id = ?', [id]);
     } catch (err) {
       logger.error(TAG, `Error removing highlight ${id}`, err);
       throw err;
@@ -735,6 +817,22 @@ export class SQLiteBookRepository implements BookRepository {
     const db = await getDatabase();
     if (!db) return [];
     try {
+      if (parseArchiveVirtualBookId(bookId)) {
+        const rows = await db.getAllAsync<any>(
+          `SELECT id, virtualBookId as bookId, cfi, text, chapter, dateCreated, dateModified
+           FROM archive_annotations WHERE virtualBookId = ? AND kind = 'note' ORDER BY dateCreated DESC`,
+          [bookId]
+        );
+        return rows.map((r) => ({
+          id: r.id,
+          bookId: r.bookId,
+          cfi: r.cfi,
+          text: r.text || '',
+          chapter: r.chapter || undefined,
+          dateCreated: r.dateCreated,
+          dateModified: r.dateModified,
+        }));
+      }
       const rows = await db.getAllAsync<NoteRow>(
         'SELECT * FROM notes WHERE bookId = ? ORDER BY dateCreated DESC',
         [bookId]
@@ -791,6 +889,25 @@ export class SQLiteBookRepository implements BookRepository {
     const db = await getDatabase();
     if (!db) return;
     try {
+      const archMeta = parseArchiveVirtualBookId(note.bookId);
+      if (archMeta) {
+        await db.runAsync(
+          `INSERT OR REPLACE INTO archive_annotations
+           (id, virtualBookId, archiveId, kind, cfi, text, color, note, chapter, dateCreated, dateModified)
+           VALUES (?, ?, ?, 'note', ?, ?, NULL, NULL, ?, ?, ?)`,
+          [
+            note.id,
+            note.bookId,
+            archMeta.archiveId,
+            note.cfi,
+            note.text,
+            note.chapter || null,
+            note.dateCreated,
+            note.dateModified,
+          ]
+        );
+        return;
+      }
       await db.runAsync(
         `INSERT OR REPLACE INTO notes (id, bookId, cfi, text, chapter, dateCreated, dateModified)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -821,6 +938,7 @@ export class SQLiteBookRepository implements BookRepository {
     if (!db) return;
     try {
       await db.runAsync('DELETE FROM notes WHERE id = ?', [id]);
+      await db.runAsync('DELETE FROM archive_annotations WHERE id = ?', [id]);
     } catch (err) {
       logger.error(TAG, `Error removing note ${id}`, err);
       throw err;
@@ -838,6 +956,21 @@ export class SQLiteBookRepository implements BookRepository {
     const db = await getDatabase();
     if (!db) return null;
     try {
+      if (parseArchiveVirtualBookId(bookId)) {
+        const row = await db.getFirstAsync<any>(
+          'SELECT virtualBookId as bookId, cfi, chapter, progressPercent, timeSpent, lastRead FROM archive_reading_progress WHERE virtualBookId = ?',
+          [bookId]
+        );
+        if (!row) return null;
+        return {
+          bookId: row.bookId,
+          cfi: row.cfi,
+          chapter: row.chapter || 'Chapter',
+          progressPercent: row.progressPercent || 0,
+          timeSpent: row.timeSpent || 0,
+          lastRead: row.lastRead,
+        };
+      }
       const row = await db.getFirstAsync<ProgressRow>(
         'SELECT * FROM reading_progress WHERE bookId = ?',
         [bookId]
@@ -869,6 +1002,23 @@ export class SQLiteBookRepository implements BookRepository {
     const db = await getDatabase();
     if (!db) return;
     try {
+      const archMeta = parseArchiveVirtualBookId(progress.bookId);
+      if (archMeta) {
+        await db.runAsync(
+          `UPDATE archive_reading_progress
+           SET cfi = ?, chapter = ?, progressPercent = ?, timeSpent = ?, lastRead = ?
+           WHERE virtualBookId = ?`,
+          [
+            progress.cfi,
+            progress.chapter,
+            progress.progressPercent,
+            progress.timeSpent,
+            progress.lastRead,
+            progress.bookId,
+          ]
+        );
+        return;
+      }
       await db.runAsync(
         `INSERT OR REPLACE INTO reading_progress (bookId, cfi, chapter, progressPercent, timeSpent, lastRead)
          VALUES (?, ?, ?, ?, ?, ?)`,
@@ -1128,6 +1278,84 @@ export class SQLiteBookRepository implements BookRepository {
     }
   }
 
+  // ================= ARCHIVE CONTAINERS =================
+
+  async getArchives(): Promise<ArchiveContainer[]> {
+    if (Platform.OS === 'web') return [];
+    const db = await getDatabase();
+    if (!db) return [];
+    try {
+      return await db.getAllAsync<ArchiveContainer>('SELECT * FROM archives ORDER BY dateAdded DESC');
+    } catch (err) {
+      logger.error(TAG, 'Error getting archives', err);
+      return [];
+    }
+  }
+
+  async getArchive(id: string): Promise<ArchiveContainer | null> {
+    if (Platform.OS === 'web') return null;
+    const db = await getDatabase();
+    if (!db) return null;
+    try {
+      return (await db.getFirstAsync<ArchiveContainer>('SELECT * FROM archives WHERE id = ?', [id])) || null;
+    } catch (err) {
+      logger.error(TAG, `Error getting archive ${id}`, err);
+      return null;
+    }
+  }
+
+  async saveArchive(archive: ArchiveContainer): Promise<void> {
+    if (Platform.OS === 'web') return;
+    const db = await getDatabase();
+    if (!db) return;
+    await db.runAsync(
+      `INSERT OR REPLACE INTO archives
+       (id, name, originalName, format, managedUri, sourceUri, sizeBytes, fingerprint, entryCount, supportedBookCount, availability, dateAdded, lastOpenedDate)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        archive.id,
+        archive.name,
+        archive.originalName,
+        archive.format,
+        archive.managedUri,
+        archive.sourceUri || null,
+        archive.sizeBytes,
+        archive.fingerprint,
+        archive.entryCount,
+        archive.supportedBookCount,
+        archive.availability,
+        archive.dateAdded,
+        archive.lastOpenedDate,
+      ]
+    );
+  }
+
+  async deleteArchive(id: string): Promise<void> {
+    if (Platform.OS === 'web') return;
+    const db = await getDatabase();
+    if (!db) return;
+    await db.runAsync('DELETE FROM archives WHERE id = ?', [id]);
+  }
+
+  async upsertArchiveEntryMeta(
+    virtualBookId: string,
+    archiveId: string,
+    entryPath: string,
+    title: string,
+    format: string
+  ): Promise<void> {
+    if (Platform.OS === 'web') return;
+    const db = await getDatabase();
+    if (!db) return;
+    await db.runAsync(
+      `INSERT INTO archive_reading_progress
+       (virtualBookId, archiveId, entryPath, title, format, cfi, chapter, progressPercent, timeSpent, lastRead)
+       VALUES (?, ?, ?, ?, ?, '', 'Reading', 0, 0, ?)
+       ON CONFLICT(virtualBookId) DO UPDATE SET lastRead = excluded.lastRead`,
+      [virtualBookId, archiveId, entryPath, title, format, Date.now()]
+    );
+  }
+
   async clearAllData(): Promise<void> {
     if (Platform.OS === 'web') {
       return;
@@ -1137,6 +1365,7 @@ export class SQLiteBookRepository implements BookRepository {
     if (!db) return;
     try {
       await db.execAsync(`
+        DELETE FROM archives;
         DELETE FROM books;
         DELETE FROM collections;
         DELETE FROM book_collections;

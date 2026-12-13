@@ -299,12 +299,7 @@ const CbzAdapter = (() => {
     getSearchResultCount() { return 0; }
 
     async loadBytes() {
-      if (this.record.fileData) return new Uint8Array(this.record.fileData);
-      if (this.record.storageId && window.noveraDesktop?.readManagedBook) {
-        const buffer = await window.noveraDesktop.readManagedBook(this.record.storageId, this.record.fingerprint, this.record.fileSize);
-        return new Uint8Array(buffer);
-      }
-      throw new Error('This comic archive is unavailable.');
+      return DocumentAdapter.loadRecordBytes(this.record, 'comic archive');
     }
   }
 

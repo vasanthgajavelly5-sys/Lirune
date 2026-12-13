@@ -95,12 +95,7 @@ const TextAdapter = (() => {
     }
 
     async loadBytes() {
-      if (this.record.fileData) return new Uint8Array(this.record.fileData);
-      if (this.record.storageId && window.noveraDesktop?.readManagedBook) {
-        const buffer = await window.noveraDesktop.readManagedBook(this.record.storageId, this.record.fingerprint, this.record.fileSize);
-        return new Uint8Array(buffer);
-      }
-      throw new Error('This text file is unavailable.');
+      return DocumentAdapter.loadRecordBytes(this.record, 'text');
     }
   }
 
@@ -289,12 +284,7 @@ const HtmlAdapter = (() => {
     }
 
     async loadBytes() {
-      if (this.record.fileData) return new Uint8Array(this.record.fileData);
-      if (this.record.storageId && window.noveraDesktop?.readManagedBook) {
-        const buffer = await window.noveraDesktop.readManagedBook(this.record.storageId, this.record.fingerprint, this.record.fileSize);
-        return new Uint8Array(buffer);
-      }
-      throw new Error('This HTML file is unavailable.');
+      return DocumentAdapter.loadRecordBytes(this.record, 'HTML');
     }
   }
 
@@ -580,12 +570,7 @@ const Fb2Adapter = (() => {
     }
 
     async loadBytes() {
-      if (this.record.fileData) return new Uint8Array(this.record.fileData);
-      if (this.record.storageId && window.noveraDesktop?.readManagedBook) {
-        const buffer = await window.noveraDesktop.readManagedBook(this.record.storageId, this.record.fingerprint, this.record.fileSize);
-        return new Uint8Array(buffer);
-      }
-      throw new Error('This FictionBook file is unavailable.');
+      return DocumentAdapter.loadRecordBytes(this.record, 'FictionBook');
     }
   }
 

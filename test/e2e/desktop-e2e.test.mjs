@@ -411,7 +411,10 @@ try {
     AutoScroll.setSpeed(180);
     const started = AutoScroll.start();
     const runningState = AutoScroll.getState();
-    await new Promise(r => setTimeout(r, 1500));
+    for (let i = 0; i < 25; i += 1) {
+      await new Promise(r => setTimeout(r, 150));
+      if ((document.querySelector('.doc-viewport')?.scrollTop || 0) > 5) break;
+    }
     const afterScrollTop = document.querySelector('.doc-viewport')?.scrollTop || 0;
     const barVisibleRunning = !document.getElementById('auto-scroll-bar')?.classList.contains('hidden');
     AutoScroll.pause('E2E pause check');
@@ -529,8 +532,101 @@ try {
   assert.equal(exitRes.currentChapter, 'Chapter 1', 'Current chapter must be recorded');
   assert.ok(exitRes.isLibActive, 'Library view must be active after exit');
 
+  // STEP 10: Virtual Archive Library Folder E2E Verification
+  console.log('[10/10] Testing Virtual Archive Library Folder Import, Selective Open & Temp Cleanup...');
+  const vaZip = new JSZip();
+  vaZip.file('fiction/archive-novel.txt', 'Virtual archive story chapter 1. '.repeat(60));
+  vaZip.file('fiction/archive-other.txt', 'Sibling book that must not become a permanent Library book.');
+  const vaZipPath = path.join(os.tmpdir(), `lirune-e2e-va-${Date.now()}.zip`);
+  fs.writeFileSync(vaZipPath, await vaZip.generateAsync({ type: 'nodebuffer' }));
+
+  const vaRes = await cdp.eval(`
+    const hasOldDirect = Boolean(document.getElementById('direct-open-file-btn'));
+    const hasOldArchiveTile = Boolean(document.getElementById('import-archive-btn'));
+    const hasFilesTile = Boolean(document.getElementById('import-file-btn'));
+    const hasFolderTile = Boolean(document.getElementById('import-folder-btn'));
+
+    const booksBefore = (await NoveraDB.getAllBooks()).length;
+    const imported = await Library.importArchiveContainers([{ path: ${JSON.stringify(vaZipPath)}, name: 'e2e-shelf.zip' }]);
+    const archivesAfter = await NoveraDB.getAllArchives();
+    const booksAfterImport = (await NoveraDB.getAllBooks()).length;
+    const folderCardPresent = Boolean(document.querySelector('.archive-folder-card'));
+
+    // Open virtual archive folder modal and drill into 'fiction'
+    await Library.openVirtualArchiveFolder(imported[0]);
+    await new Promise(r => setTimeout(r, 150));
+    const dirRow = document.querySelector('#archive-book-list .archive-book-item[data-path="fiction"]');
+    dirRow?.click();
+    await new Promise(r => setTimeout(r, 150));
+    const bookRow = document.querySelector('#archive-book-list .archive-book-item[data-path="fiction/archive-novel.txt"]');
+    const listText = bookRow?.textContent || '';
+
+    // Selectively open entry via temp file without adding permanent Library row
+    const arch = archivesAfter[0];
+    const tempExtract = await window.noveraDesktop.extractArchiveEntryTemp({ storageId: arch.storageId, entryPath: 'fiction/archive-novel.txt' });
+    await NoveraDB.saveArchiveEntryProgress({
+      id: 'archbook_e2e_test_1',
+      archiveId: arch.id,
+      entryPath: 'fiction/archive-novel.txt',
+      title: 'archive-novel',
+      format: 'txt',
+      currentCfi: '',
+      progressPercent: 0,
+      currentChapter: 'Reading',
+      lastReadDate: Date.now()
+    });
+    await App.openReader('archbook_e2e_test_1', {
+      id: 'archbook_e2e_test_1',
+      archiveId: arch.id,
+      entryPath: 'fiction/archive-novel.txt',
+      title: 'archive-novel',
+      author: 'e2e-shelf',
+      originalName: 'archive-novel.txt',
+      format: 'txt',
+      size: tempExtract.size,
+      tempPath: tempExtract.tempPath,
+      isArchiveEntry: true,
+      isDirectOpen: false
+    });
+    await new Promise(r => setTimeout(r, 250));
+    await NoveraDB.updateProgress('archbook_e2e_test_1', { currentCfi: 'scroll:120', progressPercent: 42, currentChapter: 'Part 2' });
+    const savedArchProg = await NoveraDB.getArchiveEntryProgress('archbook_e2e_test_1');
+    const booksAfterEntryOpen = (await NoveraDB.getAllBooks()).length;
+
+    await App.openLibrary();
+    await new Promise(r => setTimeout(r, 150));
+
+    return {
+      hasOldDirect,
+      hasOldArchiveTile,
+      hasFilesTile,
+      hasFolderTile,
+      booksBefore,
+      booksAfterImport,
+      booksAfterEntryOpen,
+      archivesCount: archivesAfter.length,
+      folderCardPresent,
+      listText,
+      tempPath: tempExtract.tempPath,
+      savedPct: savedArchProg?.progressPercent
+    };
+  `);
+  try { fs.unlinkSync(vaZipPath); } catch {}
+  console.log('  Virtual Archive E2E Result:', vaRes);
+  assert.equal(vaRes.hasOldDirect, false, 'Open Directly tile must be removed');
+  assert.equal(vaRes.hasOldArchiveTile, false, 'Archive tile must be removed');
+  assert.equal(vaRes.hasFilesTile, true);
+  assert.equal(vaRes.hasFolderTile, true);
+  assert.equal(vaRes.archivesCount, 1);
+  assert.equal(vaRes.folderCardPresent, true, 'Library must render archive folder card');
+  assert.equal(vaRes.booksAfterImport, vaRes.booksBefore, 'Importing archive must not create fake Book rows');
+  assert.equal(vaRes.booksAfterEntryOpen, vaRes.booksBefore, 'Opening an archive book must not create a permanent Book row');
+  assert.ok(vaRes.listText.includes('archive-novel.txt'));
+  assert.equal(vaRes.savedPct, 42, 'Progress for archive entry must persist');
+  assert.equal(fs.existsSync(vaRes.tempPath), false, 'Temp extracted file must be cleaned up after returning to library');
+
   console.log('\n================================================================');
-  console.log('       ALL 9 WINDOWS DESKTOP E2E TESTS PASSED SUCCESSFULLY!    ');
+  console.log('       ALL 10 WINDOWS DESKTOP E2E TESTS PASSED SUCCESSFULLY!   ');
   console.log('================================================================\n');
   process.exitCode = 0;
 } catch (err) {

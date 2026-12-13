@@ -6,7 +6,7 @@
 const NoveraDB = (() => {
   // DB_NAME 'NoveraDB' is preserved permanently so existing Windows upgrades retain IndexedDB books.
   const DB_NAME = 'NoveraDB';
-  const DB_VERSION = 3;
+  const DB_VERSION = 4;
   let dbInstance = null;
   let dbPromise = null;
   let migrationPromise = null;
@@ -54,6 +54,19 @@ const NoveraDB = (() => {
           const collectionStore = db.createObjectStore('collections', { keyPath: 'id' });
           collectionStore.createIndex('name', 'name', { unique: false });
           collectionStore.createIndex('dateCreated', 'dateCreated', { unique: false });
+        }
+
+        if (!db.objectStoreNames.contains('archives')) {
+          const archiveStore = db.createObjectStore('archives', { keyPath: 'id' });
+          archiveStore.createIndex('fingerprint', 'fingerprint', { unique: false });
+          archiveStore.createIndex('storageId', 'storageId', { unique: false });
+          archiveStore.createIndex('dateAdded', 'dateAdded', { unique: false });
+          archiveStore.createIndex('lastOpenedDate', 'lastOpenedDate', { unique: false });
+        }
+
+        if (!db.objectStoreNames.contains('archiveProgress')) {
+          const progStore = db.createObjectStore('archiveProgress', { keyPath: 'id' });
+          progStore.createIndex('archiveId', 'archiveId', { unique: false });
         }
       };
 
@@ -366,6 +379,26 @@ const NoveraDB = (() => {
 
     async updateProgress(id, { currentCfi, progressPercent, currentChapter, updateLastRead = true }) {
       const db = await openDB();
+      if (typeof id === 'string' && id.startsWith('archbook_')) {
+        return new Promise((resolve, reject) => {
+          const transaction = db.transaction('archiveProgress', 'readwrite');
+          const store = transaction.objectStore('archiveProgress');
+          const req = store.get(id);
+          let result = null;
+          req.onsuccess = () => {
+            const entry = req.result || { id };
+            if (currentCfi !== undefined) entry.currentCfi = currentCfi;
+            if (progressPercent !== undefined) entry.progressPercent = progressPercent;
+            if (currentChapter !== undefined) entry.currentChapter = currentChapter;
+            if (updateLastRead) entry.lastReadDate = Date.now();
+            result = entry;
+            store.put(entry);
+          };
+          transaction.oncomplete = () => resolve(result);
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error || new Error('Transaction aborted'));
+        });
+      }
       return new Promise((resolve, reject) => {
         const transaction = db.transaction('books', 'readwrite');
         const store = transaction.objectStore('books');
@@ -386,6 +419,88 @@ const NoveraDB = (() => {
         transaction.oncomplete = () => resolve(result);
         transaction.onerror = () => reject(transaction.error);
         transaction.onabort = () => reject(transaction.error || new Error('Transaction aborted'));
+      });
+    },
+
+    async getAllArchives() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const req = db.transaction('archives', 'readonly').objectStore('archives').getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    },
+
+    async getArchive(id) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const req = db.transaction('archives', 'readonly').objectStore('archives').get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    },
+
+    async saveArchive(archiveData) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('archives', 'readwrite');
+        tx.objectStore('archives').put(archiveData);
+        tx.oncomplete = () => resolve(archiveData);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+      });
+    },
+
+    async getArchiveEntryProgress(virtualBookId) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const req = db.transaction('archiveProgress', 'readonly').objectStore('archiveProgress').get(virtualBookId);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    },
+
+    async saveArchiveEntryProgress(progressData) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('archiveProgress', 'readwrite');
+        tx.objectStore('archiveProgress').put(progressData);
+        tx.oncomplete = () => resolve(progressData);
+        tx.onerror = () => reject(tx.error);
+      });
+    },
+
+    async getArchiveProgressForArchive(archiveId) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const idx = db.transaction('archiveProgress', 'readonly').objectStore('archiveProgress').index('archiveId');
+        const req = idx.getAll(archiveId);
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    },
+
+    async deleteArchive(id) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(['archives', 'archiveProgress', 'annotations'], 'readwrite');
+        tx.objectStore('archives').delete(id);
+        const progStore = tx.objectStore('archiveProgress');
+        const annStore = tx.objectStore('annotations');
+        const progReq = progStore.index('archiveId').getAll(id);
+        progReq.onsuccess = () => {
+          const list = progReq.result || [];
+          const annIdx = annStore.index('bookId');
+          for (const item of list) {
+            progStore.delete(item.id);
+            const annKeysReq = annIdx.getAllKeys(item.id);
+            annKeysReq.onsuccess = () => {
+              (annKeysReq.result || []).forEach(k => annStore.delete(k));
+            };
+          }
+        };
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
       });
     },
 

@@ -643,6 +643,23 @@ export const nativeStorage = {
     }
   },
 
+  async extractEntryToTemp(params: {
+    handleId: string;
+    entryPath: string;
+  }): Promise<{ tempPath: string; size: number; format: string; name: string } | null> {
+    if (!this.isAvailable() || typeof LiruneStorage.extractEntryToTemp !== 'function') return null;
+    return await LiruneStorage.extractEntryToTemp(params.handleId, params.entryPath);
+  },
+
+  async cleanupArchiveTemp(tempPath: string): Promise<boolean> {
+    if (!this.isAvailable() || typeof LiruneStorage.cleanupArchiveTemp !== 'function') return false;
+    try {
+      return await LiruneStorage.cleanupArchiveTemp(tempPath);
+    } catch {
+      return false;
+    }
+  },
+
   async createThumbnail(sourcePath: string, targetPath: string, targetWidth = 400): Promise<boolean> {
     if (!this.isAvailable() || typeof LiruneStorage.createThumbnail !== 'function') return false;
     try {

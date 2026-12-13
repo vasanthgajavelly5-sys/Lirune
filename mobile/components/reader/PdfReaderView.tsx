@@ -25,6 +25,7 @@ import { toFileUri } from '@/services/storage/FileStorage';
 import { useStableInsets } from '@/hooks/useStableInsets';
 import { useWebViewRecovery } from '@/hooks/useWebViewRecovery';
 import { WebView } from 'react-native-webview';
+import { Ionicons } from '@expo/vector-icons';
 import { Book, Highlight, ReaderSettings, SearchResult } from '@/models/Book';
 import { PDFJS_SOURCE, PDFJS_WORKER } from '@/services/pdf/pdfjsAssets';
 import { escapeForInlineScript } from '@/services/pdf/escapeForTemplateLiteral';
@@ -1125,11 +1126,12 @@ export function PdfReaderView({
         <TouchableOpacity
           onPress={() => setIsSigningOpen(true)}
           activeOpacity={0.7}
-          style={styles.fitButton}
+          style={[styles.fitButton, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}
           accessibilityRole="button"
           accessibilityLabel="Sign PDF"
         >
-          <Text style={styles.fitButtonText}>Sign</Text>
+          <Ionicons name="create-outline" size={14} color="#FFFFFF" />
+          <Text style={styles.fitButtonText}>Sign PDF</Text>
         </TouchableOpacity>
       </View>
       <PdfSigningModal

@@ -1,4 +1,4 @@
-import { Book, Collection, Bookmark, Highlight, Note, ReadingProgress } from '@/models/Book';
+import { ArchiveContainer, Book, Collection, Bookmark, Highlight, Note, ReadingProgress } from '@/models/Book';
 
 export interface BookRepository {
   // Books
@@ -43,6 +43,13 @@ export interface BookRepository {
   // Reading Progress
   getReadingProgress(bookId: string): Promise<ReadingProgress | null>;
   updateReadingProgress(progress: ReadingProgress): Promise<void>;
+
+  // Archive containers
+  getArchives?: () => Promise<ArchiveContainer[]>;
+  getArchive?: (id: string) => Promise<ArchiveContainer | null>;
+  saveArchive?: (archive: ArchiveContainer) => Promise<void>;
+  deleteArchive?: (id: string) => Promise<void>;
+  upsertArchiveEntryMeta?: (virtualBookId: string, archiveId: string, entryPath: string, title: string, format: string) => Promise<void>;
 
   // Data management
   exportData(): Promise<string>;

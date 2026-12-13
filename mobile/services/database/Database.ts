@@ -304,6 +304,62 @@ async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       await db.execAsync('INSERT INTO schema_versions (version, applied_at) VALUES (3, unixepoch());');
       logger.info(TAG, 'Database migration v3 applied successfully');
     }
+
+    if (!appliedVersions.has(4)) {
+      logger.info(TAG, 'Running database migration v4: Virtual archive library containers and entry state');
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS archives (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          originalName TEXT NOT NULL,
+          format TEXT NOT NULL,
+          managedUri TEXT NOT NULL,
+          sourceUri TEXT,
+          sizeBytes INTEGER NOT NULL,
+          fingerprint TEXT NOT NULL,
+          entryCount INTEGER DEFAULT 0,
+          supportedBookCount INTEGER DEFAULT 0,
+          availability TEXT DEFAULT 'available',
+          dateAdded INTEGER NOT NULL,
+          lastOpenedDate INTEGER DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_archives_fp ON archives(fingerprint);
+
+        CREATE TABLE IF NOT EXISTS archive_reading_progress (
+          virtualBookId TEXT PRIMARY KEY,
+          archiveId TEXT NOT NULL,
+          entryPath TEXT NOT NULL,
+          title TEXT NOT NULL,
+          format TEXT NOT NULL,
+          cfi TEXT NOT NULL,
+          chapter TEXT,
+          progressPercent REAL DEFAULT 0,
+          timeSpent INTEGER DEFAULT 0,
+          lastRead INTEGER NOT NULL,
+          FOREIGN KEY (archiveId) REFERENCES archives(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_arch_prog_archive ON archive_reading_progress(archiveId);
+
+        CREATE TABLE IF NOT EXISTS archive_annotations (
+          id TEXT PRIMARY KEY,
+          virtualBookId TEXT NOT NULL,
+          archiveId TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          cfi TEXT NOT NULL,
+          text TEXT,
+          color TEXT,
+          note TEXT,
+          chapter TEXT,
+          dateCreated INTEGER NOT NULL,
+          dateModified INTEGER NOT NULL,
+          FOREIGN KEY (archiveId) REFERENCES archives(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_arch_ann_book ON archive_annotations(virtualBookId);
+
+        INSERT INTO schema_versions (version, applied_at) VALUES (4, unixepoch());
+      `);
+      logger.info(TAG, 'Database migration v4 applied successfully');
+    }
   } catch (e) {
     logger.error(TAG, 'Database migration execution failed or partially complete', e);
   }

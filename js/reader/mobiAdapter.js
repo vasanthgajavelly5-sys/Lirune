@@ -37,13 +37,7 @@ const MobiAdapter = (() => {
     }
 
     async loadBytes() {
-      if (this.record.fileData) return new Uint8Array(this.record.fileData);
-      const desktopApi = window.noveraDesktop || window.liruneDesktop;
-      if (this.record.storageId && desktopApi?.readManagedBook) {
-        const buffer = await desktopApi.readManagedBook(this.record.storageId, this.record.fingerprint, this.record.fileSize);
-        return new Uint8Array(buffer);
-      }
-      throw new Error('This Kindle / MOBI file is unavailable.');
+      return DocumentAdapter.loadRecordBytes(this.record, 'Kindle / MOBI');
     }
   }
 

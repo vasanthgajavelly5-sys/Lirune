@@ -58,7 +58,7 @@ export default function SettingsScreen() {
     updateAccessibility,
   } = useSettingsStore();
 
-  const { viewMode, setViewMode, sortCriterion, setSortCriterion, loadLibrary } =
+  const { books, viewMode, setViewMode, sortCriterion, setSortCriterion, loadLibrary } =
     useLibraryStore();
 
   const [storageStats, setStorageStats] = useState<{ totalBytes: number; bookCount: number }>({
@@ -84,6 +84,8 @@ export default function SettingsScreen() {
   const [customFonts, setCustomFonts] = useState<CustomFont[]>([]);
   const [userDictionaries, setUserDictionaries] = useState<{ id: string; name: string; entryCount: number }[]>([]);
   const [integrityReport, setIntegrityReport] = useState<StorageIntegrityReport | null>(null);
+  const [dailyTotals, setDailyTotals] = useState<Record<string, number>>({});
+  const [dailyProgress, setDailyProgress] = useState<Record<string, { pages: number; words: number }>>({});
 
   useEffect(() => setAccentDraft(accentColor), [accentColor]);
 
@@ -95,6 +97,13 @@ export default function SettingsScreen() {
       setCustomFonts(fonts);
       await DictionaryService.hydrateUserDictionaries();
       setUserDictionaries(DictionaryService.getUserDictionaries());
+      const repo = getBookRepository();
+      const [totals, progress] = await Promise.all([
+        repo.getPreference<Record<string, number>>('readingDailyTotals', {}).catch(() => ({})),
+        repo.getPreference<Record<string, { pages: number; words: number }>>('readingDailyProgress', {}).catch(() => ({})),
+      ]);
+      setDailyTotals(totals || {});
+      setDailyProgress(progress || {});
     }
     fetchStorage();
   }, []);
@@ -949,7 +958,82 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* 6. STORAGE & DATA */}
+        {/* 6. READING STATISTICS */}
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>Reading Statistics</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
+          {(() => {
+            const pad2 = (n: number) => String(n).padStart(2, '0');
+            const dayKey = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+            const now = new Date();
+            const todayKey = dayKey(now);
+            const currentYear = now.getFullYear();
+            const finishedCount = books.filter(
+              (b) => !b.isArchiveEntry && b.progress >= 100 && b.lastReadDate && new Date(b.lastReadDate).getFullYear() === currentYear
+            ).length;
+            const validPages = (ms: number, rawPages?: number) => {
+              const p = Math.max(0, Number(rawPages) || 0);
+              return ms <= 0 && p > 20 ? 0 : p;
+            };
+            const formatDuration = (ms: number) => {
+              const secs = Math.floor(ms / 1000);
+              if (secs <= 0) return '0m';
+              if (secs < 60) return `${secs}s`;
+              const mins = Math.floor(secs / 60);
+              const hrs = Math.floor(mins / 60);
+              return hrs ? `${hrs}h ${mins % 60}m` : `${mins}m`;
+            };
+            const days = Array.from({ length: 7 }, (_, i) => {
+              const d = new Date(now);
+              d.setDate(d.getDate() - (6 - i));
+              const key = dayKey(d);
+              const ms = Math.max(0, Number(dailyTotals[key]) || 0);
+              const pages = validPages(ms, dailyProgress[key]?.pages);
+              return { key, label: d.toLocaleDateString(undefined, { weekday: 'short' }), ms, pages };
+            });
+            const totalMs = Object.values(dailyTotals).reduce((s, v) => s + Math.max(0, Number(v) || 0), 0);
+            const todayPages = validPages(Math.max(0, Number(dailyTotals[todayKey]) || 0), dailyProgress[todayKey]?.pages);
+            const maxDayMs = Math.max(1, ...days.map((d) => d.ms));
+            const hasActivity = totalMs > 0 || days.some((d) => d.pages > 0);
+            return (
+              <>
+                <View style={styles.statsKpiGrid}>
+                  <View style={[styles.statsKpiTile, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
+                    <Text style={[styles.statsKpiValue, { color: colors.text }]}>{formatDuration(totalMs)}</Text>
+                    <Text style={[styles.statsKpiLabel, { color: colors.textMuted }]}>Active Time</Text>
+                  </View>
+                  <View style={[styles.statsKpiTile, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
+                    <Text style={[styles.statsKpiValue, { color: colors.text }]}>{finishedCount}</Text>
+                    <Text style={[styles.statsKpiLabel, { color: colors.textMuted }]}>Finished ({currentYear})</Text>
+                  </View>
+                  <View style={[styles.statsKpiTile, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
+                    <Text style={[styles.statsKpiValue, { color: colors.text }]}>{todayPages}</Text>
+                    <Text style={[styles.statsKpiLabel, { color: colors.textMuted }]}>Pages Today</Text>
+                  </View>
+                </View>
+                <View style={{ gap: 7 }}>
+                  {days.map((day) => (
+                    <View key={day.key} style={styles.statsDayRow}>
+                      <Text style={[styles.statsDayLabel, { color: colors.textSecondary }]}>{day.label}</Text>
+                      <View style={[styles.statsDayTrack, { backgroundColor: colors.surfaceElevated }]}>
+                        <View style={[styles.statsDayFill, { width: `${Math.min(100, Math.round((day.ms / maxDayMs) * 100))}%`, backgroundColor: colors.accent }]} />
+                      </View>
+                      <Text style={[styles.statsDayMeta, { color: colors.textSecondary }]}>
+                        {formatDuration(day.ms)}{day.pages ? ` · ${day.pages}p` : ''}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+                {!hasActivity && (
+                  <Text style={[styles.rowSubtitle, { color: colors.textMuted }]}>
+                    No reading activity recorded in the last 7 days.
+                  </Text>
+                )}
+              </>
+            );
+          })()}
+        </View>
+
+        {/* 7. STORAGE & DATA */}
         <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>Storage &amp; Data</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           <View style={styles.infoRow}>
@@ -1053,7 +1137,7 @@ export default function SettingsScreen() {
           <View style={styles.infoRow}>
             <Text style={[styles.rowLabel, { color: colors.text }]}>Version</Text>
             <Text style={[styles.rowValue, { color: colors.textSecondary }]}>
-              {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.1')} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})
+              {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.3')} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})
             </Text>
           </View>
 
@@ -1416,4 +1500,26 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 15,
   },
+  statsKpiGrid: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  statsKpiTile: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 10,
+    gap: 2,
+  },
+  statsKpiValue: { fontSize: 16, fontWeight: '700' },
+  statsKpiLabel: { fontSize: 10.5 },
+  statsDayRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  statsDayLabel: { width: 34, fontSize: 11 },
+  statsDayTrack: { flex: 1, height: 6, borderRadius: 99, overflow: 'hidden' },
+  statsDayFill: { height: '100%', borderRadius: 99 },
+  statsDayMeta: { minWidth: 48, textAlign: 'right', fontSize: 11 },
 });

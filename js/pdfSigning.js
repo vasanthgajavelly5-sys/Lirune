@@ -5,6 +5,10 @@ const PdfSigning = (() => {
   let imageMime = null;
   let imagePreview = null;
   let drawing = false;
+  let pendingSignedBytes = null;
+  let activePdfDoc = null;
+  let drawStageUrl = null;
+  let imageStageUrl = null;
 
   function defaultSignedName(name) {
     const base = String(name || 'document').replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\x00-\x1F]/g, '-').trim() || 'document';
@@ -33,6 +37,46 @@ const PdfSigning = (() => {
     };
   }
 
+  function invalidateReview() {
+    pendingSignedBytes = null;
+    setStep('edit');
+  }
+
+  function setStep(step) {
+    const isReview = step === 'review';
+    document.getElementById('pdf-sign-edit-step')?.classList.toggle('hidden', isReview);
+    document.getElementById('pdf-sign-review-step')?.classList.toggle('hidden', !isReview);
+    document.getElementById('pdf-sign-back-btn')?.classList.toggle('hidden', !isReview);
+    document.getElementById('pdf-sign-confirm-btn')?.classList.toggle('hidden', !isReview);
+    document.getElementById('pdf-sign-apply-btn')?.classList.toggle('hidden', isReview);
+  }
+
+  function updateStageSignatureGraphic() {
+    const imgEl = document.getElementById('pdf-sign-stage-img');
+    const labelEl = document.getElementById('pdf-sign-stage-label');
+    if (!imgEl || !labelEl) return;
+    const method = document.getElementById('pdf-sign-image-pane')?.classList.contains('hidden') ? 'draw' : 'image';
+    if (method === 'draw' && strokes.some(s => s.length > 1)) {
+      const drawCanvas = document.getElementById('pdf-sign-canvas');
+      if (drawCanvas) {
+        drawStageUrl = drawCanvas.toDataURL('image/png');
+        imgEl.src = drawStageUrl;
+        imgEl.classList.remove('hidden');
+        labelEl.classList.add('hidden');
+        return;
+      }
+    }
+    if (method === 'image' && imageStageUrl) {
+      imgEl.src = imageStageUrl;
+      imgEl.classList.remove('hidden');
+      labelEl.classList.add('hidden');
+      return;
+    }
+    imgEl.removeAttribute('src');
+    imgEl.classList.add('hidden');
+    labelEl.classList.remove('hidden');
+  }
+
   function syncStagePreview() {
     const box = document.getElementById('pdf-sign-stage-box');
     const stage = document.getElementById('pdf-sign-stage');
@@ -44,6 +88,67 @@ const PdfSigning = (() => {
     box.style.top = `${yPct}%`;
     box.style.width = `${Math.max(18, Math.min(82, Math.round((widthVal / 595) * 100)))}%`;
     box.style.height = `${Math.max(10, Math.min(34, Math.round((widthVal / 595) * 38)))}%`;
+    const widthOut = document.getElementById('pdf-sign-width-val');
+    const xOut = document.getElementById('pdf-sign-x-val');
+    const yOut = document.getElementById('pdf-sign-y-val');
+    if (widthOut) widthOut.textContent = `${widthVal}px`;
+    if (xOut) xOut.textContent = `${xPct}%`;
+    if (yOut) yOut.textContent = `${yPct}%`;
+    if (typeof Utils !== 'undefined') Utils.syncAllRangeProgress?.(document.getElementById('pdf-sign-modal'));
+    updateStageSignatureGraphic();
+  }
+
+  async function renderPdfPageToCanvas(pdfDoc, pageNumber, canvas) {
+    if (!pdfDoc || !canvas) return;
+    const clamped = Math.max(1, Math.min(pdfDoc.numPages || 1, Number(pageNumber) || 1));
+    const page = await pdfDoc.getPage(clamped);
+    const base = page.getViewport({ scale: 1 });
+    const targetW = canvas.width || 210;
+    const targetH = canvas.height || 270;
+    const scale = Math.min(targetW / base.width, targetH / base.height);
+    const viewport = page.getViewport({ scale });
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    return { pageNumber: clamped, numPages: pdfDoc.numPages || 1, width: canvas.width, height: canvas.height };
+  }
+
+  async function loadCurrentBookBytes() {
+    const book = await App.getCurrentBook();
+    if (!book || book.format !== 'pdf') return null;
+    if (typeof DocumentAdapter !== 'undefined' && DocumentAdapter.loadRecordBytes) {
+      const bytes = await DocumentAdapter.loadRecordBytes(book, 'PDF');
+      return { book, bytes };
+    }
+    if (book.fileData) return { book, bytes: new Uint8Array(book.fileData) };
+    if (book.tempPath && window.noveraDesktop?.readArchiveTempFile) {
+      return { book, bytes: new Uint8Array(await window.noveraDesktop.readArchiveTempFile(book.tempPath)) };
+    }
+    if (book.storageId && window.noveraDesktop?.readManagedBook) {
+      return { book, bytes: new Uint8Array(await window.noveraDesktop.readManagedBook(book.storageId, book.fingerprint, book.fileSize)) };
+    }
+    return { book, bytes: null };
+  }
+
+  async function refreshStagePdfPage() {
+    const previewCanvas = document.getElementById('pdf-sign-page-preview');
+    const stage = document.getElementById('pdf-sign-stage');
+    const status = document.getElementById('pdf-sign-page-status');
+    const pageInput = document.getElementById('pdf-sign-page');
+    if (!previewCanvas || !stage || !activePdfDoc) return;
+    const pageNum = Number(pageInput?.value) || 1;
+    try {
+      const info = await renderPdfPageToCanvas(activePdfDoc, pageNum, previewCanvas);
+      if (info) {
+        const aspect = info.height / Math.max(1, info.width);
+        stage.style.height = `${Math.round(stage.clientWidth * aspect)}px`;
+        if (status) status.textContent = `Page ${info.pageNumber} of ${info.numPages}`;
+      }
+    } catch {
+      if (status) status.textContent = `Page ${pageNum}`;
+    }
   }
 
   function initCanvas() {
@@ -82,7 +187,12 @@ const PdfSigning = (() => {
       ctx.stroke();
       currentStroke.push(next);
     };
-    const end = () => { drawing = false; currentStroke = null; };
+    const end = () => {
+      drawing = false;
+      currentStroke = null;
+      pendingSignedBytes = null;
+      updateStageSignatureGraphic();
+    };
     if (canvas.dataset.bound) return;
     canvas.dataset.bound = '1';
     canvas.addEventListener('pointerdown', start);
@@ -91,13 +201,22 @@ const PdfSigning = (() => {
     canvas.addEventListener('pointercancel', end);
   }
 
-  function open() {
+  async function open() {
     const modal = document.getElementById('pdf-sign-modal');
     if (!modal) return;
     strokes = [];
     imageBytes = null;
     imageMime = null;
     imagePreview = null;
+    pendingSignedBytes = null;
+    drawStageUrl = null;
+    if (imageStageUrl) {
+      URL.revokeObjectURL(imageStageUrl);
+      imageStageUrl = null;
+    }
+    const imgPreviewCanvas = document.getElementById('pdf-sign-image-preview');
+    imgPreviewCanvas?.classList.add('hidden');
+    setStep('edit');
     const progress = typeof Reader !== 'undefined' ? Reader.getProgress?.() : null;
     const pageInput = document.getElementById('pdf-sign-page');
     if (pageInput) {
@@ -111,18 +230,43 @@ const PdfSigning = (() => {
     modal.classList.remove('hidden');
     initCanvas();
     syncStagePreview();
+    if (activePdfDoc?.destroy) {
+      void activePdfDoc.destroy().catch(() => {});
+      activePdfDoc = null;
+    }
+    try {
+      const loaded = await loadCurrentBookBytes();
+      if (loaded?.bytes && typeof PdfAdapter !== 'undefined' && PdfAdapter.loadPdfJs) {
+        const pdfjsLib = await PdfAdapter.loadPdfJs();
+        activePdfDoc = await pdfjsLib.getDocument({ data: loaded.bytes.slice() }).promise;
+        if (pageInput && activePdfDoc.numPages > 0) {
+          pageInput.max = String(activePdfDoc.numPages);
+          const clamped = Math.max(1, Math.min(activePdfDoc.numPages, Number(pageInput.value) || 1));
+          pageInput.value = String(clamped);
+        }
+        await refreshStagePdfPage();
+      }
+    } catch {
+      // Fallback stage box remains usable even if PDF page rasterizer is busy.
+    }
   }
 
   function close() {
+    pendingSignedBytes = null;
+    if (activePdfDoc?.destroy) {
+      void activePdfDoc.destroy().catch(() => {});
+      activePdfDoc = null;
+    }
     document.getElementById('pdf-sign-modal')?.classList.add('hidden');
   }
 
   function setMethod(method) {
-    const drawing = method === 'draw';
-    document.getElementById('pdf-sign-draw-pane')?.classList.toggle('hidden', !drawing);
-    document.getElementById('pdf-sign-image-pane')?.classList.toggle('hidden', drawing);
-    document.getElementById('pdf-sign-draw-tab')?.classList.toggle('active', drawing);
-    document.getElementById('pdf-sign-image-tab')?.classList.toggle('active', !drawing);
+    const drawingMode = method === 'draw';
+    document.getElementById('pdf-sign-draw-pane')?.classList.toggle('hidden', !drawingMode);
+    document.getElementById('pdf-sign-image-pane')?.classList.toggle('hidden', drawingMode);
+    document.getElementById('pdf-sign-draw-tab')?.classList.toggle('active', drawingMode);
+    document.getElementById('pdf-sign-image-tab')?.classList.toggle('active', !drawingMode);
+    updateStageSignatureGraphic();
   }
 
   async function readImage(file) {
@@ -165,35 +309,37 @@ const PdfSigning = (() => {
     imageBytes = bytes;
     imageMime = file.type;
     imagePreview = { width: img.naturalWidth, height: img.naturalHeight };
+    if (imageStageUrl) URL.revokeObjectURL(imageStageUrl);
+    imageStageUrl = URL.createObjectURL(new Blob([bytes], { type: file.type }));
+    invalidateReview();
+    updateStageSignatureGraphic();
   }
 
-  async function confirm() {
+  async function buildSignedPdf() {
     const method = document.getElementById('pdf-sign-image-pane')?.classList.contains('hidden') ? 'draw' : 'image';
     const canvas = document.getElementById(method === 'draw' ? 'pdf-sign-canvas' : 'pdf-sign-image-preview');
     if (method === 'draw' && !strokes.some(stroke => stroke.length > 1)) {
-      Utils.toast('Draw a signature before saving', 'error');
-      return;
+      Utils.toast('Draw a signature before applying', 'error');
+      return null;
     }
     if (method === 'image' && !imageBytes) {
-      Utils.toast('Choose a signature image before saving', 'error');
-      return;
+      Utils.toast('Choose a signature image before applying', 'error');
+      return null;
     }
     if (!window.PDFLib) {
       Utils.toast('PDF signing library could not be loaded', 'error');
-      return;
+      return null;
     }
-    const book = await App.getCurrentBook();
+    const loaded = await loadCurrentBookBytes();
+    const book = loaded?.book;
+    const sourceBytes = loaded?.bytes;
     if (!book || book.format !== 'pdf') {
       Utils.toast('Open a PDF before signing', 'error');
-      return;
+      return null;
     }
-    let sourceBytes;
-    if (book.fileData) sourceBytes = new Uint8Array(book.fileData);
-    else if (book.storageId && window.noveraDesktop?.readManagedBook) {
-      sourceBytes = new Uint8Array(await window.noveraDesktop.readManagedBook(book.storageId, book.fingerprint, book.fileSize));
-    } else {
+    if (!sourceBytes) {
       Utils.toast('The PDF file is unavailable', 'error');
-      return;
+      return null;
     }
 
     const { PDFDocument } = PDFLib;
@@ -231,11 +377,41 @@ const PdfSigning = (() => {
     const verified = await PDFDocument.load(saved, { updateMetadata: false });
     if (!verified || verified.getPageCount() !== pdf.getPageCount()) {
       Utils.toast('Signed PDF verification failed', 'error');
-      return;
+      return null;
     }
-    const saveResult = await window.noveraDesktop.saveSignedPdfDialog(defaultSignedName(book.title || book.name));
+    return { book, saved, pageNumber, pageCount: pdf.getPageCount() };
+  }
+
+  async function applyAndPreview() {
+    const result = await buildSignedPdf();
+    if (!result) return;
+    pendingSignedBytes = result;
+    const reviewCanvas = document.getElementById('pdf-sign-review-canvas');
+    const reviewMeta = document.getElementById('pdf-sign-review-meta');
+    if (reviewMeta) {
+      reviewMeta.textContent = `Signed page ${result.pageNumber} of ${result.pageCount} verified (${Math.round(result.saved.byteLength / 1024)} KB).`;
+    }
+    if (reviewCanvas && typeof PdfAdapter !== 'undefined' && PdfAdapter.loadPdfJs) {
+      try {
+        const pdfjsLib = await PdfAdapter.loadPdfJs();
+        const reviewDoc = await pdfjsLib.getDocument({ data: result.saved.slice() }).promise;
+        reviewCanvas.width = 420;
+        reviewCanvas.height = 540;
+        await renderPdfPageToCanvas(reviewDoc, result.pageNumber, reviewCanvas);
+        await reviewDoc.destroy();
+      } catch {
+        // Metadata verdict remains displayed even if review canvas rasterizer fails.
+      }
+    }
+    setStep('review');
+  }
+
+  async function confirm() {
+    const built = pendingSignedBytes || await buildSignedPdf();
+    if (!built) return;
+    const saveResult = await window.noveraDesktop.saveSignedPdfDialog(defaultSignedName(built.book.title || built.book.name));
     if (saveResult.canceled) return;
-    const writeResult = await window.noveraDesktop.writeSignedPdf(saveResult.filePath, saved, book.sourcePath || '');
+    const writeResult = await window.noveraDesktop.writeSignedPdf(saveResult.filePath, built.saved, built.book.sourcePath || '');
     if (!writeResult.success) {
       Utils.toast(writeResult.error || 'Could not save the signed PDF', 'error');
       return;
@@ -245,9 +421,10 @@ const PdfSigning = (() => {
   }
 
   function bind() {
-    document.getElementById('sign-pdf-btn')?.addEventListener('click', open);
+    document.getElementById('sign-pdf-btn')?.addEventListener('click', () => { void open(); });
     document.getElementById('pdf-sign-close-btn')?.addEventListener('click', close);
     document.getElementById('pdf-sign-cancel-btn')?.addEventListener('click', close);
+    document.getElementById('pdf-sign-back-btn')?.addEventListener('click', () => setStep('edit'));
     document.getElementById('pdf-sign-draw-tab')?.addEventListener('click', () => setMethod('draw'));
     document.getElementById('pdf-sign-image-tab')?.addEventListener('click', () => setMethod('image'));
     document.getElementById('pdf-sign-image-btn')?.addEventListener('click', () => document.getElementById('pdf-sign-image-input')?.click());
@@ -271,18 +448,35 @@ const PdfSigning = (() => {
           ctx.stroke();
         }
       });
+      invalidateReview();
+      updateStageSignatureGraphic();
     });
     document.getElementById('pdf-sign-clear-btn')?.addEventListener('click', () => {
       strokes = [];
       const canvas = document.getElementById('pdf-sign-canvas');
       canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      invalidateReview();
+      updateStageSignatureGraphic();
+    });
+    document.getElementById('pdf-sign-apply-btn')?.addEventListener('click', () => {
+      const btn = document.getElementById('pdf-sign-apply-btn');
+      btn.disabled = true;
+      void applyAndPreview().finally(() => { btn.disabled = false; });
     });
     document.getElementById('pdf-sign-confirm-btn')?.addEventListener('click', () => {
-      document.getElementById('pdf-sign-confirm-btn').disabled = true;
-      void confirm().finally(() => { document.getElementById('pdf-sign-confirm-btn').disabled = false; });
+      const btn = document.getElementById('pdf-sign-confirm-btn');
+      btn.disabled = true;
+      void confirm().finally(() => { btn.disabled = false; });
+    });
+    document.getElementById('pdf-sign-page')?.addEventListener('change', () => {
+      invalidateReview();
+      void refreshStagePdfPage();
     });
     ['pdf-sign-width', 'pdf-sign-x', 'pdf-sign-y'].forEach(id => {
-      document.getElementById(id)?.addEventListener('input', syncStagePreview);
+      document.getElementById(id)?.addEventListener('input', () => {
+        invalidateReview();
+        syncStagePreview();
+      });
     });
     const stage = document.getElementById('pdf-sign-stage');
     if (stage) {

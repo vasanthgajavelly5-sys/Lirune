@@ -6,6 +6,7 @@
 
 const Library = (() => {
   let allBooks = [];
+  let allArchives = [];
   let currentSort = 'recent';
   let currentFilter = 'all';
   let currentCollection = 'all';
@@ -164,7 +165,7 @@ const Library = (() => {
       renderCollectionOptions();
       applyViewAttributes();
       syncViewControls();
-      await loadAndRenderBooks();
+    await loadAndRenderBooks();
       refreshGreeting();
       libraryInitialized = true;
     } finally {
@@ -175,7 +176,12 @@ const Library = (() => {
   async function loadAndRenderBooks() {
     isLoading = true;
     try {
-      allBooks = await NoveraDB.getAllBooks();
+      const [books, archives] = await Promise.all([
+        NoveraDB.getAllBooks(),
+        NoveraDB.getAllArchives().catch(() => [])
+      ]);
+      allBooks = books;
+      allArchives = archives;
     } finally {
       isLoading = false;
     }
@@ -289,7 +295,7 @@ const Library = (() => {
     sortBooks(filtered, currentSort, viewPrefs.sortOrder);
 
     const libContent = document.getElementById('lib-content');
-    if (allBooks.length === 0) {
+    if (allBooks.length === 0 && allArchives.length === 0) {
       // Empty library: show hero drop zone without empty search clutter
       if (libContent) libContent.classList.add('is-empty-library');
       if (dropZone) dropZone.classList.remove('has-books');
@@ -307,22 +313,32 @@ const Library = (() => {
     if (booksGrid) booksGrid.classList.add('visible');
 
     if (bookCount) {
-      bookCount.textContent = `${allBooks.length} book${allBooks.length === 1 ? '' : 's'}`;
+      const bLabel = `${allBooks.length} book${allBooks.length === 1 ? '' : 's'}`;
+      const aLabel = allArchives.length > 0 ? ` · ${allArchives.length} archive${allArchives.length === 1 ? '' : 's'}` : '';
+      bookCount.textContent = `${bLabel}${aLabel}`;
     }
 
     // Render "Continue Reading" strip for most recently read book
     renderContinueReading();
 
+    const filteredArchives = allArchives.filter(arch => {
+      if (currentCollection !== 'all' || currentFilter !== 'all') return false;
+      if (!searchQuery) return true;
+      const q = searchQuery.toLowerCase();
+      return (arch.title && arch.title.toLowerCase().includes(q)) ||
+             (arch.originalName && arch.originalName.toLowerCase().includes(q));
+    });
+
     // Check if search returned zero results
-    if (filtered.length === 0 && (searchQuery || currentFilter !== 'all')) {
+    if (filtered.length === 0 && filteredArchives.length === 0 && (searchQuery || currentFilter !== 'all')) {
       if (booksGrid) booksGrid.innerHTML = '';
       if (emptyState) emptyState.classList.remove('hidden');
       return;
     }
     if (emptyState) emptyState.classList.add('hidden');
 
-    // Render book cards in grid / list
-    renderBookCards(filtered);
+    // Render archive folders + book cards in grid / list
+    renderBookCards(filtered, filteredArchives);
   }
 
   function createContinueCardHtml(book) {
@@ -359,17 +375,19 @@ const Library = (() => {
 
     const readBooks = allBooks.filter(b => {
       const progress = Number(b.progressPercent ?? b.progress) || 0;
+      const lastRead = Number(b.lastReadDate) || 0;
       return b.availability !== 'missing'
-        && progress > 0
+        && b.availability !== 'unavailable'
+        && !b.isArchiveEntry
         && progress < 100
-        && b.lastReadDate > 0;
+        && lastRead > 0;
     });
     if (readBooks.length === 0) {
       continueSection.classList.remove('visible');
       return;
     }
 
-    readBooks.sort((a, b) => (b.lastReadDate || 0) - (a.lastReadDate || 0));
+    readBooks.sort((a, b) => (Number(b.lastReadDate) || 0) - (Number(a.lastReadDate) || 0));
 
     // Deduplicate by book id and take up to 2 books
     const seenIds = new Set();
@@ -626,12 +644,78 @@ const RENDER_BATCH_SIZE = 50;
     return card;
   }
 
-  function renderBookCards(books) {
+  function createArchiveCard(arch) {
+    const card = document.createElement('div');
+    card.className = 'book-card archive-folder-card';
+    card.dataset.archiveId = arch.id;
+    card.dataset.format = arch.format || 'zip';
+    card.setAttribute('role', 'listitem');
+    card.setAttribute('tabindex', '0');
+
+    const title = arch.title || arch.originalName || 'Archive';
+    const bookCnt = Number(arch.supportedBookCount) || 0;
+    const countLabel = `${bookCnt} book${bookCnt === 1 ? '' : 's'} inside`;
+    const formatBadge = `${String(arch.format || 'ZIP').toUpperCase()} Folder`;
+    const missing = arch.availability === 'unavailable';
+
+    card.innerHTML = `
+      <div class="card-cover-wrap">
+        <div class="card-cover-fallback">
+          <svg class="card-fallback-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span class="card-fallback-title">${Utils.escapeHTML(title)}</span>
+        </div>
+        ${missing ? '<div class="card-badge card-badge-warning">File missing</div>' : `<div class="card-badge">${bookCnt} book${bookCnt === 1 ? '' : 's'}</div>`}
+        <span class="card-format-badge" title="Virtual archive folder">${Utils.escapeHTML(formatBadge)}</span>
+      </div>
+      <div class="card-meta">
+        <div class="card-title" title="${Utils.escapeAttr(title)}">${Utils.escapeHTML(title)}</div>
+        <div class="card-author-row">
+          <span class="card-author">${Utils.escapeHTML(countLabel)}</span>
+          <span class="card-format-pill">${Utils.escapeHTML(formatBadge)}</span>
+        </div>
+      </div>
+      <div class="card-actions">
+        <div class="archive-folder-actions-row">
+          <button class="list-read-btn archive-open-btn" type="button" aria-label="Open archive folder ${Utils.escapeAttr(title)}">Open</button>
+          <button class="card-more-btn archive-remove-btn" type="button" aria-label="Remove archive ${Utils.escapeAttr(title)}" title="Remove archive folder">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          </button>
+        </div>
+      </div>
+    `;
+
+    card.querySelector('.archive-open-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openVirtualArchiveFolder(arch);
+    });
+    card.querySelector('.archive-remove-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      deleteArchiveFolder(arch.id);
+    });
+    card.addEventListener('click', () => openVirtualArchiveFolder(arch));
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openVirtualArchiveFolder(arch);
+      }
+    });
+    return card;
+  }
+
+  function renderBookCards(books, archives = []) {
     const grid = document.getElementById('books-grid');
     if (!grid) return;
     grid.innerHTML = '';
     grid.classList.toggle('list-view', isListView);
     grid.classList.add('visible');
+
+    if (Array.isArray(archives) && archives.length > 0) {
+      const archFrag = document.createDocumentFragment();
+      archives.forEach(arch => archFrag.appendChild(createArchiveCard(arch)));
+      grid.appendChild(archFrag);
+    }
 
     // For large libraries in grid view, render in batches to avoid blocking the main thread
     if (books.length > RENDER_BATCH_SIZE && !isListView) {
@@ -745,32 +829,10 @@ const RENDER_BATCH_SIZE = 50;
           const archiveFiles = result.files.filter(f => isArchiveFilename(f.name || f.path));
           const regularFiles = result.files.filter(f => !isArchiveFilename(f.name || f.path));
           if (regularFiles.length) await processNativeFiles(regularFiles, null, updateImportProgress);
-          for (const arch of archiveFiles) {
-            await openArchiveInspection(arch);
-          }
+          if (archiveFiles.length) await importArchiveContainers(archiveFiles);
         }
       } else {
         closeImport();
-        fileInput?.click();
-      }
-    };
-    const handleDirectOpenChoice = async () => {
-      closeImport();
-      if (window.noveraDesktop?.openDirectFileDialog) {
-        const result = await window.noveraDesktop.openDirectFileDialog();
-        if (!result.canceled && result.file?.path) {
-          await openBookFromFilePath(result.file.path);
-        }
-      }
-    };
-    const handleArchiveChoice = async () => {
-      closeImport();
-      if (window.noveraDesktop?.openArchiveDialog) {
-        const result = await window.noveraDesktop.openArchiveDialog();
-        if (!result.canceled && result.file) {
-          await openArchiveInspection(result.file);
-        }
-      } else {
         fileInput?.click();
       }
     };
@@ -782,10 +844,14 @@ const RENDER_BATCH_SIZE = 50;
       const result = await window.noveraDesktop.openFolderDialog();
       showImportErrors(result.errors);
       if (!result.canceled && result.files?.length) {
+        closeImport();
+        const archiveFiles = result.files.filter(f => isArchiveFilename(f.name || f.path));
+        const regularFiles = result.files.filter(f => !isArchiveFilename(f.name || f.path));
         updateImportProgress(0, 'Scanning folder...');
-        await processNativeFiles(result.files, null, updateImportProgress);
+        if (regularFiles.length) await processNativeFiles(regularFiles, null, updateImportProgress);
+        if (archiveFiles.length) await importArchiveContainers(archiveFiles);
       } else if (!result.canceled) {
-        updateImportProgress(0, 'No supported book files found in that folder.');
+        updateImportProgress(0, 'No supported book or archive files found in that folder.');
       }
     };
 
@@ -799,9 +865,6 @@ const RENDER_BATCH_SIZE = 50;
     });
     importFileBtn?.addEventListener('click', handleFileChoice);
     importFolderBtn?.addEventListener('click', handleFolderChoice);
-    document.getElementById('direct-open-file-btn')?.addEventListener('click', handleDirectOpenChoice);
-    const importArchiveBtn = document.getElementById('import-archive-btn');
-    importArchiveBtn?.addEventListener('click', handleArchiveChoice);
 
     const sampleBookBtn = document.getElementById('sample-book-btn');
     if (sampleBookBtn) {
@@ -823,8 +886,8 @@ const RENDER_BATCH_SIZE = 50;
           if (regularFiles.length > 0) {
             await processFiles(regularFiles);
           }
-          for (const arch of archiveFiles) {
-            await openArchiveInspection(arch);
+          if (archiveFiles.length > 0) {
+            await importArchiveContainers(archiveFiles);
           }
           fileInput.value = '';
         }
@@ -835,7 +898,8 @@ const RENDER_BATCH_SIZE = 50;
       if (!filePath) return;
       const fileName = filePath.replace(/^[\\/]/, '').split(/[\\/]/).pop() || 'Book';
       if (isArchiveFilename(fileName)) {
-        await openArchiveInspection({ path: filePath, name: fileName });
+        const imported = await importArchiveContainers([{ path: filePath, name: fileName }]);
+        if (imported?.[0]) await openVirtualArchiveFolder(imported[0]);
         return;
       }
       window.__externalFileOpening = true;
@@ -968,8 +1032,8 @@ const RENDER_BATCH_SIZE = 50;
       if (regularFiles.length > 0) {
         await processFiles(regularFiles);
       }
-      for (const arch of archiveFiles) {
-        await openArchiveInspection(arch);
+      if (archiveFiles.length > 0) {
+        await importArchiveContainers(archiveFiles);
       }
     });
   }
@@ -1010,168 +1074,311 @@ const RENDER_BATCH_SIZE = 50;
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // Archive Inspection & Selective Import (.zip, .7z, .rar)
+  // Virtual Archive Library Folders (.zip, .7z, .rar)
   // ─────────────────────────────────────────────────────────────────────────────
   function isArchiveFilename(name) {
     if (!name || typeof name !== 'string') return false;
-    const ext = name.split('.').pop().toLowerCase();
-    return ['zip', '7z', 'rar'].includes(ext);
+    const dot = name.lastIndexOf('.');
+    if (dot < 0) return false;
+    return ['zip', '7z', 'rar'].includes(name.slice(dot + 1).toLowerCase());
+  }
+
+  async function computeVirtualBookId(archiveId, entryPath) {
+    const raw = `${archiveId}:${entryPath}`;
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+      const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
+      return `archbook_${hex}`;
+    }
+    let h = 2166136261;
+    for (let i = 0; i < raw.length; i++) {
+      h ^= raw.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `archbook_${(h >>> 0).toString(16)}`;
+  }
+
+  async function importArchiveContainers(fileItems) {
+    const imported = [];
+    const errors = [];
+    const desktopApi = window.liruneDesktop || window.noveraDesktop;
+    for (const item of (fileItems || [])) {
+      const rawName = item?.name || (item?.path ? item.path.replace(/^[\\/]/, '').split(/[\\/]/).pop() : 'archive.zip');
+      try {
+        if (!desktopApi?.importManagedArchive) {
+          throw new Error('Archive container storage is unavailable.');
+        }
+        let buffer = item?.data || null;
+        if (!item?.path && item instanceof File) {
+          buffer = await item.arrayBuffer();
+        }
+        const res = await desktopApi.importManagedArchive({
+          filePath: item?.path || null,
+          fileName: rawName,
+          buffer
+        });
+        if (!res?.success || !res.archive) {
+          throw new Error(res?.error || 'Could not inspect archive');
+        }
+        const existing = allArchives.find(a => a.fingerprint === res.archive.fingerprint || a.id === res.archive.id);
+        if (existing) {
+          imported.push(existing);
+          continue;
+        }
+        await NoveraDB.saveArchive(res.archive);
+        imported.push(res.archive);
+      } catch (err) {
+        errors.push({ name: rawName, error: err?.message || 'Could not import archive' });
+      }
+    }
+    if (imported.length > 0) {
+      await loadAndRenderBooks();
+      Utils.toast(`Added ${imported.length} archive folder${imported.length === 1 ? '' : 's'} to library`, 'success');
+    }
+    if (errors.length > 0) showImportErrors(errors);
+    return imported;
   }
 
   let currentArchiveContext = null;
 
-  async function openArchiveInspection(fileOrDescriptor) {
-    try {
-      const modal = document.getElementById('archive-import-modal');
-      const subtitleEl = document.getElementById('archive-modal-subtitle');
-      const listEl = document.getElementById('archive-book-list');
-      const selectAllCb = document.getElementById('archive-select-all-cb');
-      const countEl = document.getElementById('archive-selection-count');
-      const importSelBtn = document.getElementById('import-selected-archive-btn');
-
-      if (!modal) return;
-
-      Utils.toast('Inspecting archive contents...', 'info');
-
-      let inspectResult = null;
-      let archiveBuffer = null;
-      const archivePath = fileOrDescriptor?.path || (typeof fileOrDescriptor === 'string' ? fileOrDescriptor : null);
-      const archiveName = fileOrDescriptor?.name || (archivePath ? archivePath.replace(/^[\\/]/, '').split(/[\\/]/).pop() : 'archive');
-
-      const desktopApi = window.liruneDesktop || window.noveraDesktop;
-      if (fileOrDescriptor instanceof File) {
-        archiveBuffer = await fileOrDescriptor.arrayBuffer();
-      } else if (fileOrDescriptor?.data) {
-        archiveBuffer = fileOrDescriptor.data;
-      }
-      if (desktopApi?.inspectArchive) {
-        inspectResult = await desktopApi.inspectArchive(archivePath || {
-          name: archiveName,
-          buffer: archiveBuffer
-        });
-      } else if (archiveBuffer && typeof JSZip !== 'undefined') {
-        if (typeof JSZip !== 'undefined') {
-          const zip = await JSZip.loadAsync(archiveBuffer);
-          const found = [];
-          for (const [relPath, entry] of Object.entries(zip.files)) {
-            if (entry.dir) continue;
-            const normalized = relPath.replace(/\\/g, '/');
-            if (normalized.startsWith('__MACOSX/') || normalized.includes('/.') || normalized.startsWith('.')) continue;
-            const ext = normalized.split('.').pop().toLowerCase();
-            if (BookFormat.importExtensions().includes(ext)) {
-              found.push({
-                path: relPath,
-                name: relPath.split('/').pop(),
-                size: entry._data ? (entry._data.uncompressedSize || 0) : 0,
-                ext
-              });
-            }
-          }
-          inspectResult = { success: true, archiveName, books: found, totalEntries: found.length };
-        }
-      }
-
-      if (!inspectResult || !inspectResult.success) {
-        Utils.toast(inspectResult?.error || 'Could not read archive file', 'error');
-        return;
-      }
-
-      const books = inspectResult.books || [];
-      if (books.length === 0) {
-        Utils.toast(`No supported book files found inside ${inspectResult.archiveName || 'archive'}.`, 'warning');
-        return;
-      }
-
-      currentArchiveContext = {
-        archivePath: inspectResult.archivePath || archivePath,
-        archiveName: inspectResult.archiveName || archiveName,
-        buffer: archiveBuffer,
-        books,
-        selectedPaths: new Set(books.map(b => b.path))
-      };
-
-      if (subtitleEl) {
-        subtitleEl.textContent = `${currentArchiveContext.archiveName} · ${books.length} book${books.length === 1 ? '' : 's'} found`;
-      }
-
-      function updateArchiveModalUI() {
-        if (!currentArchiveContext) return;
-        const total = currentArchiveContext.books.length;
-        const selectedCount = currentArchiveContext.selectedPaths.size;
-        let totalSelectedBytes = 0;
-        for (const b of currentArchiveContext.books) {
-          if (currentArchiveContext.selectedPaths.has(b.path)) {
-            totalSelectedBytes += (b.size || 0);
-          }
-        }
-
-        if (countEl) {
-          countEl.textContent = `${selectedCount} of ${total} selected (${Utils.formatBytes(totalSelectedBytes)})`;
-        }
-        if (selectAllCb) {
-          selectAllCb.checked = selectedCount === total;
-          selectAllCb.indeterminate = selectedCount > 0 && selectedCount < total;
-        }
-        if (importSelBtn) {
-          importSelBtn.textContent = `Import Selected (${selectedCount})`;
-          importSelBtn.disabled = selectedCount === 0;
-        }
-
-        listEl?.querySelectorAll('.archive-book-item').forEach(row => {
-          const rowPath = row.dataset.path;
-          const isSel = currentArchiveContext.selectedPaths.has(rowPath);
-          row.classList.toggle('selected', isSel);
-          const cb = row.querySelector('input[type="checkbox"]');
-          if (cb) cb.checked = isSel;
-        });
-      }
-
-      if (listEl) {
-        listEl.innerHTML = books.map(book => {
-          const isChecked = currentArchiveContext.selectedPaths.has(book.path);
-          const safeName = Utils.escapeHTML(book.name);
-          const safeExt = Utils.escapeHTML((book.ext || 'epub').toUpperCase());
-          const safePath = Utils.escapeHTML(book.path);
-          const safeAttrPath = Utils.escapeAttr(book.path);
-          const safeAttrName = Utils.escapeAttr(book.name);
-          const formattedSize = Utils.formatBytes(book.size || 0);
-          return `
-            <div class="archive-book-item ${isChecked ? 'selected' : ''}" data-path="${safeAttrPath}" role="button" tabindex="0">
-              <input type="checkbox" ${isChecked ? 'checked' : ''} aria-label="Select ${safeAttrName}">
-              <span class="archive-badge">${safeExt}</span>
-              <div class="archive-book-info">
-                <span class="archive-book-name" title="${safeAttrName}">${safeName}</span>
-                <span class="archive-book-meta">${formattedSize}${book.path !== book.name ? ` • ${safePath}` : ''}</span>
-              </div>
-            </div>
-          `;
-        }).join('');
-
-        listEl.querySelectorAll('.archive-book-item').forEach(row => {
-          const rowPath = row.dataset.path;
-          const cb = row.querySelector('input[type="checkbox"]');
-          row.addEventListener('click', (e) => {
-            if (e.target === cb) return;
-            cb.checked = !cb.checked;
-            cb.dispatchEvent(new Event('change'));
-          });
-          cb?.addEventListener('change', () => {
-            if (cb.checked) {
-              currentArchiveContext.selectedPaths.add(rowPath);
-            } else {
-              currentArchiveContext.selectedPaths.delete(rowPath);
-            }
-            updateArchiveModalUI();
-          });
-        });
-      }
-
-      updateArchiveModalUI();
-      modal.classList.remove('hidden');
-    } catch (err) {
-      console.error('Error opening archive inspection:', err);
-      Utils.toast(err?.message || 'Failed to inspect archive', 'error');
+  function showArchiveBanner(message, isError = false) {
+    const banner = document.getElementById('archive-state-banner');
+    if (!banner) return;
+    if (!message) {
+      banner.textContent = '';
+      banner.classList.add('hidden');
+      banner.classList.remove('is-error');
+      return;
     }
+    banner.textContent = message;
+    banner.classList.remove('hidden');
+    banner.classList.toggle('is-error', Boolean(isError));
+  }
+
+  function renderArchiveBreadcrumbs(archive, folderPath) {
+    const el = document.getElementById('archive-breadcrumbs');
+    if (!el) return;
+    const parts = folderPath ? folderPath.split('/').filter(Boolean) : [];
+    const crumbs = [{ name: archive.title || archive.originalName, path: '' }];
+    let acc = '';
+    for (const part of parts) {
+      acc = acc ? `${acc}/${part}` : part;
+      crumbs.push({ name: part, path: acc });
+    }
+    el.innerHTML = '';
+    crumbs.forEach((crumb, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `archive-crumb-btn${idx === crumbs.length - 1 ? ' active' : ''}`;
+      btn.textContent = crumb.name;
+      btn.disabled = idx === crumbs.length - 1;
+      btn.addEventListener('click', () => loadArchiveFolderPage(crumb.path, false));
+      el.appendChild(btn);
+      if (idx < crumbs.length - 1) {
+        const sep = document.createElement('span');
+        sep.textContent = '/';
+        sep.setAttribute('aria-hidden', 'true');
+        el.appendChild(sep);
+      }
+    });
+  }
+
+  async function openArchiveBookEntry(arch, entry) {
+    if (entry.isNestedArchive) {
+      Utils.toast('Nested archive browsing is capped at this archive level to stay safe.', 'info');
+      return;
+    }
+    if (entry.encrypted) {
+      Utils.toast('This entry is password-protected or encrypted and cannot be opened.', 'error');
+      return;
+    }
+    const desktopApi = window.liruneDesktop || window.noveraDesktop;
+    if (!desktopApi?.extractArchiveEntryTemp) return;
+    Utils.toast(`Opening ${entry.name}...`, 'info');
+    try {
+      const res = await desktopApi.extractArchiveEntryTemp({
+        storageId: arch.storageId,
+        entryPath: entry.path
+      });
+      if (!res?.success || !res.tempPath) {
+        throw new Error(res?.error || 'Could not extract entry');
+      }
+      const virtualId = await computeVirtualBookId(arch.id, entry.path);
+      const savedProg = await NoveraDB.getArchiveEntryProgress(virtualId).catch(() => null);
+      const ext = (entry.ext || BookFormat.extensionOf(entry.name) || 'epub').toLowerCase();
+      await NoveraDB.saveArchiveEntryProgress({
+        id: virtualId,
+        archiveId: arch.id,
+        entryPath: entry.path,
+        title: entry.name.replace(/\.[^.]+$/, ''),
+        format: ext,
+        currentCfi: savedProg?.currentCfi || '',
+        progressPercent: savedProg?.progressPercent || 0,
+        currentChapter: savedProg?.currentChapter || 'Reading',
+        lastReadDate: Date.now()
+      });
+      await NoveraDB.saveArchive({ ...arch, lastOpenedDate: Date.now() });
+      closeArchiveModal();
+      await App.openReader(virtualId, {
+        id: virtualId,
+        archiveId: arch.id,
+        entryPath: entry.path,
+        title: savedProg?.title || entry.name.replace(/\.[^.]+$/, ''),
+        author: arch.title || 'From Archive',
+        originalName: entry.name,
+        format: ext,
+        fileSize: res.size,
+        tempPath: res.tempPath,
+        currentCfi: savedProg?.currentCfi || '',
+        progressPercent: savedProg?.progressPercent || 0,
+        currentChapter: savedProg?.currentChapter || 'Reading',
+        isArchiveEntry: true,
+        isDirectOpen: false
+      });
+    } catch (err) {
+      Utils.toast(err?.message || 'Could not open entry from archive', 'error');
+    }
+  }
+
+  async function importArchiveEntryToLibrary(arch, entry) {
+    const desktopApi = window.liruneDesktop || window.noveraDesktop;
+    if (!desktopApi?.extractArchiveEntryTemp || !desktopApi?.readArchiveTempFile) return;
+    let tempPath = null;
+    try {
+      const res = await desktopApi.extractArchiveEntryTemp({ storageId: arch.storageId, entryPath: entry.path });
+      if (!res?.success || !res.tempPath) throw new Error(res?.error || 'Could not extract entry');
+      tempPath = res.tempPath;
+      const bytes = await desktopApi.readArchiveTempFile(tempPath);
+      const saved = await importOneFile(bytes, entry.name, res.size, null);
+      if (saved === 'duplicate') {
+        Utils.toast(`"${entry.name}" is already in your library.`, 'info');
+      } else {
+        await loadAndRenderBooks();
+        Utils.toast(`Imported "${entry.name}" into Library.`, 'success');
+      }
+    } catch (err) {
+      Utils.toast(err?.message || 'Could not import entry', 'error');
+    } finally {
+      if (tempPath) {
+        try { await desktopApi.cleanupArchiveTemp?.(tempPath); } catch (_) {}
+      }
+    }
+  }
+
+  async function loadArchiveFolderPage(folderPath = '', append = false) {
+    if (!currentArchiveContext) return;
+    const arch = currentArchiveContext.archive;
+    const desktopApi = window.liruneDesktop || window.noveraDesktop;
+    const listEl = document.getElementById('archive-book-list');
+    const countEl = document.getElementById('archive-selection-count');
+    const loadMoreBtn = document.getElementById('archive-load-more-btn');
+    const PAGE_SIZE = 100;
+    const nextOffset = append ? currentArchiveContext.items.length : 0;
+
+    if (!append) {
+      currentArchiveContext.folderPath = folderPath;
+      currentArchiveContext.items = [];
+      if (listEl) listEl.innerHTML = '<div class="search-empty">Loading archive folder...</div>';
+      renderArchiveBreadcrumbs(arch, folderPath);
+    }
+    showArchiveBanner('');
+
+    const res = await desktopApi.listManagedArchiveEntries({
+      storageId: arch.storageId,
+      folderPath,
+      offset: nextOffset,
+      limit: PAGE_SIZE
+    });
+    if (!res?.success) {
+      if (res?.missing) {
+        await NoveraDB.saveArchive({ ...arch, availability: 'unavailable' });
+        await loadAndRenderBooks();
+      }
+      if (listEl) listEl.innerHTML = '';
+      showArchiveBanner(res?.error || 'Archive cannot be opened.', true);
+      loadMoreBtn?.classList.add('hidden');
+      return;
+    }
+
+    const batch = res.items || [];
+    currentArchiveContext.items = append ? [...currentArchiveContext.items, ...batch] : batch;
+    if (countEl) countEl.textContent = `${res.totalItems} item${res.totalItems === 1 ? '' : 's'} (${res.totalSupportedBooks} books)`;
+    loadMoreBtn?.classList.toggle('hidden', !res.hasMore);
+
+    if (res.encryptedCount > 0 || res.unsupportedMethodCount > 0) {
+      const notes = [];
+      if (res.encryptedCount > 0) notes.push(`${res.encryptedCount} encrypted entry hidden or locked`);
+      if (res.unsupportedMethodCount > 0) notes.push(`${res.unsupportedMethodCount} entry uses unsupported compression`);
+      showArchiveBanner(notes.join(' · '), false);
+    }
+
+    if (!listEl) return;
+    if (currentArchiveContext.items.length === 0) {
+      listEl.innerHTML = '<div class="search-empty">No supported books in this folder.</div>';
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    if (!append) listEl.innerHTML = '';
+
+    const itemsToRender = append ? batch : currentArchiveContext.items;
+    const progressList = await NoveraDB.getArchiveProgressForArchive(arch.id).catch(() => []);
+    const progMap = new Map(progressList.map(p => [p.entryPath, p]));
+
+    for (const item of itemsToRender) {
+      const row = document.createElement('div');
+      row.className = 'archive-book-item';
+      row.setAttribute('role', 'button');
+      row.setAttribute('tabindex', '0');
+      row.dataset.path = item.path;
+
+      if (item.isDirectory) {
+        row.innerHTML = `
+          <span class="archive-badge">DIR</span>
+          <div class="archive-book-info">
+            <span class="archive-book-name">${Utils.escapeHTML(item.name)}</span>
+            <span class="archive-book-meta">${item.count} book${item.count === 1 ? '' : 's'} inside</span>
+          </div>
+        `;
+        const enterDir = () => loadArchiveFolderPage(item.path, false);
+        row.addEventListener('click', enterDir);
+        row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enterDir(); } });
+      } else {
+        const saved = progMap.get(item.path);
+        const pct = saved?.progressPercent ? ` · ${Math.round(saved.progressPercent)}% read` : '';
+        const flag = item.encrypted ? ' · Locked' : (item.unsupportedCompression ? ' · Unsupported compression' : (item.isNestedArchive ? ' · Nested archive' : ''));
+        const badgeText = item.isNestedArchive ? String(item.ext || 'ZIP').toUpperCase() : String(item.ext || 'BOOK').toUpperCase();
+        row.innerHTML = `
+          <span class="archive-badge">${Utils.escapeHTML(badgeText)}</span>
+          <div class="archive-book-info">
+            <span class="archive-book-name" title="${Utils.escapeAttr(item.name)}">${Utils.escapeHTML(item.name)}</span>
+            <span class="archive-book-meta">${Utils.formatBytes(item.size || 0)}${Utils.escapeHTML(pct + flag)}</span>
+          </div>
+          ${!item.isNestedArchive && !item.encrypted && !item.unsupportedCompression ? '<button class="btn btn-secondary archive-entry-action" type="button" title="Copy standalone book into Library">Import to Library</button>' : ''}
+        `;
+        row.querySelector('.archive-entry-action')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          importArchiveEntryToLibrary(arch, item);
+        });
+        const openItem = () => openArchiveBookEntry(arch, item);
+        row.addEventListener('click', openItem);
+        row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openItem(); } });
+      }
+      frag.appendChild(row);
+    }
+    listEl.appendChild(frag);
+  }
+
+  async function openVirtualArchiveFolder(arch) {
+    const modal = document.getElementById('archive-import-modal');
+    const titleEl = document.getElementById('archive-modal-title');
+    const subtitleEl = document.getElementById('archive-modal-subtitle');
+    if (!modal || !arch) return;
+    currentArchiveContext = { archive: arch, folderPath: '', items: [] };
+    if (titleEl) titleEl.textContent = arch.title || arch.originalName || 'Archive Folder';
+    if (subtitleEl) subtitleEl.textContent = `${String(arch.format || 'zip').toUpperCase()} Virtual Folder • ${arch.supportedBookCount || 0} supported books`;
+    modal.classList.remove('hidden');
+    await loadArchiveFolderPage('', false);
   }
 
   function closeArchiveModal() {
@@ -1180,121 +1387,28 @@ const RENDER_BATCH_SIZE = 50;
     currentArchiveContext = null;
   }
 
-  async function executeArchiveImport(onlySelected = true) {
-    if (!currentArchiveContext) return;
-    const ctx = currentArchiveContext;
-    const targetPaths = onlySelected
-      ? Array.from(ctx.selectedPaths)
-      : ctx.books.map(b => b.path);
-
-    if (targetPaths.length === 0) {
-      Utils.toast('Please select at least one book to import.', 'warning');
-      return;
+  async function deleteArchiveFolder(archiveId) {
+    const arch = allArchives.find(a => a.id === archiveId) || await NoveraDB.getArchive(archiveId);
+    if (!arch) return false;
+    await NoveraDB.deleteArchive(archiveId);
+    if (arch.storageId) {
+      await window.noveraDesktop?.deleteManagedArchive?.(arch.storageId);
     }
-
-    closeArchiveModal();
-    Utils.toast(`Extracting ${targetPaths.length} book${targetPaths.length === 1 ? '' : 's'} from ${ctx.archiveName}...`, 'info');
-
-    try {
-      let extractedFiles = [];
-      const desktopApi = window.liruneDesktop || window.noveraDesktop;
-      if (desktopApi?.extractArchiveFiles) {
-        const res = await desktopApi.extractArchiveFiles({
-          filePath: ctx.archivePath,
-          buffer: ctx.buffer,
-          selectedPaths: targetPaths,
-          archiveName: ctx.archiveName
-        });
-        if (!res || !res.success) {
-          throw new Error(res?.error || 'Failed to extract books from archive');
-        }
-        extractedFiles = res.files || [];
-      } else if (ctx.buffer && typeof JSZip !== 'undefined') {
-        const zip = await JSZip.loadAsync(ctx.buffer);
-        const set = new Set(targetPaths);
-        for (const [relPath, entry] of Object.entries(zip.files)) {
-          if (!set.has(relPath) || entry.dir) continue;
-          const ab = await entry.async('arraybuffer');
-          extractedFiles.push({
-            name: relPath.split('/').pop(),
-            path: null,
-            size: ab.byteLength,
-            data: ab
-          });
-        }
-      }
-
-      if (extractedFiles.length === 0) {
-        Utils.toast('No books were extracted from the archive.', 'warning');
-        return;
-      }
-
-      const nativeFilesToProcess = extractedFiles.map(f => {
-        let buf = f.data;
-        if (buf && buf.buffer && buf.byteOffset !== undefined) {
-          buf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-        }
-        return {
-          name: f.name,
-          data: buf,
-          size: f.size || buf?.byteLength,
-          path: null
-        };
-      });
-
-      await processNativeFiles(nativeFilesToProcess, null, null);
-      Utils.toast(`✓ Successfully imported ${nativeFilesToProcess.length} book${nativeFilesToProcess.length === 1 ? '' : 's'} from ${ctx.archiveName}`);
-    } catch (err) {
-      console.error('Error during archive import:', err);
-      Utils.toast(err?.message || 'Error extracting archive', 'error');
-    }
+    await loadAndRenderBooks();
+    Utils.toast('Archive folder removed from library', 'info');
+    return true;
   }
 
   function initArchiveImportUI() {
     const archiveModal = document.getElementById('archive-import-modal');
-    const closeBtn = document.getElementById('close-archive-modal-btn');
-    const cancelBtn = document.getElementById('cancel-archive-import-btn');
-    const selectAllCb = document.getElementById('archive-select-all-cb');
-    const importAllBtn = document.getElementById('import-all-archive-btn');
-    const importSelBtn = document.getElementById('import-selected-archive-btn');
-
-    closeBtn?.addEventListener('click', closeArchiveModal);
-    cancelBtn?.addEventListener('click', closeArchiveModal);
+    document.getElementById('close-archive-modal-btn')?.addEventListener('click', closeArchiveModal);
+    document.getElementById('cancel-archive-import-btn')?.addEventListener('click', closeArchiveModal);
+    document.getElementById('archive-load-more-btn')?.addEventListener('click', () => {
+      if (currentArchiveContext) loadArchiveFolderPage(currentArchiveContext.folderPath, true);
+    });
     archiveModal?.addEventListener('click', (e) => {
       if (e.target === archiveModal) closeArchiveModal();
     });
-
-    selectAllCb?.addEventListener('change', () => {
-      if (!currentArchiveContext) return;
-      const shouldSelect = selectAllCb.checked;
-      if (shouldSelect) {
-        currentArchiveContext.selectedPaths = new Set(currentArchiveContext.books.map(b => b.path));
-      } else {
-        currentArchiveContext.selectedPaths.clear();
-      }
-      const listEl = document.getElementById('archive-book-list');
-      listEl?.querySelectorAll('.archive-book-item').forEach(row => {
-        row.classList.toggle('selected', shouldSelect);
-        const cb = row.querySelector('input[type="checkbox"]');
-        if (cb) cb.checked = shouldSelect;
-      });
-      const total = currentArchiveContext.books.length;
-      const countEl = document.getElementById('archive-selection-count');
-      if (countEl) {
-        let totalBytes = 0;
-        if (shouldSelect) {
-          for (const b of currentArchiveContext.books) totalBytes += (b.size || 0);
-        }
-        countEl.textContent = `${shouldSelect ? total : 0} of ${total} selected (${Utils.formatBytes(totalBytes)})`;
-      }
-      if (importSelBtn) {
-        importSelBtn.textContent = `Import Selected (${shouldSelect ? total : 0})`;
-        importSelBtn.disabled = !shouldSelect;
-      }
-    });
-
-    importAllBtn?.addEventListener('click', () => executeArchiveImport(false));
-    importSelBtn?.addEventListener('click', () => executeArchiveImport(true));
   }
 
   const BackgroundQueue = typeof LibraryBackgroundQueue !== 'undefined'
@@ -1323,7 +1437,7 @@ const RENDER_BATCH_SIZE = 50;
       BackgroundQueue.markCancelled?.(queueIds, mode === 'cancel-all');
       if (mode === 'cancel-all') {
         await rollbackImported();
-        await loadAndRenderBooks();
+    await loadAndRenderBooks();
         Utils.toast('Import cancelled — removed all files from this batch', 'info');
       } else {
         if (importedRecords.length > 0) await loadAndRenderBooks();
@@ -1438,7 +1552,7 @@ const RENDER_BATCH_SIZE = 50;
     showBatchErrors(errors);
     if (importedCount > 0) {
       if (!batch.isCancelled()) Utils.toast(`Added ${importedCount} book${importedCount === 1 ? '' : 's'} to library`, 'success');
-      await loadAndRenderBooks();
+    await loadAndRenderBooks();
     }
   }
 
@@ -1482,7 +1596,7 @@ const RENDER_BATCH_SIZE = 50;
     showBatchErrors(errors);
     if (importedCount > 0) {
       if (!batch.isCancelled()) Utils.toast(`Added ${importedCount} book${importedCount === 1 ? '' : 's'} to library`, 'success');
-      await loadAndRenderBooks();
+    await loadAndRenderBooks();
     }
   }
 
@@ -2208,7 +2322,7 @@ const RENDER_BATCH_SIZE = 50;
           item.setAttribute('aria-selected', checkbox.checked ? 'true' : 'false');
           const included = checkbox.checked;
           activeContextBook.collectionIds = await NoveraDB.setBookCollection(activeContextBook.id, collection.id, included);
-          await loadAndRenderBooks();
+    await loadAndRenderBooks();
         });
         list.appendChild(item);
       });
@@ -3327,7 +3441,7 @@ const RENDER_BATCH_SIZE = 50;
 
       const included = !activeContextBook.collectionIds?.includes(collection.id);
       activeContextBook.collectionIds = await NoveraDB.setBookCollection(activeContextBook.id, collection.id, included);
-      await loadAndRenderBooks();
+    await loadAndRenderBooks();
     });
 
     // Close submenu on outside click (but not when clicking inside submenu)
@@ -3346,6 +3460,8 @@ const RENDER_BATCH_SIZE = 50;
     const detailsCancelBtn = document.getElementById('details-cancel-btn');
     const detailsSaveBtn = document.getElementById('details-save-btn');
     const detailsCoverInput = document.getElementById('details-edit-cover');
+    const detailsCoverBtn = document.getElementById('details-edit-cover-btn');
+    const detailsCoverName = document.getElementById('details-edit-cover-name');
     const detailsModal = document.getElementById('book-details-modal');
 
     if (closeDetailsBtn) {
@@ -3365,14 +3481,17 @@ const RENDER_BATCH_SIZE = 50;
       if (activeContextBook) openBookDetails(activeContextBook);
       setBookDetailsEditing(false);
     });
+    detailsCoverBtn?.addEventListener('click', () => detailsCoverInput?.click());
     detailsCoverInput?.addEventListener('change', () => {
       const file = detailsCoverInput.files?.[0];
       if (!file) return;
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
         Utils.toast('Choose a JPG, PNG, or WebP image smaller than 8 MB.', 'error');
         detailsCoverInput.value = '';
+        if (detailsCoverName) detailsCoverName.textContent = 'Keep current cover';
         return;
       }
+      if (detailsCoverName) detailsCoverName.textContent = file.name;
       const reader = new FileReader();
       reader.onload = () => { detailsCoverDraft = typeof reader.result === 'string' ? reader.result : null; };
       reader.onerror = () => Utils.toast('The cover image could not be read.', 'error');
@@ -3404,7 +3523,7 @@ const RENDER_BATCH_SIZE = 50;
         if (!updated) throw new Error('Book metadata was not updated');
         activeContextBook = updated;
         detailsCoverDraft = null;
-        await loadAndRenderBooks();
+    await loadAndRenderBooks();
         openBookDetails(updated);
         setBookDetailsEditing(false);
         Utils.toast('Book details saved', 'success');
@@ -3497,6 +3616,8 @@ const RENDER_BATCH_SIZE = 50;
     setValue('details-edit-tags', Array.isArray(metadata.tags) ? metadata.tags.join(', ') : '');
     setValue('details-edit-description', book.description || '');
     setValue('details-edit-cover', '');
+    const coverNameEl = document.getElementById('details-edit-cover-name');
+    if (coverNameEl) coverNameEl.textContent = 'Keep current cover';
     setBookDetailsEditing(false);
 
     modal.classList.remove('hidden');
@@ -3541,7 +3662,7 @@ const RENDER_BATCH_SIZE = 50;
     }
     if (refresh) {
       Utils.toast('Book removed from library', 'info');
-      await loadAndRenderBooks();
+    await loadAndRenderBooks();
     }
     return true;
   }
@@ -4079,7 +4200,7 @@ a { color: inherit; text-decoration: underline; }
       }
       await NoveraDB.saveBook(sampleBook);
       Utils.toast('Sample book added! Opening now...', 'success');
-      await loadAndRenderBooks();
+    await loadAndRenderBooks();
       App.openReader(sampleBook.id);
 
     } catch (err) {
@@ -4238,7 +4359,10 @@ a { color: inherit; text-decoration: underline; }
     getBookStats,
     deleteAllBooks,
     processFiles,
-    parseFb2Metadata
+    parseFb2Metadata,
+    importArchiveContainers,
+    openVirtualArchiveFolder,
+    deleteArchiveFolder
   };
 })();
 

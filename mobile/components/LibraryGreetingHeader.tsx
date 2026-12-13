@@ -36,7 +36,7 @@ const styles = StyleSheet.create({
   container: { minWidth: 0, justifyContent: 'center' },
   containerCenter: { alignItems: 'center', flexShrink: 1 },
   containerRight: { alignItems: 'flex-end', flexShrink: 1 },
-  title: { ...Typography.titleMedium, fontWeight: '800', letterSpacing: -0.35 },
+  title: { ...Typography.titleMedium, fontWeight: '800', letterSpacing: 0 },
   titleCenter: { textAlign: 'center' },
   titleRight: { textAlign: 'right' },
 });

@@ -133,9 +133,14 @@ class Ingestor(
                         }
                     }
                     dos.flush()
+                    fos.flush()
+                    // Call fsync before FilterOutputStream.close() closes the underlying FileOutputStream.
+                    try {
+                        fos.fd.sync()
+                    } catch (_: java.io.SyncFailedException) {
+                        // Ignore on virtual/FUSE storage where fsync is unsupported.
+                    }
                 }
-                // Call fsync to guarantee durability
-                fos.fd.sync()
             }
         } catch (t: Throwable) {
             try { partFile.delete() } catch (_: Exception) {}
@@ -154,7 +159,7 @@ class Ingestor(
                 sha256 = sha256,
                 size = totalCopied,
                 mode = "managed",
-                pathOrUri = finalFile.absolutePath,
+                pathOrUri = "file://${finalFile.absolutePath}",
                 title = sanitizeTitle(entryName),
                 author = null,
                 format = format,
@@ -176,7 +181,7 @@ class Ingestor(
             sha256 = sha256,
             size = totalCopied,
             mode = "managed",
-            pathOrUri = finalFile.absolutePath,
+            pathOrUri = "file://${finalFile.absolutePath}",
             title = meta.first,
             author = meta.second,
             format = format,

@@ -380,6 +380,31 @@ const Utils = {
     scope.querySelectorAll('select.glass-select, select.quick-select').forEach(sel => {
       Utils.enhanceSelect(sel);
     });
+    Utils.syncAllRangeProgress(scope);
+  },
+
+  syncRangeProgress: (input) => {
+    if (!input || input.type !== 'range') return;
+    const min = Number.isFinite(Number(input.min)) && input.min !== '' ? Number(input.min) : 0;
+    const max = Number.isFinite(Number(input.max)) && input.max !== '' ? Number(input.max) : 100;
+    const val = Number.isFinite(Number(input.value)) ? Number(input.value) : min;
+    const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 0;
+    input.style.setProperty('--slider-pct', `${pct.toFixed(2)}%`);
+  },
+
+  syncAllRangeProgress: (scope = (typeof document !== 'undefined' ? document : null)) => {
+    if (!scope || typeof scope.querySelectorAll !== 'function') return;
+    scope.querySelectorAll('input[type="range"]').forEach(el => Utils.syncRangeProgress(el));
+    if (!Utils._rangeSyncBound && typeof document !== 'undefined') {
+      Utils._rangeSyncBound = true;
+      const syncEvent = (e) => {
+        if (e.target && e.target.matches?.('input[type="range"]')) {
+          Utils.syncRangeProgress(e.target);
+        }
+      };
+      document.addEventListener('input', syncEvent);
+      document.addEventListener('change', syncEvent);
+    }
   }
 };
 

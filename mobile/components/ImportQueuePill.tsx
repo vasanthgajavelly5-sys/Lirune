@@ -30,6 +30,7 @@ export function ImportQueuePill() {
 
   const [isSheetVisible, setIsSheetVisible] = useState(false);
   const [showCancelChoices, setShowCancelChoices] = useState(false);
+  const [filterMode, setFilterMode] = useState<'all' | 'imported'>('all');
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scaleAnim = useRef(new Animated.Value(0)).current;
 
@@ -181,13 +182,36 @@ export function ImportQueuePill() {
               </TouchableOpacity>
             </View>
 
+            {/* Filter Bar */}
+            <View style={styles.filterRow}>
+              <TouchableOpacity
+                style={[styles.filterPill, { borderColor: filterMode === 'all' ? colors.accent : colors.borderSubtle, backgroundColor: filterMode === 'all' ? colors.accentSoft : colors.surfaceElevated }]}
+                onPress={() => setFilterMode('all')}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.filterPillText, { color: colors.text }]}>All ({items.length})</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.filterPill, { borderColor: filterMode === 'imported' ? colors.accent : colors.borderSubtle, backgroundColor: filterMode === 'imported' ? colors.accentSoft : colors.surfaceElevated }]}
+                onPress={() => setFilterMode('imported')}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.filterPillText, { color: colors.text }]}>Successfully Imported ({readyItems.length})</Text>
+              </TouchableOpacity>
+            </View>
+
             <ScrollView
               style={styles.sheetScroll}
               showsVerticalScrollIndicator={false}
             >
-              {items.map((item) => (
+              {(filterMode === 'imported' ? readyItems : items).map((item) => (
                 <ImportQueueRow key={item.id} item={item} colors={colors} />
               ))}
+              {filterMode === 'imported' && readyItems.length === 0 && (
+                <Text style={[styles.rowState, { color: colors.textMuted, textAlign: 'center', paddingVertical: 20 }]}>
+                  No successfully imported files yet.
+                </Text>
+              )}
             </ScrollView>
 
             {/* Footer Actions */}
@@ -236,11 +260,11 @@ export function ImportQueuePill() {
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.cancelOptionBtn, { backgroundColor: 'transparent', borderColor: 'transparent' }]}
+                    style={[styles.cancelOptionBtn, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
                     onPress={() => setShowCancelChoices(false)}
                     accessibilityRole="button"
                   >
-                    <Text style={[styles.dismissBtnText, { color: colors.textSecondary }]}>
+                    <Text style={[styles.dismissBtnText, { color: colors.text }]}>
                       Keep importing
                     </Text>
                   </TouchableOpacity>
@@ -294,7 +318,7 @@ function ImportQueueRow({ item, colors }: RowProps) {
     switch (item.state) {
       case 'queued': return 'Queued';
       case 'importing': return `Importing${item.progress > 0 ? ` ${item.progress}%` : '…'}`;
-      case 'ready': return 'Done';
+      case 'ready': return 'Successfully Imported';
       case 'cancelled': return 'Cancelled';
       case 'failed': return item.error ? `Failed: ${item.error}` : 'Failed';
     }
@@ -478,5 +502,21 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
+  },
+  filterRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 10,
+  },
+  filterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  filterPillText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
 });

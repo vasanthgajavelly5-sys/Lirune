@@ -134,7 +134,7 @@ export function BookDetailSheet({
             ) : (
               <>
                 {/* Secondary: Add to Library — only for SAF/archive files not yet in library */}
-                {!isInLibrary && !isDirectPath && (
+                {!isInLibrary && (
                   <TouchableOpacity
                     style={[styles.actionBtn, styles.secondaryBtn, { borderColor: colors.borderSubtle }]}
                     onPress={() => {

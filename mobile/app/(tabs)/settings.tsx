@@ -596,6 +596,7 @@ export default function SettingsScreen() {
                     fontSize: Math.max(12, readerSettings.fontSize - 2),
                   })
                 }
+                hitSlop={8}
                 style={[styles.miniBtn, { backgroundColor: colors.surfaceElevated }]}
               >
                 <Ionicons name="remove" size={16} color={colors.text} />
@@ -609,6 +610,7 @@ export default function SettingsScreen() {
                     fontSize: Math.min(36, readerSettings.fontSize + 2),
                   })
                 }
+                hitSlop={8}
                 style={[styles.miniBtn, { backgroundColor: colors.surfaceElevated }]}
               >
                 <Ionicons name="add" size={16} color={colors.text} />
@@ -628,6 +630,7 @@ export default function SettingsScreen() {
                     lineHeight: Number(Math.max(1.2, readerSettings.lineHeight - 0.2).toFixed(1)),
                   })
                 }
+                hitSlop={8}
                 style={[styles.miniBtn, { backgroundColor: colors.surfaceElevated }]}
               >
                 <Ionicons name="remove" size={16} color={colors.text} />
@@ -641,6 +644,7 @@ export default function SettingsScreen() {
                     lineHeight: Number(Math.min(2.4, readerSettings.lineHeight + 0.2).toFixed(1)),
                   })
                 }
+                hitSlop={8}
                 style={[styles.miniBtn, { backgroundColor: colors.surfaceElevated }]}
               >
                 <Ionicons name="add" size={16} color={colors.text} />
@@ -660,6 +664,7 @@ export default function SettingsScreen() {
                     paragraphSpacing: Math.max(0.5, Math.round((readerSettings.paragraphSpacing - 0.25) * 100) / 100),
                   })
                 }
+                hitSlop={8}
                 style={[styles.miniBtn, { backgroundColor: colors.surfaceElevated }]}
               >
                 <Ionicons name="remove" size={16} color={colors.text} />
@@ -673,6 +678,7 @@ export default function SettingsScreen() {
                     paragraphSpacing: Math.min(2.5, Math.round((readerSettings.paragraphSpacing + 0.25) * 100) / 100),
                   })
                 }
+                hitSlop={8}
                 style={[styles.miniBtn, { backgroundColor: colors.surfaceElevated }]}
               >
                 <Ionicons name="add" size={16} color={colors.text} />
@@ -850,6 +856,7 @@ export default function SettingsScreen() {
                     readerFontScaling: Math.max(1.0, Math.round((accessibility.readerFontScaling - 0.1) * 10) / 10),
                   })
                 }
+                hitSlop={8}
                 style={[styles.miniBtn, { backgroundColor: colors.surfaceElevated }]}
               >
                 <Ionicons name="remove" size={16} color={colors.text} />
@@ -863,6 +870,7 @@ export default function SettingsScreen() {
                     readerFontScaling: Math.min(1.5, Math.round((accessibility.readerFontScaling + 0.1) * 10) / 10),
                   })
                 }
+                hitSlop={8}
                 style={[styles.miniBtn, { backgroundColor: colors.surfaceElevated }]}
               >
                 <Ionicons name="add" size={16} color={colors.text} />

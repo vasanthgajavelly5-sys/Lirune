@@ -557,6 +557,13 @@ function checkArchiveContents() {
     }
   }
 
+  // Production compliance: mandatory license files must be packaged in app.asar.
+  for (const requiredLegal of ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'licenses/MIT-pdf-lib.txt']) {
+    if (!present.has(requiredLegal)) {
+      fail(`app.asar is missing mandatory legal compliance file: ${requiredLegal}`);
+    }
+  }
+
   // Production hygiene: nothing development-only may be inside the archive.
   for (const entry of entries) {
     const base = entry.split('/').pop();

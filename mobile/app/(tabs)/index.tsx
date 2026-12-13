@@ -34,7 +34,7 @@ import { BorderRadius, Spacing, Typography } from '@/theme';
 import { BookCard } from '@/components/BookCard';
 import { ThumbnailService } from '@/services/storage/ThumbnailService';
 import { getStoredCoverUri } from '@/utils/thumbnailUtils';
-import { Book, FilterType } from '@/models/Book';
+import { Book, FilterType, SUPPORTED_DOCUMENT_MIMES, createDirectOpenBook } from '@/models/Book';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
 import { BookContextSheet } from '@/components/BookContextSheet';
 import { BookDetailsModal } from '@/components/BookDetailsModal';
@@ -243,6 +243,22 @@ export default function LibraryScreen() {
     }
   };
 
+  const handleOpenDirect = useCallback(async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: SUPPORTED_DOCUMENT_MIMES,
+        copyToCacheDirectory: false,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const directBook = createDirectOpenBook(asset.uri, asset.name || 'Document', asset.size);
+      handleOpenBook(directBook);
+    } catch (err: any) {
+      setToastMessage(err?.message || 'Could not open file directly');
+    }
+  }, [handleOpenBook]);
+
   const handleToggleFavorite = useCallback(async (book: Book) => {
     await toggleFavorite(book.id);
     setToastMessage(
@@ -384,6 +400,17 @@ export default function LibraryScreen() {
           </View>
 
           <View style={styles.headerActions}>
+            {/* Direct Open Button */}
+            <TouchableOpacity
+              style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
+              onPress={handleOpenDirect}
+              accessibilityRole="button"
+              accessibilityLabel="Open file without importing"
+              activeOpacity={0.75}
+            >
+              <Ionicons name="folder-open-outline" size={20} color={colors.text} />
+            </TouchableOpacity>
+
             {/* Import Button */}
             <TouchableOpacity
               style={[styles.importButton, { backgroundColor: colors.accent }]}
@@ -711,6 +738,7 @@ export default function LibraryScreen() {
         books.length === 0 ? (
           <EmptyLibraryState
             onImport={handleImport}
+            onOpenDirect={handleOpenDirect}
             onOpenGuide={() => setIsWelcomeGuideVisible(true)}
           />
         ) : filter === 'favorites' ? (

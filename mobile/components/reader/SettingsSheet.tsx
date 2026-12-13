@@ -641,17 +641,17 @@ export function SettingsSheet({
             <View style={[styles.controlRow, { marginTop: 12 }]}>
               <Text style={[styles.controlLabel, { color: textColor }]}>Word spacing</Text>
               <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor, borderWidth: 1 }]}>
-                <TouchableOpacity style={styles.stepBtn} onPress={() => onUpdateSettings({ wordSpacing: Number(Math.max(-0.1, (settings.wordSpacing ?? 0) - 0.05).toFixed(2)) })} accessibilityLabel="Decrease word spacing"><Ionicons name="remove" size={16} color={textColor} /></TouchableOpacity>
+                <TouchableOpacity hitSlop={8} style={styles.stepBtn} onPress={() => onUpdateSettings({ wordSpacing: Number(Math.max(-0.1, (settings.wordSpacing ?? 0) - 0.05).toFixed(2)) })} accessibilityLabel="Decrease word spacing"><Ionicons name="remove" size={16} color={textColor} /></TouchableOpacity>
                 <Text style={[styles.stepValue, { color: textColor }]}>{(settings.wordSpacing ?? 0).toFixed(2)} em</Text>
-                <TouchableOpacity style={styles.stepBtn} onPress={() => onUpdateSettings({ wordSpacing: Number(Math.min(0.5, (settings.wordSpacing ?? 0) + 0.05).toFixed(2)) })} accessibilityLabel="Increase word spacing"><Ionicons name="add" size={16} color={textColor} /></TouchableOpacity>
+                <TouchableOpacity hitSlop={8} style={styles.stepBtn} onPress={() => onUpdateSettings({ wordSpacing: Number(Math.min(0.5, (settings.wordSpacing ?? 0) + 0.05).toFixed(2)) })} accessibilityLabel="Increase word spacing"><Ionicons name="add" size={16} color={textColor} /></TouchableOpacity>
               </View>
             </View>
             <View style={[styles.controlRow, { marginTop: 12 }]}>
               <Text style={[styles.controlLabel, { color: textColor }]}>Letter spacing</Text>
               <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor, borderWidth: 1 }]}>
-                <TouchableOpacity style={styles.stepBtn} onPress={() => onUpdateSettings({ letterSpacing: Number(Math.max(-0.05, (settings.letterSpacing ?? 0) - 0.02).toFixed(2)) })} accessibilityLabel="Decrease letter spacing"><Ionicons name="remove" size={16} color={textColor} /></TouchableOpacity>
+                <TouchableOpacity hitSlop={8} style={styles.stepBtn} onPress={() => onUpdateSettings({ letterSpacing: Number(Math.max(-0.05, (settings.letterSpacing ?? 0) - 0.02).toFixed(2)) })} accessibilityLabel="Decrease letter spacing"><Ionicons name="remove" size={16} color={textColor} /></TouchableOpacity>
                 <Text style={[styles.stepValue, { color: textColor }]}>{(settings.letterSpacing ?? 0).toFixed(2)} em</Text>
-                <TouchableOpacity style={styles.stepBtn} onPress={() => onUpdateSettings({ letterSpacing: Number(Math.min(0.3, (settings.letterSpacing ?? 0) + 0.02).toFixed(2)) })} accessibilityLabel="Increase letter spacing"><Ionicons name="add" size={16} color={textColor} /></TouchableOpacity>
+                <TouchableOpacity hitSlop={8} style={styles.stepBtn} onPress={() => onUpdateSettings({ letterSpacing: Number(Math.min(0.3, (settings.letterSpacing ?? 0) + 0.02).toFixed(2)) })} accessibilityLabel="Increase letter spacing"><Ionicons name="add" size={16} color={textColor} /></TouchableOpacity>
               </View>
             </View>
             <TouchableOpacity
@@ -668,6 +668,7 @@ export function SettingsSheet({
               <Text style={[styles.controlLabel, { color: textColor }]}>Auto-Scroll speed</Text>
               <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor, borderWidth: 1 }]}>
                 <TouchableOpacity
+                  hitSlop={8}
                   style={styles.stepBtn}
                   onPress={() => onUpdateSettings({ autoScrollSpeed: Math.max(10, Math.round((settings.autoScrollSpeed ?? 55) - 10)) })}
                   accessibilityLabel="Decrease default auto-scroll speed"
@@ -676,6 +677,7 @@ export function SettingsSheet({
                 </TouchableOpacity>
                 <Text style={[styles.stepValue, { color: textColor }]}>{Math.round(settings.autoScrollSpeed ?? 55)} px/s</Text>
                 <TouchableOpacity
+                  hitSlop={8}
                   style={styles.stepBtn}
                   onPress={() => onUpdateSettings({ autoScrollSpeed: Math.min(300, Math.round((settings.autoScrollSpeed ?? 55) + 10)) })}
                   accessibilityLabel="Increase default auto-scroll speed"

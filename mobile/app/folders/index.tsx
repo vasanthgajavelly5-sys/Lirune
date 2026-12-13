@@ -21,7 +21,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useThemeContext } from '@/theme/ThemeContext';
 import {
@@ -30,7 +29,7 @@ import {
   NativeDirEntry,
   ArchiveEntry,
 } from '@/services/storage/NativeStorageBridge';
-import { SUPPORTED_DOCUMENT_MIMES } from '@/models/Book';
+import { createDirectOpenBook } from '@/models/Book';
 import { getDatabase } from '@/services/database/Database';
 import { useImportQueueStore } from '@/state/importQueueStore';
 import { useLibraryStore } from '@/state/libraryStore';
@@ -42,7 +41,6 @@ import { ErrorReportModal } from '@/components/modals/ErrorReportModal';
 import { LiruneDialog } from '@/components/LiruneDialog';
 import { LiruneToast } from '@/components/LiruneToast';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
-import { ImportService } from '@/services/import/ImportService';
 import { logger } from '@/utils/logger';
 import { ImportQueuePill } from '@/components/ImportQueuePill';
 
@@ -641,33 +639,6 @@ export default function FoldersScreen() {
     }
   };
 
-  // Add individual files
-  const handleAddFiles = async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: [...SUPPORTED_DOCUMENT_MIMES, '*/*'],
-        multiple: true,
-        copyToCacheDirectory: true,
-      });
-
-      if (result.canceled || !result.assets || result.assets.length === 0) return;
-
-      const toEnqueue = result.assets.map((a) => ({
-        uri: a.uri,
-        name: a.name,
-        format: a.name.split('.').pop()?.toLowerCase() || 'epub',
-        // DocumentPicker may return a cache file:// URI. Queue imports must
-        // copy it into durable app storage before creating the library row.
-        mode: 'managed' as const,
-      }));
-
-      await enqueue(toEnqueue);
-      setToastMessage(`Queued ${toEnqueue.length} file(s) for import`);
-    } catch (err) {
-      logger.error(TAG, 'Failed to pick individual files', err);
-    }
-  };
-
   // Re-authorize a revoked source
   const handleReauthorizeSource = async (source: SafSourceRow) => {
     try {
@@ -922,7 +893,7 @@ export default function FoldersScreen() {
     setToastMessage(`Queued all ${bookEntries.length} book(s) from folder for import`);
   };
 
-  // Open book item — directly imports and launches reader immediately
+  // Open book item directly without permanently adding it to the Library
   const handleOpenBook = async (item: NativeDirEntry) => {
     // Check if already in library by URI or title
     const existing = books.find((b) => b.uri === item.uri || b.filePath === item.uri || b.title.toLowerCase() === item.name.toLowerCase());
@@ -951,22 +922,12 @@ export default function FoldersScreen() {
 
     setToastMessage(`Opening ${item.name}...`);
     try {
-      const res = await ImportService.importFile(item.uri, item.name, item.size);
-      if (res.success && res.book) {
-        await loadLibrary();
-        await useReaderStore.getState().openBook(res.book);
-        router.push({ pathname: '/reader', params: { bookId: res.book.id } });
-      } else {
-        const errorMsg = res.error
-          ? typeof res.error === 'string'
-            ? res.error
-            : (res.error as any).message || 'Failed to open book'
-          : 'Failed to open book';
-        setToastMessage(errorMsg);
-      }
+      const directBook = createDirectOpenBook(item.uri, item.name, item.size, item.format || undefined);
+      await useReaderStore.getState().openBook(directBook);
+      router.push({ pathname: '/reader', params: { bookId: directBook.id } });
     } catch (err: any) {
-      logger.error(TAG, 'Failed opening file', err);
-      setToastMessage('Could not open file.');
+      logger.error(TAG, 'Failed opening file directly', err);
+      setToastMessage(err?.message || 'Could not open file.');
     }
   };
 

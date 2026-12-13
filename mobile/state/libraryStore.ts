@@ -289,7 +289,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
   setViewMode: (viewMode) => {
     set({ viewMode });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     repo.setPreference?.('libraryPreferences', {
       viewMode,
       sortCriterion: get().sortCriterion,
@@ -300,7 +300,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
   setSortCriterion: (sortCriterion) => {
     set({ sortCriterion });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     repo.setPreference?.('libraryPreferences', {
       viewMode: get().viewMode,
       sortCriterion,
@@ -311,7 +311,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
   setSortDirection: (sortDirection) => {
     set({ sortDirection });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     repo.setPreference?.('libraryPreferences', {
       viewMode: get().viewMode,
       sortCriterion: get().sortCriterion,
@@ -322,7 +322,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
   setFilter: (filter) => {
     set({ filter });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     repo.setPreference?.('libraryPreferences', {
       viewMode: get().viewMode,
       sortCriterion: get().sortCriterion,
@@ -357,7 +357,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const valid = validateReaderSettings(settings);
     const updated = { ...get().bookOverrides, [bookId]: valid };
     set({ bookOverrides: updated });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try { await repo.setPreference?.('bookOverrides', updated); }
     catch (err) { logger.warn(TAG, 'Failed to persist bookOverrides', err); }
   },
@@ -366,7 +366,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const updated = { ...get().bookOverrides };
     delete updated[bookId];
     set({ bookOverrides: updated });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try { await repo.setPreference?.('bookOverrides', updated); }
     catch (err) { logger.warn(TAG, 'Failed to persist bookOverrides after clear', err); }
   },

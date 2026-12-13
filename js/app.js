@@ -6,6 +6,7 @@
 const App = (() => {
   let activeView = 'library'; // 'library' | 'reader'
   let currentBookId = null;
+  let currentDirectBook = null;
   let focusMode = false;
   let nativeFullscreen = false;
   let homeZoom = 100;
@@ -45,6 +46,7 @@ const App = (() => {
       onChange: value => applyHomeZoom(value)
     });
     Reader.init();
+    if (typeof PdfSigning !== 'undefined') PdfSigning.init();
     if (typeof AutoScroll !== 'undefined') AutoScroll.init();
 
     window.noveraDesktop?.getVersion?.().then(version => {
@@ -111,6 +113,8 @@ const App = (() => {
 
   async function openLibrary() {
     activeView = 'library';
+    currentBookId = null;
+    currentDirectBook = null;
     document.title = 'Lirune Reader — A calm home for your books';
     closeAllPanels();
     if (typeof ReadAloud !== 'undefined') ReadAloud.stop();
@@ -133,6 +137,7 @@ const App = (() => {
 
     const libView = document.getElementById('library-view');
     const readerView = document.getElementById('reader-view');
+    document.getElementById('sign-pdf-btn')?.classList.add('hidden');
 
     if (readerView) {
       readerView.classList.remove('active');
@@ -144,7 +149,32 @@ const App = (() => {
     }
   }
 
+  async function openDirectReader(book) {
+    if (!book) return;
+    currentDirectBook = book;
+    currentBookId = book.id || `direct_${Date.now()}`;
+    activeView = 'reader';
+    closeAllPanels();
+    document.body.classList.add('reader-open');
+    if (typeof ThemeManager !== 'undefined') ThemeManager.syncReaderPanels?.(true);
+
+    const libView = document.getElementById('library-view');
+    const readerView = document.getElementById('reader-view');
+    libView?.classList.remove('active');
+    libView?.classList.add('hidden');
+    readerView?.classList.remove('hidden');
+    readerView?.classList.add('active');
+
+    const success = await Reader.open(book);
+    if (!success) {
+      openLibrary();
+      return;
+    }
+    document.getElementById('sign-pdf-btn')?.classList.toggle('hidden', book.format !== 'pdf');
+  }
+
   async function openReader(bookId) {
+    currentDirectBook = null;
     const book = await NoveraDB.getBook(bookId);
     if (!book) {
       Utils.toast('Could not find book in storage', 'error');
@@ -175,7 +205,9 @@ const App = (() => {
     const success = await Reader.open(book);
     if (!success) {
       openLibrary();
+      return;
     }
+    document.getElementById('sign-pdf-btn')?.classList.toggle('hidden', book.format !== 'pdf');
   }
 
   function bindNavigationEvents() {
@@ -907,6 +939,7 @@ const App = (() => {
     init,
     openLibrary,
     openReader,
+    openDirectReader,
     closeDrawer,
     toggleDrawer,
     closeAllPanels,
@@ -916,7 +949,8 @@ const App = (() => {
     toggleFullscreen,
     getSettingsContext,
     getShortcuts,
-    isReaderView: () => activeView === 'reader'
+    isReaderView: () => activeView === 'reader',
+    getCurrentBook: async () => currentDirectBook || (currentBookId ? NoveraDB.getBook(currentBookId) : null)
   };
 })();
 

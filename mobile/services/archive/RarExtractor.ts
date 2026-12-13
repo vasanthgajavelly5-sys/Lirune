@@ -115,8 +115,7 @@ export class RarExtractor {
         const headerType = readVint();
         const flags = readVint();
 
-        let extraSize = 0;
-        if (flags & 0x0001) extraSize = readVint();
+        if (flags & 0x0001) readVint(); // skip extraSize
         let dataSize = 0;
         if (flags & 0x0002) dataSize = readVint();
 
@@ -124,7 +123,7 @@ export class RarExtractor {
           // File header
           const fileFlags = readVint();
           const unpackedSize = readVint();
-          const fileAttrs = readVint();
+          readVint(); // skip fileAttrs
           if (fileFlags & 0x0002) {
             // mtime
             offset += 4;
@@ -135,7 +134,7 @@ export class RarExtractor {
           }
           const compInfo = readVint();
           const method = (compInfo >> 7) & 0x07; // 0 = store
-          const hostOS = readVint();
+          readVint(); // skip hostOS
           const nameLen = readVint();
           const nameBytes = bytes.subarray(offset, Math.min(bytes.length, offset + nameLen));
           const name = new TextDecoder('utf-8', { fatal: false }).decode(nameBytes).replace(/\\/g, '/');

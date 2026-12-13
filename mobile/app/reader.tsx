@@ -537,6 +537,7 @@ export default function ReaderScreen() {
       // the length of a database write is exactly the "two different chapter
       // numbers" report this ordering removes.
       useReaderStore.setState({ currentBook: updatedBook, chapterCount: count });
+      if (currentBook.isDirectOpen) return;
       try {
         await useLibraryStore.getState().updateBook(updatedBook);
       } catch (err) {
@@ -1323,7 +1324,7 @@ export default function ReaderScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`Highlight in ${color}`}
                 style={[styles.highlightSwatch, { backgroundColor: color }]}
-                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
                 onPress={() => handleCreateHighlight(color)}
               />
             ))}
@@ -1332,6 +1333,7 @@ export default function ReaderScreen() {
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Look up word definition"
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               onPress={() => setIsDictionaryVisible(true)}
               style={[
                 styles.defineActionBtn,
@@ -1345,6 +1347,7 @@ export default function ReaderScreen() {
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Dismiss selection"
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               onPress={() => setSelection({ text: '', top: 0 })}
               style={[
                 styles.highlightCancel,

@@ -284,6 +284,10 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
           </button>
 
+          <button class="btn btn-glass icon-btn hidden" id="sign-pdf-btn" title="Sign PDF" aria-label="Sign PDF">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
+
           <!-- Bookmark Current Page -->
           <button class="btn btn-glass icon-btn" id="bookmark-btn" title="Bookmark Page (B)" aria-label="Bookmark this page">
             <svg id="bookmark-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
@@ -489,7 +493,7 @@
     <div id="search-overlay" role="dialog" aria-modal="true" aria-label="Search within book">
       <div id="search-bar-wrap">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" id="search-input" placeholder="Search within book..." autocomplete="off">
+        <input type="text" id="search-input" placeholder="Search within book..." autocomplete="off" aria-label="Search within book">
         <span id="search-count">0 results</span>
         <div id="search-nav">
           <button class="btn btn-glass icon-btn btn-sm" id="search-prev-btn" title="Previous result">▲</button>
@@ -665,7 +669,7 @@
         <div class="setting-row setting-control-row">
           <div class="setting-label">Active profile<span>Switch or manage reading configurations</span></div>
           <div class="profile-control-cluster" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
-            <select id="reading-profile-select" class="glass-select" style="min-width:130px; padding:6px 10px; border-radius:var(--radius-sm); border:1px solid var(--border-soft); background:var(--surface-input); color:var(--text-main);">
+            <select id="reading-profile-select" aria-label="Reading profile" class="glass-select" style="min-width:130px; padding:6px 10px; border-radius:var(--radius-sm); border:1px solid var(--border-soft); background:var(--surface-input); color:var(--text-main);">
               <option value="default">Default</option>
               <option value="compact">Compact</option>
               <option value="night">Night Focus</option>
@@ -978,10 +982,16 @@
                   <p class="about-tagline">A beautiful home for your books.</p>
                 </div>
               </div>
-              <p class="about-copy">Created by <strong>Vasanth Gajavelly</strong><br>Lirune Reader is a free, open-source EPUB reader designed to make digital reading beautiful, comfortable, and distraction-free.</p>
-              <div class="about-meta">Version <span id="about-version">…</span> · Licensed under GNU GPL v3.0</div>
+              <div class="about-meta">
+                <div><span>Version</span><strong id="about-version">…</strong></div>
+                <div><span>Created by</span><strong>Vasanth Gajavelly</strong></div>
+                <div><span>Website</span><a href="https://lirune-reader.web.app" target="_blank" rel="noopener noreferrer" id="about-website-link">lirune-reader.web.app ↗</a></div>
+                <div><span>Licence</span><strong>GNU GPL v3.0</strong></div>
+              </div>
+              <p class="about-copy">Your books, reading progress and annotations stay on your device.</p>
               <div class="about-actions">
                 <a href="https://buymeacoffee.com/vasanthgajavelly" target="_blank" rel="noopener noreferrer" class="btn btn-glow" aria-label="Support Lirune Reader on Buy Me a Coffee"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v2M14 3v2M5 8h14l-1.2 10.1A3.3 3.3 0 0 1 14.5 21h-5a3.3 3.3 0 0 1-3.3-2.9L5 8Z"/><path d="M19 10h1a2 2 0 0 1 0 4h-1M8 11v4M12 11v4M16 11v4"/></svg>Buy Me a Coffee</a>
+                <a href="https://lirune-reader.web.app/privacy" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">Privacy Policy</a>
               </div>
             </section>
           </section>
@@ -1047,6 +1057,18 @@
           <div class="import-option-text">
             <strong>Folder</strong>
             <small>Recursively scan and import a directory</small>
+          </div>
+        </button>
+        <button class="import-option" id="direct-open-file-btn">
+          <div class="import-option-icon" aria-hidden="true">
+            <svg class="import-svg-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+            </svg>
+          </div>
+          <div class="import-option-text">
+            <strong>Open Directly</strong>
+            <small>Read a book from disk without importing into Library</small>
           </div>
         </button>
         <button class="import-option" id="import-archive-btn">
@@ -1195,7 +1217,7 @@
       </div>
       <div class="modal-body note-modal-body">
         <div class="note-quote" id="note-selected-text">"Selected quote will appear here"</div>
-        <textarea id="note-textarea" placeholder="Type your thoughts, reflections, or notes here..."></textarea>
+        <textarea id="note-textarea" aria-label="Annotation note" placeholder="Type your thoughts, reflections, or notes here..."></textarea>
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost" id="note-cancel-btn">Cancel</button>
@@ -1274,6 +1296,10 @@
           <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
+      <div class="import-queue-filters" role="group" aria-label="Filter import queue">
+        <button class="btn btn-ghost btn-sm import-queue-filter-btn active" id="queue-filter-all" type="button">All</button>
+        <button class="btn btn-ghost btn-sm import-queue-filter-btn" id="queue-filter-imported" type="button">Successfully Imported</button>
+      </div>
       <div id="import-queue-list" class="import-queue-list">
         <!-- populated dynamically -->
       </div>
@@ -1320,28 +1346,6 @@
           <button class="btn btn-secondary" id="import-all-archive-btn" type="button">Import All</button>
           <button class="btn btn-primary" id="import-selected-archive-btn" type="button">Import Selected</button>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Dedicated Loading Overlay for opening files from PC storage -->
-  <div id="storage-open-overlay" class="storage-open-overlay" aria-hidden="true" hidden>
-    <div class="storage-open-card">
-      <div class="storage-open-icon-wrap">
-        <svg class="storage-open-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-        </svg>
-        <div class="storage-open-spinner"></div>
-      </div>
-      <h3 id="storage-open-title" class="storage-open-title">Opening Book…</h3>
-      <p id="storage-open-filename" class="storage-open-filename"></p>
-      <div class="storage-open-progress-track">
-        <div id="storage-open-progress-bar" class="storage-open-progress-bar"></div>
-      </div>
-      <div class="storage-open-status-row">
-        <span id="storage-open-status" class="storage-open-status">Reading file from disk…</span>
-        <span id="storage-open-percent" class="storage-open-percent">25%</span>
       </div>
     </div>
   </div>
@@ -1404,21 +1408,49 @@
     </div>
   </div>
 
-  <!-- Third-Party Legal Notices Modal -->
-  <div id="legal-notices-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="legal-notices-title">
-    <div class="modal-box" style="max-width:720px;width:92vw;">
+  <!-- PDF Signature Modal -->
+  <div id="pdf-sign-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pdf-sign-title">
+    <div class="modal-box pdf-sign-modal-box">
       <div class="modal-header">
         <div>
-          <h2 id="legal-notices-title">Third-Party Legal Notices</h2>
-          <p class="modal-subtitle">GNU GPL v3.0 and bundled open-source dependency notices (offline).</p>
+          <h2 id="pdf-sign-title">Sign PDF</h2>
+          <p class="modal-subtitle">Add a local image-based signature to a copy of this PDF.</p>
         </div>
-        <button class="btn btn-glass icon-btn" id="close-legal-notices-btn" type="button" aria-label="Close legal notices">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        <button class="btn btn-glass icon-btn" id="pdf-sign-close-btn" type="button" aria-label="Close PDF signing">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <div class="modal-body" id="legal-notices-body" style="max-height:62vh;overflow:auto;"></div>
+      <div class="modal-body pdf-sign-body">
+        <div class="pdf-sign-tabs" role="tablist" aria-label="Signature method">
+          <button class="btn btn-ghost pdf-sign-tab active" id="pdf-sign-draw-tab" type="button" role="tab" aria-selected="true">Draw</button>
+          <button class="btn btn-ghost pdf-sign-tab" id="pdf-sign-image-tab" type="button" role="tab" aria-selected="false">Image</button>
+        </div>
+        <div id="pdf-sign-draw-pane">
+          <canvas id="pdf-sign-canvas" class="pdf-sign-canvas" width="560" height="220" aria-label="Draw your signature"></canvas>
+          <div class="pdf-sign-actions">
+            <button class="btn btn-ghost btn-sm" id="pdf-sign-undo-btn" type="button">Undo</button>
+            <button class="btn btn-ghost btn-sm" id="pdf-sign-clear-btn" type="button">Clear</button>
+          </div>
+        </div>
+        <div id="pdf-sign-image-pane" class="hidden">
+          <input id="pdf-sign-image-input" type="file" accept="image/png,image/jpeg" hidden>
+          <button class="btn btn-glass" id="pdf-sign-image-btn" type="button">Choose signature image</button>
+          <canvas id="pdf-sign-image-preview" class="pdf-sign-canvas hidden" width="560" height="220" aria-label="Signature image preview"></canvas>
+        </div>
+        <div id="pdf-sign-stage" class="pdf-sign-stage" aria-label="Drag to position signature on page">
+          <div id="pdf-sign-stage-box" class="pdf-sign-stage-box" title="Drag signature">Signature</div>
+        </div>
+        <div class="pdf-sign-placement">
+          <label>Page <input id="pdf-sign-page" type="number" min="1" value="1"></label>
+          <label>Width (px) <input id="pdf-sign-width" type="range" min="60" max="360" value="180"></label>
+          <label>X (%) <input id="pdf-sign-x" type="range" min="0" max="100" value="50"></label>
+          <label>Y (%) <input id="pdf-sign-y" type="range" min="0" max="100" value="80"></label>
+        </div>
+        <p class="pdf-sign-disclosure">Visible electronic signature image added locally to a new copy (not a cryptographic certificate).</p>
+      </div>
       <div class="modal-footer">
-        <button class="btn btn-accent" id="done-legal-notices-btn" type="button">Close</button>
+        <button class="btn btn-ghost" id="pdf-sign-cancel-btn" type="button">Cancel</button>
+        <button class="btn btn-accent" id="pdf-sign-confirm-btn" type="button">Save signed copy</button>
       </div>
     </div>
   </div>
@@ -1453,6 +1485,7 @@
 
   <!-- Third-party runtime dependencies -->
   <script src="node_modules/cfb/cfb.js"></script>
+  <script src="node_modules/pdf-lib/dist/pdf-lib.min.js"></script>
 
   <!-- Application Logic Scripts -->
   <script src="js/utils.js"></script>
@@ -1485,11 +1518,14 @@
   <script src="js/reader/zoomControl.js"></script>
   <script src="js/reader/readerController.js"></script>
   <script src="js/readAloud.js"></script>
+  <script src="shared/autoScrollState.js"></script>
   <script src="js/autoScrollState.js"></script>
   <script src="js/autoScroll.js"></script>
 <script src="js/library/backgroundQueue.js"></script>
+  <script src="shared/greeting.js"></script>
   <script src="js/greeting.js"></script>
 <script src="js/library.js"></script>
+<script src="js/pdfSigning.js"></script>
 <script src="js/settingsUI.js"></script>
 <script src="js/app.js"></script>
 </body>

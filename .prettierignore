@@ -1,0 +1,16 @@
+node_modules
+mobile/node_modules
+dist
+release
+qa
+qa-evidence
+mobile/android
+mobile/ios
+mobile/.expo
+mobile/dist
+mobile/services/pdf/pdfjsAssets.ts
+*.min.js
+*.min.mjs
+*.spdx.json
+package-lock.json
+mobile/package-lock.json

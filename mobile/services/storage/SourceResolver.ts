@@ -198,11 +198,13 @@ export class SourceResolver {
       logger.error(TAG, `Failed to resolve or cache source for book [id: ${book.id}]`, err);
 
       // Mark book as missing in database so library can display appropriate indicator
-      try {
-        const repo = getBookRepository();
-        await repo.updateBook({ ...book, availability: 'missing' });
-      } catch (repoErr) {
-        logger.warn(TAG, 'Failed to update book availability to missing', repoErr);
+      if (!book.isDirectOpen) {
+        try {
+          const repo = getBookRepository();
+          await repo.updateBook({ ...book, availability: 'missing' });
+        } catch (repoErr) {
+          logger.warn(TAG, 'Failed to update book availability to missing', repoErr);
+        }
       }
 
       throw new SourceUnavailableError(

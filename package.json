@@ -26,6 +26,7 @@
     "validate:release": "node scripts/validate-release.js",
     "validate:release:store": "node scripts/validate-release.js --store",
     "validate:release:config": "node scripts/validate-release.js --config",
+    "docs:api": "node scripts/gen-api-docs.mjs",
     "build": "electron-builder --win nsis"
   },
   "keywords": [
@@ -49,8 +50,14 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "dependency-cruiser": "^18.9.1",
     "electron": "^45.5.0",
-    "electron-builder": "^26.15.3"
+    "electron-builder": "^26.15.3",
+    "eslint": "^10.17.0",
+    "eslint-plugin-perfectionist": "^5.14.0",
+    "knip": "^6.55.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3"
   },
   "build": {
     "appId": "com.novera.reader",
@@ -70,6 +77,7 @@
       "index.html",
       "css/**/*",
       "js/**/*",
+      "shared/**/*",
       "assets/**/*",
       "node_modules/epubjs/**/*",
       "node_modules/jszip/**/*",
@@ -79,6 +87,7 @@
       "node_modules/libheif-js/**/*",
       "node_modules/xlsb-parser/**/*",
       "node_modules/cfb/**/*",
+      "node_modules/pdf-lib/**/*",
       "node_modules/pdfjs-dist/build/pdf.min.mjs",
       "node_modules/pdfjs-dist/build/pdf.worker.min.mjs",
       "node_modules/pdfjs-dist/cmaps/**/*",
@@ -341,6 +350,7 @@
     "libarchive-wasm": "1.2.0",
     "libheif-js": "^1.23.5",
     "msg-parser": "^1.0.10",
+    "pdf-lib": "1.17.1",
     "pdfjs-dist": "^4.10.38",
     "utif": "^3.1.0",
     "xlsb-parser": "^1.0.0-rc.2"

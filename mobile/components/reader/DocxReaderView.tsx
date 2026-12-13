@@ -109,7 +109,7 @@ export function DocxReaderView({
     return () => {
       active = false;
     };
-  }, [book.filePath, book.uri, onContentTextChange, onTOCLoaded]);
+  }, [book.filePath, book.uri, onChapterCountLoaded, onContentTextChange, onTOCLoaded]);
 
   useEffect(() => {
     const cssFont = getCssFontFamily(settings.fontFamily);

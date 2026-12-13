@@ -1091,53 +1091,8 @@ const SettingsUI = (() => {
   function renderAbout() {
     const host = document.getElementById('about-extra');
     if (!host) return;
-    host.innerHTML = `
-      <div class="about-list">
-        <div class="about-list-row"><span>Application</span><strong>Lirune Reader</strong></div>
-        <div class="about-list-row"><span>Version</span><strong id="about-version-full">…</strong></div>
-        <div class="about-list-row"><span>Author</span><strong>Vasanth Gajavelly</strong></div>
-        <div class="about-list-row"><span>Licence</span><strong>GNU GPL v3.0</strong></div>
-      </div>
-      <div class="about-block">
-        <div class="setting-section-title">Third-party notices</div>
-        <p class="setting-hint">Lirune Reader (GPL-3.0-only) bundles Electron (MIT / Chromium notices), epub.js (BSD-2-Clause), PDF.js (Apache-2.0, plus Foxit, Liberation &amp; Adobe CMap notices), JSZip (MIT election), libheif-js (LGPL-3.0), libarchive-wasm (MIT), msg-parser (ISC), utif (MIT), xlsb-parser (MIT), cfb (Apache-2.0), and Webster's 1913 dictionary (Public Domain). Complete license texts ship inside <code>licenses/</code>.</p>
-        <button class="btn btn-ghost" id="open-legal-notices-btn" type="button">View Third-Party Legal Notices</button>
-      </div>
-      <div class="about-block">
-        <div class="setting-section-title">Privacy</div>
-        <p class="setting-hint">Lirune Reader works entirely offline. Your books, reading positions and annotations stay on this computer and are never uploaded.</p>
-      </div>
-    `;
-    document.getElementById('open-legal-notices-btn')?.addEventListener('click', openLegalNoticesModal);
+    host.innerHTML = '';
     syncVersion();
-  }
-
-  function openLegalNoticesModal() {
-    const modal = document.getElementById('legal-notices-modal');
-    const body = document.getElementById('legal-notices-body');
-    if (!modal || !body) return;
-    const docs = typeof LIRUNE_LEGAL_NOTICES !== 'undefined' && Array.isArray(LIRUNE_LEGAL_NOTICES?.documents)
-      ? LIRUNE_LEGAL_NOTICES.documents
-      : [];
-    body.innerHTML = docs.map((doc, idx) => `
-      <details style="margin-bottom:10px;border:1px solid var(--border);border-radius:10px;padding:10px 12px;" ${idx === 0 ? 'open' : ''}>
-        <summary style="cursor:pointer;font-weight:600;">${Utils.escapeHTML(doc.title)} — <span>${Utils.escapeHTML(doc.license)}</span></summary>
-        <pre style="white-space:pre-wrap;font-size:11px;line-height:1.45;margin-top:8px;max-height:240px;overflow:auto;">${Utils.escapeHTML(doc.text)}</pre>
-      </details>
-    `).join('') || '<p>See LICENSE and THIRD_PARTY_NOTICES.md in the application directory.</p>';
-    const close = () => {
-      modal.classList.add('hidden');
-      closeBtn?.removeEventListener('click', close);
-      doneBtn?.removeEventListener('click', close);
-      modal.removeEventListener('click', onBackdrop);
-    };
-    const onBackdrop = e => { if (e.target === modal) close(); };
-    const closeBtn = document.getElementById('close-legal-notices-btn');
-    const doneBtn = document.getElementById('done-legal-notices-btn');
-    closeBtn?.addEventListener('click', close);
-    doneBtn?.addEventListener('click', close);
-    modal.addEventListener('click', onBackdrop);
-    modal.classList.remove('hidden');
   }
 
   function syncVersion() {

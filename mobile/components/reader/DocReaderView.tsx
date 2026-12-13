@@ -94,7 +94,7 @@ export function DocReaderView({
     return () => {
       active = false;
     };
-  }, [book.filePath, book.uri]);
+  }, [book.filePath, book.uri, book.format]);
 
   const handleMessage = useCallback(
     (e: WebViewMessageEvent) => {

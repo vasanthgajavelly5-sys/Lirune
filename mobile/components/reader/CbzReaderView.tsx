@@ -207,7 +207,7 @@ export function CbzReaderView({
       cancelled = true;
       isMountedRef.current = false;
     };
-  }, [book.filePath, book.uri, book.id]);
+  }, [book.filePath, book.uri, book.id, book.format]);
 
   // 2. Restore the saved page, once, after the page list is known.
   useEffect(() => {
@@ -284,10 +284,6 @@ export function CbzReaderView({
     [windowWidth]
   );
 
-  /* eslint-disable react-hooks/refs --
-     PanResponder.create() is documented by React Native to run during render.
-     The handlers it produces only read stable refs (onPrevRef/onNextRef/
-     onToggleControlsRef), so no render-time value is actually captured. */
   const panHandlers = useMemo(
     () =>
       PanResponder.create({
@@ -297,7 +293,6 @@ export function CbzReaderView({
       }).panHandlers,
     [handleRelease]
   );
-  /* eslint-enable react-hooks/refs */
 
   if (isLoadingZip) {
     return (

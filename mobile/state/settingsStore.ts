@@ -79,7 +79,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   isLoaded: false,
 
   loadSettings: async () => {
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       const [
         savedAppTheme,
@@ -102,7 +102,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         repo.getPreference?.('scanAccessDismissed', false),
         repo.getPreference?.('hasCompletedWelcome', false),
         repo.getPreference?.('hasSeenPermissionPrompt', false),
-        repo.getPreference?.('readingProfiles', {}),
+        repo.getPreference?.<Record<string, ReaderSettings>>('readingProfiles', {}),
       ]);
 
       const folderUris: string[] = Array.isArray(savedFolderUris) ? savedFolderUris.filter(Boolean) : [];
@@ -133,7 +133,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setAppTheme: async (appTheme: AppThemeOption) => {
     const valid = validateAppTheme(appTheme);
     set({ appTheme: valid });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       await repo.setPreference?.('appTheme', valid);
     } catch (err) {
@@ -143,7 +143,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   setAccentColor: async (accentColor: string) => {
     set({ accentColor });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       await repo.setPreference?.('accentColor', accentColor);
     } catch (err) {
@@ -155,7 +155,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const merged: ReaderSettings = validateReaderSettings({ ...get().readerSettings, ...partial });
     set({ readerSettings: merged });
 
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       await repo.setPreference?.('readerSettings', merged);
     } catch (err) {
@@ -165,7 +165,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   resetReaderSettings: async () => {
     set({ readerSettings: DEFAULT_READER_SETTINGS });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       await repo.setPreference?.('readerSettings', DEFAULT_READER_SETTINGS);
     } catch (err) {
@@ -177,7 +177,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const updated = { ...get().accessibility, ...partial };
     set({ accessibility: updated });
 
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       await repo.setPreference?.('accessibility', updated);
     } catch (err) {
@@ -187,7 +187,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   setLastAuthorizedFolderUri: async (uri: string | null) => {
     set({ lastAuthorizedFolderUri: uri });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       await repo.setPreference?.('lastAuthorizedFolderUri', uri);
     } catch (err) {
@@ -202,7 +202,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     // book in it twice.
     const next = existing.includes(uri) ? existing : [...existing, uri];
     set({ authorizedFolderUris: next, lastAuthorizedFolderUri: uri });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       await repo.setPreference?.('authorizedFolderUris', next);
       await repo.setPreference?.('lastAuthorizedFolderUri', uri);
@@ -217,7 +217,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       authorizedFolderUris: next,
       lastAuthorizedFolderUri: next[next.length - 1] ?? null,
     });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       await repo.setPreference?.('authorizedFolderUris', next);
       await repo.setPreference?.('lastAuthorizedFolderUri', next[next.length - 1] ?? null);
@@ -228,7 +228,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   setScanAccessDismissed: async (dismissed: boolean) => {
     set({ scanAccessDismissed: dismissed });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       await repo.setPreference?.('scanAccessDismissed', dismissed);
     } catch (err) {
@@ -238,7 +238,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   setHasCompletedWelcome: async (hasCompletedWelcome: boolean) => {
     set({ hasCompletedWelcome });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       await repo.setPreference?.('hasCompletedWelcome', hasCompletedWelcome);
     } catch (err) {
@@ -248,7 +248,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   setHasSeenPermissionPrompt: async (hasSeenPermissionPrompt: boolean) => {
     set({ hasSeenPermissionPrompt });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try {
       await repo.setPreference?.('hasSeenPermissionPrompt', hasSeenPermissionPrompt);
     } catch (err) {
@@ -260,7 +260,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const current = get().readerSettings;
     const updated = { ...get().profiles, [name]: current };
     set({ profiles: updated });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try { await repo.setPreference?.('readingProfiles', updated); }
     catch (err) { logger.warn(TAG, 'Failed to persist profiles', err); }
   },
@@ -270,7 +270,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     if (!profile) return;
     const valid = validateReaderSettings(profile);
     set({ readerSettings: valid });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try { await repo.setPreference?.('readerSettings', valid); }
     catch (err) { logger.warn(TAG, 'Failed to persist loaded profile', err); }
   },
@@ -279,7 +279,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const updated = { ...get().profiles };
     delete updated[name];
     set({ profiles: updated });
-    const repo = getBookRepository() as any;
+    const repo = getBookRepository();
     try { await repo.setPreference?.('readingProfiles', updated); }
     catch (err) { logger.warn(TAG, 'Failed to persist profiles after delete', err); }
   },

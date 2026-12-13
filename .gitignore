@@ -13,6 +13,7 @@ Master_EPUB_Library_All/
 corpus-inventory.txt
 corpus-failures.txt
 qa/artifacts/
+qa-evidence/
 .qa-userdata/
 downloads/
 

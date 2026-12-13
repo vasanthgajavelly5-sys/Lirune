@@ -5,7 +5,7 @@
  * compatibility rules, and single-loop WebView animation script generator.
  */
 
-import AutoScrollState from '../../../js/autoScrollState.js';
+import AutoScrollState from '../../../shared/autoScrollState.js';
 
 export const toggleAutoScrollStatus = AutoScrollState.toggleAutoScrollStatus;
 

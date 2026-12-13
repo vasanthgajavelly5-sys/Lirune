@@ -12,6 +12,7 @@ Complete verbatim license texts copied from upstream packages are stored in [`li
 | EPUB.js (`epubjs`) | `0.3.93` | BSD-2-Clause | [`licenses/BSD-2-Clause-epubjs.txt`](licenses/BSD-2-Clause-epubjs.txt) |
 | JSZip (`jszip`) | `3.10.2` | **MIT** (elected from dual `MIT OR GPL-3.0-or-later`) | [`licenses/MIT-or-GPL-3.0-jszip.md`](licenses/MIT-or-GPL-3.0-jszip.md) |
 | PDF.js (`pdfjs-dist`) | `4.10.38` | Apache-2.0 (+ Foxit, Liberation Sans & Adobe CMap notices) | [`licenses/Apache-2.0-pdfjs-dist.txt`](licenses/Apache-2.0-pdfjs-dist.txt), [`licenses/pdfjs-FOXIT-LICENSE.txt`](licenses/pdfjs-FOXIT-LICENSE.txt), [`licenses/pdfjs-LIBERATION-LICENSE.txt`](licenses/pdfjs-LIBERATION-LICENSE.txt), [`licenses/BSD-3-Clause-pdfjs-cmaps.txt`](licenses/BSD-3-Clause-pdfjs-cmaps.txt) |
+| PDF-Lib (`pdf-lib`) | `1.17.1` | MIT | [`licenses/MIT-pdf-lib.txt`](licenses/MIT-pdf-lib.txt) |
 | `libheif-js` | `1.23.5` | **LGPL-3.0** (wrappers/samples MIT) | [`licenses/LGPL-3.0-libheif-js.txt`](licenses/LGPL-3.0-libheif-js.txt), [`licenses/LGPL-3.0-libheif-full.txt`](licenses/LGPL-3.0-libheif-full.txt) |
 | `libarchive-wasm` | `1.2.0` | MIT (`github.com/ofk/libarchive-wasm`, wraps BSD-2-Clause `libarchive`) | [`licenses/MIT-libarchive-wasm.txt`](licenses/MIT-libarchive-wasm.txt) |
 | `msg-parser` | `1.0.10` | ISC (declared in `package.json`) | `node_modules/msg-parser/package.json` |
@@ -29,6 +30,7 @@ Complete verbatim license texts copied from upstream packages are stored in [`li
 |---|---|---|---|
 | JSZip (`jszip`) | `3.10.2` | **MIT** (elected from dual `MIT OR GPL-3.0-or-later`) | Android & iOS |
 | PDF.js (`pdfjs-dist` vendored engine) | `4.10.38` | Apache-2.0 (`mobile/services/pdf/pdfjsAssets.ts` preserves verbatim Apache-2.0 header) | Android & iOS |
+| PDF-Lib (`pdf-lib`) | `1.17.1` | MIT | Android & iOS |
 | `libarchive-wasm` | `1.2.0` | MIT (optional runtime WASM fallback) | Android & iOS |
 | `xlsb-parser` | `1.0.0-rc.2` | MIT | Android & iOS |
 | React / React Native / Hermes | `19.3.0` / `0.88.1` | MIT | Android & iOS |

@@ -122,6 +122,11 @@
   text-align: left;
 }
 
+.library-search-row .custom-dropdown:last-child .custom-dropdown-menu {
+  right: 0;
+  left: auto;
+}
+
 .library-greeting-title {
   margin: 0;
   color: var(--text-primary);

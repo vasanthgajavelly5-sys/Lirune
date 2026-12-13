@@ -160,6 +160,8 @@ test('LibraryBackgroundQueue runtime handles stop-keep and cancel-all transition
       'import-stop-keep-btn': makeEl(),
       'import-cancel-all-btn': makeEl(),
       'import-continue-btn': makeEl(),
+      'queue-filter-all': makeEl(),
+      'queue-filter-imported': makeEl(),
     };
     const fakeDoc = {
       getElementById: (id) => elements[id] || null,
@@ -179,14 +181,20 @@ test('LibraryBackgroundQueue runtime handles stop-keep and cancel-all transition
       { name: 'One.epub', size: 100 },
       { name: 'Two.epub', size: 200 },
     ]);
-    Queue.setStatus(items[0].id, 'done');
+    Queue.setStatus(items[0].id, 'completed');
     assert.ok(elements['import-queue-list'].innerHTML.includes('One.epub'));
-    assert.ok(elements['import-queue-list'].innerHTML.includes('Pending'));
+    assert.ok(elements['import-queue-list'].innerHTML.includes('Queued'));
+    assert.ok(elements['import-queue-list'].innerHTML.includes('Successfully Imported'));
+
+    elements['queue-filter-imported'].listeners.click[0]();
+    assert.ok(elements['import-queue-list'].innerHTML.includes('One.epub'));
+    assert.ok(!elements['import-queue-list'].innerHTML.includes('Two.epub'), 'Successfully Imported filter must show only completed imports');
+    elements['queue-filter-all'].listeners.click[0]();
 
     await elements['import-stop-keep-btn'].listeners.click[0]();
     await new Promise((r) => setTimeout(r, 10));
     assert.deepEqual(modes, ['stop-keep']);
-    assert.equal(items[0].status, 'done', 'stop-keep must preserve already-done items');
+    assert.equal(items[0].status, 'completed', 'stop-keep must preserve already-completed items');
     assert.equal(items[1].status, 'cancelled', 'stop-keep must cancel remaining pending items');
     assert.ok(elements['import-queue-list'].innerHTML.includes('Cancelled'));
 
@@ -196,4 +204,48 @@ test('LibraryBackgroundQueue runtime handles stop-keep and cancel-all transition
     assert.equal(items[0].status, 'cancelled', 'cancel-all must mark entire batch cancelled after rollback');
     assert.equal(items[1].status, 'cancelled');
   });
+});
+
+test('Desktop About page keeps single metadata entries, links to website/privacy, and omits bulky notices block', () => {
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const settingsJs = fs.readFileSync(path.join(ROOT, 'js', 'settingsUI.js'), 'utf8');
+  const cssComp = fs.readFileSync(path.join(ROOT, 'css', 'components.css'), 'utf8');
+
+  const aboutMatch = indexHtml.match(/<section class="settings-group about-card"[\s\S]*?<\/section>/);
+  assert.ok(aboutMatch, 'About card section must exist');
+  const aboutHtml = aboutMatch[0];
+
+  assert.equal((aboutHtml.match(/Lirune Reader<\/div>/g) || []).length, 1);
+  assert.equal((aboutHtml.match(/Vasanth Gajavelly/g) || []).length, 1);
+  assert.equal((aboutHtml.match(/id="about-version"/g) || []).length, 1);
+  assert.equal((aboutHtml.match(/https:\/\/buymeacoffee\.com\/vasanthgajavelly/g) || []).length, 1);
+  const isAllowedLiruneUrl = (raw, expectedPath) => {
+    try {
+      const u = new URL(raw);
+      return u.protocol === 'https:' && !u.username && !u.password && u.hostname === 'lirune-reader.web.app' && u.pathname === expectedPath;
+    } catch {
+      return false;
+    }
+  };
+  const hrefs = [...aboutHtml.matchAll(/href="(https:\/\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(hrefs.some((raw) => isAllowedLiruneUrl(raw, '/')));
+  assert.ok(hrefs.some((raw) => isAllowedLiruneUrl(raw, '/privacy')));
+  assert.equal(isAllowedLiruneUrl('https://evil.com/https://lirune-reader.web.app', '/'), false);
+  assert.equal(isAllowedLiruneUrl('https://lirune-reader.web.app.evil.com/privacy', '/privacy'), false);
+  assert.equal(isAllowedLiruneUrl('https://user:pass@lirune-reader.web.app/', '/'), false);
+  assert.equal(isAllowedLiruneUrl('http://lirune-reader.web.app/', '/'), false);
+  assert.equal(isAllowedLiruneUrl('javascript:alert(1)', '/'), false);
+  assert.ok(aboutHtml.includes('GNU GPL v3.0'));
+  assert.doesNotMatch(indexHtml, /open-legal-notices-btn|legal-notices-modal/);
+  assert.doesNotMatch(settingsJs, /openLegalNoticesModal/);
+  assert.match(cssComp, /\.btn-secondary\s*\{/, '.btn-secondary must define explicit border and background styling');
+});
+
+test('Desktop Direct Open reads source files without persisting into managed library database', () => {
+  const libraryJs = fs.readFileSync(path.join(ROOT, 'js', 'library.js'), 'utf8');
+  const appJs = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
+  const readerCtrl = fs.readFileSync(path.join(ROOT, 'js', 'reader', 'readerController.js'), 'utf8');
+  assert.ok(libraryJs.includes('isDirectOpen: true'));
+  assert.ok(appJs.includes('openDirectReader'));
+  assert.ok(readerCtrl.includes('currentRecord?.isDirectOpen'));
 });

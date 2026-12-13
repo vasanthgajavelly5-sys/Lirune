@@ -754,6 +754,15 @@ const RENDER_BATCH_SIZE = 50;
         fileInput?.click();
       }
     };
+    const handleDirectOpenChoice = async () => {
+      closeImport();
+      if (window.noveraDesktop?.openDirectFileDialog) {
+        const result = await window.noveraDesktop.openDirectFileDialog();
+        if (!result.canceled && result.file?.path) {
+          await openBookFromFilePath(result.file.path);
+        }
+      }
+    };
     const handleArchiveChoice = async () => {
       closeImport();
       if (window.noveraDesktop?.openArchiveDialog) {
@@ -790,6 +799,7 @@ const RENDER_BATCH_SIZE = 50;
     });
     importFileBtn?.addEventListener('click', handleFileChoice);
     importFolderBtn?.addEventListener('click', handleFolderChoice);
+    document.getElementById('direct-open-file-btn')?.addEventListener('click', handleDirectOpenChoice);
     const importArchiveBtn = document.getElementById('import-archive-btn');
     importArchiveBtn?.addEventListener('click', handleArchiveChoice);
 
@@ -821,28 +831,6 @@ const RENDER_BATCH_SIZE = 50;
       });
     }
 
-    function showStorageOpenOverlay(filename, percent, status) {
-      const overlay = document.getElementById('storage-open-overlay');
-      if (!overlay) return;
-      const fnEl = document.getElementById('storage-open-filename');
-      const barEl = document.getElementById('storage-open-progress-bar');
-      const statusEl = document.getElementById('storage-open-status');
-      const pctEl = document.getElementById('storage-open-percent');
-      if (fnEl) fnEl.textContent = filename || '';
-      if (barEl) barEl.style.width = `${percent}%`;
-      if (statusEl) statusEl.textContent = status || '';
-      if (pctEl) pctEl.textContent = `${percent}%`;
-      overlay.removeAttribute('hidden');
-      overlay.setAttribute('aria-hidden', 'false');
-    }
-
-    function hideStorageOpenOverlay() {
-      const overlay = document.getElementById('storage-open-overlay');
-      if (!overlay) return;
-      overlay.setAttribute('hidden', '');
-      overlay.setAttribute('aria-hidden', 'true');
-    }
-
     async function openBookFromFilePath(filePath) {
       if (!filePath) return;
       const fileName = filePath.replace(/^[\\/]/, '').split(/[\\/]/).pop() || 'Book';
@@ -851,66 +839,53 @@ const RENDER_BATCH_SIZE = 50;
         return;
       }
       window.__externalFileOpening = true;
-      showStorageOpenOverlay(fileName, 15, 'Starting book loader…');
+      Reader.showLoading?.(true, 'Opening book...');
 
       if (!libraryInitialized && libraryInitPromise) {
-        showStorageOpenOverlay(fileName, 25, 'Initializing storage…');
         await libraryInitPromise;
       }
 
       const normalizedTarget = String(filePath).toLowerCase();
-      // 1. Check if book already matches by path
-      let existing = allBooks.find(b =>
+      const existing = allBooks.find(b =>
         (b.sourcePath && b.sourcePath.toLowerCase() === normalizedTarget) ||
         (b.diskPath && b.diskPath.toLowerCase() === normalizedTarget)
       );
-
       if (existing) {
-        showStorageOpenOverlay(fileName, 90, 'Opening in reader…');
-        App.openReader(existing.id);
-        setTimeout(hideStorageOpenOverlay, 500);
+        await App.openReader(existing.id);
         return;
       }
 
-      // 2. Read file to check fingerprint / import
+      // Direct Open reads directly from the accessible source path without
+      // copying bytes into managed storage or adding a permanent Library row.
       try {
-        showStorageOpenOverlay(fileName, 35, 'Reading file from disk…');
         const file = await window.noveraDesktop.readBookFile(filePath);
         if (!file?.data) throw new Error('Could not read file data');
-
-        showStorageOpenOverlay(fileName, 65, 'Validating and importing…');
-        const imported = await importOneFile(file.data, file.name, file.size || file.data.byteLength, filePath);
-        if (imported === 'duplicate') {
-          showStorageOpenOverlay(fileName, 80, 'Matching existing library book…');
-          const fingerprint = await getFingerprint(file.data, file.size || file.data.byteLength, file.name);
-          const existingByFp = allBooks.find(b => b.fingerprint && b.fingerprint === fingerprint);
-          if (existingByFp) {
-            if (!existingByFp.sourcePath) {
-              existingByFp.sourcePath = filePath;
-              await NoveraDB.updateBook(existingByFp.id, { sourcePath: filePath });
-            }
-            showStorageOpenOverlay(fileName, 95, 'Opening in reader…');
-            App.openReader(existingByFp.id);
-            setTimeout(hideStorageOpenOverlay, 500);
-            return;
-          }
+        const format = await BookFormat.detect(file.name, file.data);
+        if (!format.supported) {
+          throw new Error(`${format.label} files are not supported. ${format.reason || ''}`.trim());
         }
-
-        if (imported && imported.id) {
-          showStorageOpenOverlay(fileName, 90, 'Saving to library…');
-          allBooks.unshift(imported);
-          renderLibraryUI();
-          showStorageOpenOverlay(fileName, 100, 'Opening in reader…');
-          App.openReader(imported.id);
-          setTimeout(hideStorageOpenOverlay, 500);
-        } else {
-          throw new Error('Could not persist book record');
+        const fingerprint = await getFingerprint(file.data, file.size || file.data.byteLength, file.name);
+        const existingByFp = allBooks.find(b => b.fingerprint && b.fingerprint === fingerprint);
+        if (existingByFp) {
+          await App.openReader(existingByFp.id);
+          return;
         }
+        const meta = await parseBookMetadata(file.data, file.name, file.size || file.data.byteLength, format);
+        await App.openDirectReader({
+          ...meta,
+          id: `direct_${Date.now()}`,
+          format: format.id,
+          sourcePath: filePath,
+          fileData: file.data,
+          isDirectOpen: true
+        });
       } catch (err) {
-        console.error('Failed to open book from OS:', err);
-        hideStorageOpenOverlay();
+        console.error('Failed to open book directly:', err);
+        Reader.showLoading?.(false);
         window.noveraDesktop?.revokePendingBookFile?.(filePath);
         Utils.toast(err?.message || 'Could not open the selected file', 'error');
+      } finally {
+        window.__externalFileOpening = false;
       }
     }
 

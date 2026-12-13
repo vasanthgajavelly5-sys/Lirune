@@ -14,7 +14,7 @@
  * memory so the new insets are adopted immediately.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -50,7 +50,10 @@ export function useStableInsets(): StableInsets {
   const raw = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const sizeKey = sizeKeyOf(width, height);
-  const observed: StableInsets = { top: raw.top, bottom: raw.bottom, left: raw.left, right: raw.right };
+  const observed: StableInsets = useMemo(
+    () => ({ top: raw.top, bottom: raw.bottom, left: raw.left, right: raw.right }),
+    [raw.top, raw.bottom, raw.left, raw.right]
+  );
 
   const [stable, setStable] = useState<{ key: string; insets: StableInsets }>(() => ({
     key: sizeKey,
@@ -64,7 +67,7 @@ export function useStableInsets(): StableInsets {
       if (previous.key === sizeKey && sameInsets(previous.insets, next)) return previous;
       return { key: sizeKey, insets: next };
     });
-  }, [sizeKey, raw.top, raw.bottom, raw.left, raw.right]);
+  }, [sizeKey, observed]);
 
   // A rotation must not wait for the effect above to land.
   if (stable.key !== sizeKey) return observed;

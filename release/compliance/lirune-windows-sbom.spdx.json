@@ -28,6 +28,60 @@
       "comment": "Primary Lirune Reader application package"
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm--cacheable-memory-2.2.0",
+      "name": "@cacheable/memory",
+      "versionInfo": "2.2.0",
+      "downloadLocation": "https://registry.npmjs.org/@cacheable/memory/-/memory-2.2.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @cacheable/memory contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40cacheable/memory@2.2.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-keyv-5.6.0",
+      "name": "keyv",
+      "versionInfo": "5.6.0",
+      "downloadLocation": "https://registry.npmjs.org/keyv/-/keyv-5.6.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) keyv contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/keyv@5.6.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--cacheable-utils-2.5.0",
+      "name": "@cacheable/utils",
+      "versionInfo": "2.5.0",
+      "downloadLocation": "https://registry.npmjs.org/@cacheable/utils/-/utils-2.5.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @cacheable/utils contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40cacheable/utils@2.5.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm--electron-internal-extract-zip-1.0.5",
       "name": "@electron-internal/extract-zip",
       "versionInfo": "1.0.5",
@@ -244,6 +298,294 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm--emnapi-core-2.0.0-beta.3",
+      "name": "@emnapi/core",
+      "versionInfo": "2.0.0-beta.3",
+      "downloadLocation": "https://registry.npmjs.org/@emnapi/core/-/core-2.0.0-beta.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @emnapi/core contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40emnapi/core@2.0.0-beta.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--emnapi-runtime-2.0.0-beta.3",
+      "name": "@emnapi/runtime",
+      "versionInfo": "2.0.0-beta.3",
+      "downloadLocation": "https://registry.npmjs.org/@emnapi/runtime/-/runtime-2.0.0-beta.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @emnapi/runtime contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40emnapi/runtime@2.0.0-beta.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--emnapi-wasi-threads-2.2.0",
+      "name": "@emnapi/wasi-threads",
+      "versionInfo": "2.2.0",
+      "downloadLocation": "https://registry.npmjs.org/@emnapi/wasi-threads/-/wasi-threads-2.2.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @emnapi/wasi-threads contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40emnapi/wasi-threads@2.2.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--eslint-community-eslint-utils-4.10.1",
+      "name": "@eslint-community/eslint-utils",
+      "versionInfo": "4.10.1",
+      "downloadLocation": "https://registry.npmjs.org/@eslint-community/eslint-utils/-/eslint-utils-4.10.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @eslint-community/eslint-utils contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40eslint-community/eslint-utils@4.10.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-eslint-visitor-keys-3.4.3",
+      "name": "eslint-visitor-keys",
+      "versionInfo": "3.4.3",
+      "downloadLocation": "https://registry.npmjs.org/eslint-visitor-keys/-/eslint-visitor-keys-3.4.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) eslint-visitor-keys contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/eslint-visitor-keys@3.4.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--eslint-community-regexpp-4.12.4",
+      "name": "@eslint-community/regexpp",
+      "versionInfo": "4.12.4",
+      "downloadLocation": "https://registry.npmjs.org/@eslint-community/regexpp/-/regexpp-4.12.4.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @eslint-community/regexpp contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40eslint-community/regexpp@4.12.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--eslint-config-array-0.23.7",
+      "name": "@eslint/config-array",
+      "versionInfo": "0.23.7",
+      "downloadLocation": "https://registry.npmjs.org/@eslint/config-array/-/config-array-0.23.7.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) @eslint/config-array contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40eslint/config-array@0.23.7"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--eslint-config-helpers-0.7.0",
+      "name": "@eslint/config-helpers",
+      "versionInfo": "0.7.0",
+      "downloadLocation": "https://registry.npmjs.org/@eslint/config-helpers/-/config-helpers-0.7.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) @eslint/config-helpers contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40eslint/config-helpers@0.7.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--eslint-core-1.2.1",
+      "name": "@eslint/core",
+      "versionInfo": "1.2.1",
+      "downloadLocation": "https://registry.npmjs.org/@eslint/core/-/core-1.2.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) @eslint/core contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40eslint/core@1.2.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--eslint-object-schema-3.0.5",
+      "name": "@eslint/object-schema",
+      "versionInfo": "3.0.5",
+      "downloadLocation": "https://registry.npmjs.org/@eslint/object-schema/-/object-schema-3.0.5.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) @eslint/object-schema contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40eslint/object-schema@3.0.5"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--eslint-plugin-kit-0.7.3",
+      "name": "@eslint/plugin-kit",
+      "versionInfo": "0.7.3",
+      "downloadLocation": "https://registry.npmjs.org/@eslint/plugin-kit/-/plugin-kit-0.7.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) @eslint/plugin-kit contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40eslint/plugin-kit@0.7.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--humanfs-core-0.19.2",
+      "name": "@humanfs/core",
+      "versionInfo": "0.19.2",
+      "downloadLocation": "https://registry.npmjs.org/@humanfs/core/-/core-0.19.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) @humanfs/core contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40humanfs/core@0.19.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--humanfs-node-0.16.8",
+      "name": "@humanfs/node",
+      "versionInfo": "0.16.8",
+      "downloadLocation": "https://registry.npmjs.org/@humanfs/node/-/node-0.16.8.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) @humanfs/node contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40humanfs/node@0.16.8"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--humanfs-types-0.15.0",
+      "name": "@humanfs/types",
+      "versionInfo": "0.15.0",
+      "downloadLocation": "https://registry.npmjs.org/@humanfs/types/-/types-0.15.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) @humanfs/types contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40humanfs/types@0.15.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--humanwhocodes-module-importer-1.0.1",
+      "name": "@humanwhocodes/module-importer",
+      "versionInfo": "1.0.1",
+      "downloadLocation": "https://registry.npmjs.org/@humanwhocodes/module-importer/-/module-importer-1.0.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) @humanwhocodes/module-importer contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40humanwhocodes/module-importer@1.0.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--humanwhocodes-retry-0.4.3",
+      "name": "@humanwhocodes/retry",
+      "versionInfo": "0.4.3",
+      "downloadLocation": "https://registry.npmjs.org/@humanwhocodes/retry/-/retry-0.4.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) @humanwhocodes/retry contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40humanwhocodes/retry@0.4.3"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm--isaacs-nonrecursive-glob-match-1.1.0",
       "name": "@isaacs/nonrecursive-glob-match",
       "versionInfo": "1.1.0",
@@ -258,6 +600,42 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--keyv-bigmap-1.3.1",
+      "name": "@keyv/bigmap",
+      "versionInfo": "1.3.1",
+      "downloadLocation": "https://registry.npmjs.org/@keyv/bigmap/-/bigmap-1.3.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @keyv/bigmap contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40keyv/bigmap@1.3.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--keyv-serialize-1.1.1",
+      "name": "@keyv/serialize",
+      "versionInfo": "1.1.1",
+      "downloadLocation": "https://registry.npmjs.org/@keyv/serialize/-/serialize-1.1.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @keyv/serialize contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40keyv/serialize@1.1.1"
         }
       ]
     },
@@ -514,6 +892,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm--napi-rs-wasm-runtime-1.2.7",
+      "name": "@napi-rs/wasm-runtime",
+      "versionInfo": "1.2.7",
+      "downloadLocation": "https://registry.npmjs.org/@napi-rs/wasm-runtime/-/wasm-runtime-1.2.7.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @napi-rs/wasm-runtime contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40napi-rs/wasm-runtime@1.2.7"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm--noble-hashes-1.8.0",
       "name": "@noble/hashes",
       "versionInfo": "1.8.0",
@@ -528,6 +924,744 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/%40noble/hashes@1.8.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-android-arm-eabi-0.161.0",
+      "name": "@oxc-parser/binding-android-arm-eabi",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-android-arm-eabi/-/binding-android-arm-eabi-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-android-arm-eabi contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-android-arm-eabi@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-android-arm64-0.161.0",
+      "name": "@oxc-parser/binding-android-arm64",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-android-arm64/-/binding-android-arm64-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-android-arm64 contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-android-arm64@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-darwin-arm64-0.161.0",
+      "name": "@oxc-parser/binding-darwin-arm64",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-darwin-arm64/-/binding-darwin-arm64-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-darwin-arm64 contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-darwin-arm64@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-darwin-x64-0.161.0",
+      "name": "@oxc-parser/binding-darwin-x64",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-darwin-x64/-/binding-darwin-x64-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-darwin-x64 contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-darwin-x64@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-freebsd-x64-0.161.0",
+      "name": "@oxc-parser/binding-freebsd-x64",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-freebsd-x64/-/binding-freebsd-x64-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-freebsd-x64 contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-freebsd-x64@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-linux-arm-gnueabihf-0.161.0",
+      "name": "@oxc-parser/binding-linux-arm-gnueabihf",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-linux-arm-gnueabihf contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-linux-arm-gnueabihf@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-linux-arm-musleabihf-0.161.0",
+      "name": "@oxc-parser/binding-linux-arm-musleabihf",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm-musleabihf/-/binding-linux-arm-musleabihf-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-linux-arm-musleabihf contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-linux-arm-musleabihf@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-linux-arm64-gnu-0.161.0",
+      "name": "@oxc-parser/binding-linux-arm64-gnu",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-linux-arm64-gnu contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-linux-arm64-gnu@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-linux-arm64-musl-0.161.0",
+      "name": "@oxc-parser/binding-linux-arm64-musl",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm64-musl/-/binding-linux-arm64-musl-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-linux-arm64-musl contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-linux-arm64-musl@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-linux-ppc64-gnu-0.161.0",
+      "name": "@oxc-parser/binding-linux-ppc64-gnu",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-linux-ppc64-gnu contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-linux-ppc64-gnu@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-linux-riscv64-gnu-0.161.0",
+      "name": "@oxc-parser/binding-linux-riscv64-gnu",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-linux-riscv64-gnu/-/binding-linux-riscv64-gnu-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-linux-riscv64-gnu contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-linux-riscv64-gnu@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-linux-riscv64-musl-0.161.0",
+      "name": "@oxc-parser/binding-linux-riscv64-musl",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-linux-riscv64-musl/-/binding-linux-riscv64-musl-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-linux-riscv64-musl contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-linux-riscv64-musl@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-linux-s390x-gnu-0.161.0",
+      "name": "@oxc-parser/binding-linux-s390x-gnu",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-linux-s390x-gnu contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-linux-s390x-gnu@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-linux-x64-gnu-0.161.0",
+      "name": "@oxc-parser/binding-linux-x64-gnu",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-linux-x64-gnu/-/binding-linux-x64-gnu-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-linux-x64-gnu contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-linux-x64-gnu@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-linux-x64-musl-0.161.0",
+      "name": "@oxc-parser/binding-linux-x64-musl",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-linux-x64-musl/-/binding-linux-x64-musl-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-linux-x64-musl contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-linux-x64-musl@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-openharmony-arm64-0.161.0",
+      "name": "@oxc-parser/binding-openharmony-arm64",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-openharmony-arm64/-/binding-openharmony-arm64-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-openharmony-arm64 contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-openharmony-arm64@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-win32-arm64-msvc-0.161.0",
+      "name": "@oxc-parser/binding-win32-arm64-msvc",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-win32-arm64-msvc contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-win32-arm64-msvc@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-win32-ia32-msvc-0.161.0",
+      "name": "@oxc-parser/binding-win32-ia32-msvc",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-win32-ia32-msvc/-/binding-win32-ia32-msvc-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-win32-ia32-msvc contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-win32-ia32-msvc@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-parser-binding-win32-x64-msvc-0.161.0",
+      "name": "@oxc-parser/binding-win32-x64-msvc",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-parser/binding-win32-x64-msvc/-/binding-win32-x64-msvc-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-parser/binding-win32-x64-msvc contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-parser/binding-win32-x64-msvc@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-project-types-0.161.0",
+      "name": "@oxc-project/types",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-project/types/-/types-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-project/types contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-project/types@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-android-arm-eabi-11.25.0",
+      "name": "@oxc-resolver/binding-android-arm-eabi",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-android-arm-eabi/-/binding-android-arm-eabi-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-android-arm-eabi contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-android-arm-eabi@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-android-arm64-11.25.0",
+      "name": "@oxc-resolver/binding-android-arm64",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-android-arm64/-/binding-android-arm64-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-android-arm64 contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-android-arm64@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-darwin-arm64-11.25.0",
+      "name": "@oxc-resolver/binding-darwin-arm64",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-darwin-arm64/-/binding-darwin-arm64-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-darwin-arm64 contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-darwin-arm64@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-darwin-x64-11.25.0",
+      "name": "@oxc-resolver/binding-darwin-x64",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-darwin-x64/-/binding-darwin-x64-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-darwin-x64 contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-darwin-x64@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-freebsd-x64-11.25.0",
+      "name": "@oxc-resolver/binding-freebsd-x64",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-freebsd-x64/-/binding-freebsd-x64-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-freebsd-x64 contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-freebsd-x64@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-arm-gnueabihf-11.25.0",
+      "name": "@oxc-resolver/binding-linux-arm-gnueabihf",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-linux-arm-gnueabihf contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-linux-arm-gnueabihf@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-arm-musleabihf-11.25.0",
+      "name": "@oxc-resolver/binding-linux-arm-musleabihf",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-linux-arm-musleabihf/-/binding-linux-arm-musleabihf-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-linux-arm-musleabihf contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-linux-arm-musleabihf@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-arm64-gnu-11.25.0",
+      "name": "@oxc-resolver/binding-linux-arm64-gnu",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-linux-arm64-gnu contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-linux-arm64-gnu@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-arm64-musl-11.25.0",
+      "name": "@oxc-resolver/binding-linux-arm64-musl",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-linux-arm64-musl/-/binding-linux-arm64-musl-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-linux-arm64-musl contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-linux-arm64-musl@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-ppc64-gnu-11.25.0",
+      "name": "@oxc-resolver/binding-linux-ppc64-gnu",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-linux-ppc64-gnu contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-linux-ppc64-gnu@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-riscv64-gnu-11.25.0",
+      "name": "@oxc-resolver/binding-linux-riscv64-gnu",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-linux-riscv64-gnu/-/binding-linux-riscv64-gnu-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-linux-riscv64-gnu contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-linux-riscv64-gnu@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-riscv64-musl-11.25.0",
+      "name": "@oxc-resolver/binding-linux-riscv64-musl",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-linux-riscv64-musl/-/binding-linux-riscv64-musl-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-linux-riscv64-musl contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-linux-riscv64-musl@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-s390x-gnu-11.25.0",
+      "name": "@oxc-resolver/binding-linux-s390x-gnu",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-linux-s390x-gnu contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-linux-s390x-gnu@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-x64-gnu-11.25.0",
+      "name": "@oxc-resolver/binding-linux-x64-gnu",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-linux-x64-gnu/-/binding-linux-x64-gnu-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-linux-x64-gnu contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-linux-x64-gnu@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-x64-musl-11.25.0",
+      "name": "@oxc-resolver/binding-linux-x64-musl",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-linux-x64-musl/-/binding-linux-x64-musl-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-linux-x64-musl contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-linux-x64-musl@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-openharmony-arm64-11.25.0",
+      "name": "@oxc-resolver/binding-openharmony-arm64",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-openharmony-arm64/-/binding-openharmony-arm64-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-openharmony-arm64 contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-openharmony-arm64@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-wasm32-wasi-11.25.0",
+      "name": "@oxc-resolver/binding-wasm32-wasi",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-wasm32-wasi/-/binding-wasm32-wasi-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-wasm32-wasi contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-wasm32-wasi@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-win32-arm64-msvc-11.25.0",
+      "name": "@oxc-resolver/binding-win32-arm64-msvc",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-win32-arm64-msvc contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-win32-arm64-msvc@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--oxc-resolver-binding-win32-x64-msvc-11.25.0",
+      "name": "@oxc-resolver/binding-win32-x64-msvc",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/@oxc-resolver/binding-win32-x64-msvc/-/binding-win32-x64-msvc-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @oxc-resolver/binding-win32-x64-msvc contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40oxc-resolver/binding-win32-x64-msvc@11.25.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--pdf-lib-standard-fonts-1.0.0",
+      "name": "@pdf-lib/standard-fonts",
+      "versionInfo": "1.0.0",
+      "downloadLocation": "https://registry.npmjs.org/@pdf-lib/standard-fonts/-/standard-fonts-1.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @pdf-lib/standard-fonts contributors",
+      "comment": "desktop-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40pdf-lib/standard-fonts@1.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--pdf-lib-upng-1.0.1",
+      "name": "@pdf-lib/upng",
+      "versionInfo": "1.0.1",
+      "downloadLocation": "https://registry.npmjs.org/@pdf-lib/upng/-/upng-1.0.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @pdf-lib/upng contributors",
+      "comment": "desktop-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40pdf-lib/upng@1.0.1"
         }
       ]
     },
@@ -622,6 +1756,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm--standard-schema-spec-1.1.0",
+      "name": "@standard-schema/spec",
+      "versionInfo": "1.1.0",
+      "downloadLocation": "https://registry.npmjs.org/@standard-schema/spec/-/spec-1.1.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @standard-schema/spec contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40standard-schema/spec@1.1.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm--szmarczak-http-timer-4.0.6",
       "name": "@szmarczak/http-timer",
       "versionInfo": "4.0.6",
@@ -636,6 +1788,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/%40szmarczak/http-timer@4.0.6"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--tybys-wasm-util-0.10.5",
+      "name": "@tybys/wasm-util",
+      "versionInfo": "0.10.5",
+      "downloadLocation": "https://registry.npmjs.org/@tybys/wasm-util/-/wasm-util-0.10.5.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @tybys/wasm-util contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40tybys/wasm-util@0.10.5"
         }
       ]
     },
@@ -676,6 +1846,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm--types-estree-1.0.11",
+      "name": "@types/estree",
+      "versionInfo": "1.0.11",
+      "downloadLocation": "https://registry.npmjs.org/@types/estree/-/estree-1.0.11.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @types/estree contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40types/estree@1.0.11"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm--types-fs-extra-9.0.13",
       "name": "@types/fs-extra",
       "versionInfo": "9.0.13",
@@ -708,6 +1896,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/%40types/http-cache-semantics@4.2.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--types-json-schema-7.0.15",
+      "name": "@types/json-schema",
+      "versionInfo": "7.0.15",
+      "downloadLocation": "https://registry.npmjs.org/@types/json-schema/-/json-schema-7.0.15.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @types/json-schema contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40types/json-schema@7.0.15"
         }
       ]
     },
@@ -820,6 +2026,132 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm--typescript-eslint-project-service-8.75.0",
+      "name": "@typescript-eslint/project-service",
+      "versionInfo": "8.75.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/project-service/-/project-service-8.75.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @typescript-eslint/project-service contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40typescript-eslint/project-service@8.75.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--typescript-eslint-scope-manager-8.75.0",
+      "name": "@typescript-eslint/scope-manager",
+      "versionInfo": "8.75.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/scope-manager/-/scope-manager-8.75.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @typescript-eslint/scope-manager contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40typescript-eslint/scope-manager@8.75.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--typescript-eslint-tsconfig-utils-8.75.0",
+      "name": "@typescript-eslint/tsconfig-utils",
+      "versionInfo": "8.75.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.75.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @typescript-eslint/tsconfig-utils contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40typescript-eslint/tsconfig-utils@8.75.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--typescript-eslint-types-8.75.0",
+      "name": "@typescript-eslint/types",
+      "versionInfo": "8.75.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/types/-/types-8.75.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @typescript-eslint/types contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40typescript-eslint/types@8.75.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--typescript-eslint-typescript-estree-8.75.0",
+      "name": "@typescript-eslint/typescript-estree",
+      "versionInfo": "8.75.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/typescript-estree/-/typescript-estree-8.75.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @typescript-eslint/typescript-estree contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40typescript-eslint/typescript-estree@8.75.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--typescript-eslint-utils-8.75.0",
+      "name": "@typescript-eslint/utils",
+      "versionInfo": "8.75.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/utils/-/utils-8.75.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @typescript-eslint/utils contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40typescript-eslint/utils@8.75.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm--typescript-eslint-visitor-keys-8.75.0",
+      "name": "@typescript-eslint/visitor-keys",
+      "versionInfo": "8.75.0",
+      "downloadLocation": "https://registry.npmjs.org/@typescript-eslint/visitor-keys/-/visitor-keys-8.75.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) @typescript-eslint/visitor-keys contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40typescript-eslint/visitor-keys@8.75.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm--xmldom-xmldom-0.8.15",
       "name": "@xmldom/xmldom",
       "versionInfo": "0.8.15",
@@ -852,6 +2184,96 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/abbrev@4.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-acorn-8.19.0",
+      "name": "acorn",
+      "versionInfo": "8.19.0",
+      "downloadLocation": "https://registry.npmjs.org/acorn/-/acorn-8.19.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) acorn contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/acorn@8.19.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-acorn-jsx-5.3.2",
+      "name": "acorn-jsx",
+      "versionInfo": "5.3.2",
+      "downloadLocation": "https://registry.npmjs.org/acorn-jsx/-/acorn-jsx-5.3.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) acorn-jsx contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/acorn-jsx@5.3.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-acorn-jsx-walk-2.0.0",
+      "name": "acorn-jsx-walk",
+      "versionInfo": "2.0.0",
+      "downloadLocation": "https://registry.npmjs.org/acorn-jsx-walk/-/acorn-jsx-walk-2.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) acorn-jsx-walk contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/acorn-jsx-walk@2.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-acorn-loose-8.5.2",
+      "name": "acorn-loose",
+      "versionInfo": "8.5.2",
+      "downloadLocation": "https://registry.npmjs.org/acorn-loose/-/acorn-loose-8.5.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) acorn-loose contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/acorn-loose@8.5.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-acorn-walk-8.3.5",
+      "name": "acorn-walk",
+      "versionInfo": "8.3.5",
+      "downloadLocation": "https://registry.npmjs.org/acorn-walk/-/acorn-walk-8.3.5.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) acorn-walk contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/acorn-walk@8.3.5"
         }
       ]
     },
@@ -1396,6 +2818,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-cacheable-2.5.0",
+      "name": "cacheable",
+      "versionInfo": "2.5.0",
+      "downloadLocation": "https://registry.npmjs.org/cacheable/-/cacheable-2.5.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) cacheable contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/cacheable@2.5.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-cacheable-lookup-5.0.4",
       "name": "cacheable-lookup",
       "versionInfo": "5.0.4",
@@ -1608,6 +3048,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/combined-stream@1.0.8"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-commander-15.1.0",
+      "name": "commander",
+      "versionInfo": "15.1.0",
+      "downloadLocation": "https://registry.npmjs.org/commander/-/commander-15.1.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) commander contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/commander@15.1.0"
         }
       ]
     },
@@ -1828,6 +3286,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-deep-is-0.1.4",
+      "name": "deep-is",
+      "versionInfo": "0.1.4",
+      "downloadLocation": "https://registry.npmjs.org/deep-is/-/deep-is-0.1.4.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) deep-is contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/deep-is@0.1.4"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-defer-to-connect-2.0.1",
       "name": "defer-to-connect",
       "versionInfo": "2.0.1",
@@ -1896,6 +3372,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/delayed-stream@1.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-dependency-cruiser-18.9.1",
+      "name": "dependency-cruiser",
+      "versionInfo": "18.9.1",
+      "downloadLocation": "https://registry.npmjs.org/dependency-cruiser/-/dependency-cruiser-18.9.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) dependency-cruiser contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/dependency-cruiser@18.9.1"
         }
       ]
     },
@@ -2134,6 +3628,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-enhanced-resolve-5.27.2",
+      "name": "enhanced-resolve",
+      "versionInfo": "5.27.2",
+      "downloadLocation": "https://registry.npmjs.org/enhanced-resolve/-/enhanced-resolve-5.27.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) enhanced-resolve contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/enhanced-resolve@5.27.2"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-env-paths-3.0.0",
       "name": "env-paths",
       "versionInfo": "3.0.0",
@@ -2368,6 +3880,132 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-eslint-10.17.0",
+      "name": "eslint",
+      "versionInfo": "10.17.0",
+      "downloadLocation": "https://registry.npmjs.org/eslint/-/eslint-10.17.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) eslint contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/eslint@10.17.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-eslint-plugin-perfectionist-5.14.0",
+      "name": "eslint-plugin-perfectionist",
+      "versionInfo": "5.14.0",
+      "downloadLocation": "https://registry.npmjs.org/eslint-plugin-perfectionist/-/eslint-plugin-perfectionist-5.14.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) eslint-plugin-perfectionist contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/eslint-plugin-perfectionist@5.14.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-eslint-scope-9.1.3",
+      "name": "eslint-scope",
+      "versionInfo": "9.1.3",
+      "downloadLocation": "https://registry.npmjs.org/eslint-scope/-/eslint-scope-9.1.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-2-Clause",
+      "licenseDeclared": "BSD-2-Clause",
+      "copyrightText": "Copyright (c) eslint-scope contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/eslint-scope@9.1.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-eslint-visitor-keys-5.0.1",
+      "name": "eslint-visitor-keys",
+      "versionInfo": "5.0.1",
+      "downloadLocation": "https://registry.npmjs.org/eslint-visitor-keys/-/eslint-visitor-keys-5.0.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) eslint-visitor-keys contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/eslint-visitor-keys@5.0.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-ajv-6.15.0",
+      "name": "ajv",
+      "versionInfo": "6.15.0",
+      "downloadLocation": "https://registry.npmjs.org/ajv/-/ajv-6.15.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) ajv contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/ajv@6.15.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-ignore-5.3.2",
+      "name": "ignore",
+      "versionInfo": "5.3.2",
+      "downloadLocation": "https://registry.npmjs.org/ignore/-/ignore-5.3.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) ignore contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/ignore@5.3.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-json-schema-traverse-0.4.1",
+      "name": "json-schema-traverse",
+      "versionInfo": "0.4.1",
+      "downloadLocation": "https://registry.npmjs.org/json-schema-traverse/-/json-schema-traverse-0.4.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) json-schema-traverse contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/json-schema-traverse@0.4.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-esniff-2.0.1",
       "name": "esniff",
       "versionInfo": "2.0.1",
@@ -2382,6 +4020,78 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/esniff@2.0.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-espree-11.2.0",
+      "name": "espree",
+      "versionInfo": "11.2.0",
+      "downloadLocation": "https://registry.npmjs.org/espree/-/espree-11.2.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-2-Clause",
+      "licenseDeclared": "BSD-2-Clause",
+      "copyrightText": "Copyright (c) espree contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/espree@11.2.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-esquery-1.7.0",
+      "name": "esquery",
+      "versionInfo": "1.7.0",
+      "downloadLocation": "https://registry.npmjs.org/esquery/-/esquery-1.7.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "copyrightText": "Copyright (c) esquery contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/esquery@1.7.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-estraverse-5.3.0",
+      "name": "estraverse",
+      "versionInfo": "5.3.0",
+      "downloadLocation": "https://registry.npmjs.org/estraverse/-/estraverse-5.3.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-2-Clause",
+      "licenseDeclared": "BSD-2-Clause",
+      "copyrightText": "Copyright (c) estraverse contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/estraverse@5.3.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-esutils-2.0.3",
+      "name": "esutils",
+      "versionInfo": "2.0.3",
+      "downloadLocation": "https://registry.npmjs.org/esutils/-/esutils-2.0.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-2-Clause",
+      "licenseDeclared": "BSD-2-Clause",
+      "copyrightText": "Copyright (c) esutils contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/esutils@2.0.3"
         }
       ]
     },
@@ -2458,6 +4168,42 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-fast-json-stable-stringify-2.1.0",
+      "name": "fast-json-stable-stringify",
+      "versionInfo": "2.1.0",
+      "downloadLocation": "https://registry.npmjs.org/fast-json-stable-stringify/-/fast-json-stable-stringify-2.1.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) fast-json-stable-stringify contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/fast-json-stable-stringify@2.1.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-fast-levenshtein-2.0.6",
+      "name": "fast-levenshtein",
+      "versionInfo": "2.0.6",
+      "downloadLocation": "https://registry.npmjs.org/fast-levenshtein/-/fast-levenshtein-2.0.6.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) fast-levenshtein contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/fast-levenshtein@2.0.6"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-fast-uri-3.1.9",
       "name": "fast-uri",
       "versionInfo": "3.1.9",
@@ -2472,6 +4218,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/fast-uri@3.1.9"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-fd-package-json-2.0.0",
+      "name": "fd-package-json",
+      "versionInfo": "2.0.0",
+      "downloadLocation": "https://registry.npmjs.org/fd-package-json/-/fd-package-json-2.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) fd-package-json contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/fd-package-json@2.0.0"
         }
       ]
     },
@@ -2512,6 +4276,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-file-entry-cache-11.1.5",
+      "name": "file-entry-cache",
+      "versionInfo": "11.1.5",
+      "downloadLocation": "https://registry.npmjs.org/file-entry-cache/-/file-entry-cache-11.1.5.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) file-entry-cache contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/file-entry-cache@11.1.5"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-filelist-1.0.6",
       "name": "filelist",
       "versionInfo": "1.0.6",
@@ -2530,6 +4312,60 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-find-up-5.0.0",
+      "name": "find-up",
+      "versionInfo": "5.0.0",
+      "downloadLocation": "https://registry.npmjs.org/find-up/-/find-up-5.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) find-up contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/find-up@5.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-flat-cache-6.1.23",
+      "name": "flat-cache",
+      "versionInfo": "6.1.23",
+      "downloadLocation": "https://registry.npmjs.org/flat-cache/-/flat-cache-6.1.23.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) flat-cache contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/flat-cache@6.1.23"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-flatted-3.6.1",
+      "name": "flatted",
+      "versionInfo": "3.6.1",
+      "downloadLocation": "https://registry.npmjs.org/flatted/-/flatted-3.6.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "ISC",
+      "licenseDeclared": "ISC",
+      "copyrightText": "Copyright (c) flatted contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/flatted@3.6.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-form-data-4.0.6",
       "name": "form-data",
       "versionInfo": "4.0.6",
@@ -2544,6 +4380,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/form-data@4.0.6"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-formatly-0.12.3",
+      "name": "formatly",
+      "versionInfo": "0.12.3",
+      "downloadLocation": "https://registry.npmjs.org/formatly/-/formatly-0.12.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) formatly contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/formatly@0.12.3"
         }
       ]
     },
@@ -2656,6 +4510,42 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-get-tsconfig-4.14.6",
+      "name": "get-tsconfig",
+      "versionInfo": "4.14.6",
+      "downloadLocation": "https://registry.npmjs.org/get-tsconfig/-/get-tsconfig-4.14.6.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) get-tsconfig contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/get-tsconfig@4.14.6"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-glob-parent-6.0.2",
+      "name": "glob-parent",
+      "versionInfo": "6.0.2",
+      "downloadLocation": "https://registry.npmjs.org/glob-parent/-/glob-parent-6.0.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "ISC",
+      "licenseDeclared": "ISC",
+      "copyrightText": "Copyright (c) glob-parent contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/glob-parent@6.0.2"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-global-agent-3.0.0",
       "name": "global-agent",
       "versionInfo": "3.0.0",
@@ -2674,6 +4564,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-global-directory-4.0.1",
+      "name": "global-directory",
+      "versionInfo": "4.0.1",
+      "downloadLocation": "https://registry.npmjs.org/global-directory/-/global-directory-4.0.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) global-directory contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/global-directory@4.0.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-globalthis-1.0.4",
       "name": "globalthis",
       "versionInfo": "1.0.4",
@@ -2688,6 +4596,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/globalthis@1.0.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-globster-1.0.1",
+      "name": "globster",
+      "versionInfo": "1.0.1",
+      "downloadLocation": "https://registry.npmjs.org/globster/-/globster-1.0.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "ISC",
+      "licenseDeclared": "ISC",
+      "copyrightText": "Copyright (c) globster contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/globster@1.0.1"
         }
       ]
     },
@@ -2818,6 +4744,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-hashery-1.5.1",
+      "name": "hashery",
+      "versionInfo": "1.5.1",
+      "downloadLocation": "https://registry.npmjs.org/hashery/-/hashery-1.5.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) hashery contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/hashery@1.5.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-hasown-2.0.4",
       "name": "hasown",
       "versionInfo": "2.0.4",
@@ -2832,6 +4776,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/hasown@2.0.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-hookified-1.15.1",
+      "name": "hookified",
+      "versionInfo": "1.15.1",
+      "downloadLocation": "https://registry.npmjs.org/hookified/-/hookified-1.15.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) hookified contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/hookified@1.15.1"
         }
       ]
     },
@@ -2926,6 +4888,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-ignore-7.0.17",
+      "name": "ignore",
+      "versionInfo": "7.0.17",
+      "downloadLocation": "https://registry.npmjs.org/ignore/-/ignore-7.0.17.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) ignore contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/ignore@7.0.17"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-immediate-3.0.6",
       "name": "immediate",
       "versionInfo": "3.0.6",
@@ -2940,6 +4920,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/immediate@3.0.6"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-imurmurhash-0.1.4",
+      "name": "imurmurhash",
+      "versionInfo": "0.1.4",
+      "downloadLocation": "https://registry.npmjs.org/imurmurhash/-/imurmurhash-0.1.4.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) imurmurhash contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/imurmurhash@0.1.4"
         }
       ]
     },
@@ -2962,6 +4960,78 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-ini-4.1.1",
+      "name": "ini",
+      "versionInfo": "4.1.1",
+      "downloadLocation": "https://registry.npmjs.org/ini/-/ini-4.1.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "ISC",
+      "licenseDeclared": "ISC",
+      "copyrightText": "Copyright (c) ini contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/ini@4.1.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-interpret-3.1.1",
+      "name": "interpret",
+      "versionInfo": "3.1.1",
+      "downloadLocation": "https://registry.npmjs.org/interpret/-/interpret-3.1.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) interpret contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/interpret@3.1.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-is-core-module-2.18.0",
+      "name": "is-core-module",
+      "versionInfo": "2.18.0",
+      "downloadLocation": "https://registry.npmjs.org/is-core-module/-/is-core-module-2.18.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) is-core-module contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/is-core-module@2.18.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-is-extglob-2.1.1",
+      "name": "is-extglob",
+      "versionInfo": "2.1.1",
+      "downloadLocation": "https://registry.npmjs.org/is-extglob/-/is-extglob-2.1.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) is-extglob contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/is-extglob@2.1.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-is-fullwidth-code-point-3.0.0",
       "name": "is-fullwidth-code-point",
       "versionInfo": "3.0.0",
@@ -2976,6 +5046,60 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/is-fullwidth-code-point@3.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-is-glob-4.0.3",
+      "name": "is-glob",
+      "versionInfo": "4.0.3",
+      "downloadLocation": "https://registry.npmjs.org/is-glob/-/is-glob-4.0.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) is-glob contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/is-glob@4.0.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-is-installed-globally-1.0.1",
+      "name": "is-installed-globally",
+      "versionInfo": "1.0.1",
+      "downloadLocation": "https://registry.npmjs.org/is-installed-globally/-/is-installed-globally-1.0.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) is-installed-globally contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/is-installed-globally@1.0.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-is-path-inside-4.0.0",
+      "name": "is-path-inside",
+      "versionInfo": "4.0.0",
+      "downloadLocation": "https://registry.npmjs.org/is-path-inside/-/is-path-inside-4.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) is-path-inside contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/is-path-inside@4.0.0"
         }
       ]
     },
@@ -3124,6 +5248,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-json-stable-stringify-without-jsonify-1.0.1",
+      "name": "json-stable-stringify-without-jsonify",
+      "versionInfo": "1.0.1",
+      "downloadLocation": "https://registry.npmjs.org/json-stable-stringify-without-jsonify/-/json-stable-stringify-without-jsonify-1.0.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) json-stable-stringify-without-jsonify contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/json-stable-stringify-without-jsonify@1.0.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-json-stringify-safe-5.0.1",
       "name": "json-stringify-safe",
       "versionInfo": "5.0.1",
@@ -3214,6 +5356,60 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-kleur-3.0.3",
+      "name": "kleur",
+      "versionInfo": "3.0.3",
+      "downloadLocation": "https://registry.npmjs.org/kleur/-/kleur-3.0.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) kleur contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/kleur@3.0.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-knip-6.55.0",
+      "name": "knip",
+      "versionInfo": "6.55.0",
+      "downloadLocation": "https://registry.npmjs.org/knip/-/knip-6.55.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "ISC",
+      "licenseDeclared": "ISC",
+      "copyrightText": "Copyright (c) knip contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/knip@6.55.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-strip-json-comments-5.0.3",
+      "name": "strip-json-comments",
+      "versionInfo": "5.0.3",
+      "downloadLocation": "https://registry.npmjs.org/strip-json-comments/-/strip-json-comments-5.0.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) strip-json-comments contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/strip-json-comments@5.0.3"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-lazy-val-1.0.5",
       "name": "lazy-val",
       "versionInfo": "1.0.5",
@@ -3228,6 +5424,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/lazy-val@1.0.5"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-levn-0.4.1",
+      "name": "levn",
+      "versionInfo": "0.4.1",
+      "downloadLocation": "https://registry.npmjs.org/levn/-/levn-0.4.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) levn contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/levn@0.4.1"
         }
       ]
     },
@@ -3318,6 +5532,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/lie@3.1.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-locate-path-6.0.0",
+      "name": "locate-path",
+      "versionInfo": "6.0.0",
+      "downloadLocation": "https://registry.npmjs.org/locate-path/-/locate-path-6.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) locate-path contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/locate-path@6.0.0"
         }
       ]
     },
@@ -3610,6 +5842,42 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-natural-compare-1.4.0",
+      "name": "natural-compare",
+      "versionInfo": "1.4.0",
+      "downloadLocation": "https://registry.npmjs.org/natural-compare/-/natural-compare-1.4.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) natural-compare contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/natural-compare@1.4.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-natural-orderby-5.0.0",
+      "name": "natural-orderby",
+      "versionInfo": "5.0.0",
+      "downloadLocation": "https://registry.npmjs.org/natural-orderby/-/natural-orderby-5.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) natural-orderby contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/natural-orderby@5.0.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-next-tick-1.1.0",
       "name": "next-tick",
       "versionInfo": "1.1.0",
@@ -3826,6 +6094,60 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-optionator-0.9.4",
+      "name": "optionator",
+      "versionInfo": "0.9.4",
+      "downloadLocation": "https://registry.npmjs.org/optionator/-/optionator-0.9.4.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) optionator contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/optionator@0.9.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-oxc-parser-0.161.0",
+      "name": "oxc-parser",
+      "versionInfo": "0.161.0",
+      "downloadLocation": "https://registry.npmjs.org/oxc-parser/-/oxc-parser-0.161.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) oxc-parser contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/oxc-parser@0.161.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-oxc-resolver-11.25.0",
+      "name": "oxc-resolver",
+      "versionInfo": "11.25.0",
+      "downloadLocation": "https://registry.npmjs.org/oxc-resolver/-/oxc-resolver-11.25.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) oxc-resolver contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/oxc-resolver@11.25.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-p-cancelable-2.1.1",
       "name": "p-cancelable",
       "versionInfo": "2.1.1",
@@ -3862,6 +6184,42 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-p-locate-5.0.0",
+      "name": "p-locate",
+      "versionInfo": "5.0.0",
+      "downloadLocation": "https://registry.npmjs.org/p-locate/-/p-locate-5.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) p-locate contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/p-locate@5.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-package-manager-detector-1.10.0",
+      "name": "package-manager-detector",
+      "versionInfo": "1.10.0",
+      "downloadLocation": "https://registry.npmjs.org/package-manager-detector/-/package-manager-detector-1.10.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) package-manager-detector contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/package-manager-detector@1.10.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-pako-1.0.11",
       "name": "pako",
       "versionInfo": "1.0.11",
@@ -3880,6 +6238,42 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-parse-standard-args-0.3.0",
+      "name": "parse-standard-args",
+      "versionInfo": "0.3.0",
+      "downloadLocation": "https://registry.npmjs.org/parse-standard-args/-/parse-standard-args-0.3.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) parse-standard-args contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/parse-standard-args@0.3.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-path-exists-4.0.0",
+      "name": "path-exists",
+      "versionInfo": "4.0.0",
+      "downloadLocation": "https://registry.npmjs.org/path-exists/-/path-exists-4.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) path-exists contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/path-exists@4.0.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-path-key-3.1.1",
       "name": "path-key",
       "versionInfo": "3.1.1",
@@ -3894,6 +6288,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/path-key@3.1.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-path-parse-1.0.7",
+      "name": "path-parse",
+      "versionInfo": "1.0.7",
+      "downloadLocation": "https://registry.npmjs.org/path-parse/-/path-parse-1.0.7.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) path-parse contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/path-parse@1.0.7"
         }
       ]
     },
@@ -3948,6 +6360,42 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/path-webpack@0.0.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-pdf-lib-1.17.1",
+      "name": "pdf-lib",
+      "versionInfo": "1.17.1",
+      "downloadLocation": "https://registry.npmjs.org/pdf-lib/-/pdf-lib-1.17.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) pdf-lib contributors",
+      "comment": "desktop-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/pdf-lib@1.17.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-tslib-1.14.1",
+      "name": "tslib",
+      "versionInfo": "1.14.1",
+      "downloadLocation": "https://registry.npmjs.org/tslib/-/tslib-1.14.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "0BSD",
+      "licenseDeclared": "0BSD",
+      "copyrightText": "Copyright (c) tslib contributors",
+      "comment": "desktop-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/tslib@1.14.1"
         }
       ]
     },
@@ -4060,6 +6508,42 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-prelude-ls-1.2.1",
+      "name": "prelude-ls",
+      "versionInfo": "1.2.1",
+      "downloadLocation": "https://registry.npmjs.org/prelude-ls/-/prelude-ls-1.2.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) prelude-ls contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/prelude-ls@1.2.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-prettier-3.10.2",
+      "name": "prettier",
+      "versionInfo": "3.10.2",
+      "downloadLocation": "https://registry.npmjs.org/prettier/-/prettier-3.10.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) prettier contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/prettier@3.10.2"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-proc-log-6.1.0",
       "name": "proc-log",
       "versionInfo": "6.1.0",
@@ -4132,6 +6616,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-prompts-2.4.2",
+      "name": "prompts",
+      "versionInfo": "2.4.2",
+      "downloadLocation": "https://registry.npmjs.org/prompts/-/prompts-2.4.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) prompts contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/prompts@2.4.2"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-proper-lockfile-4.1.2",
       "name": "proper-lockfile",
       "versionInfo": "4.1.2",
@@ -4164,6 +6666,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/pump@3.0.4"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-punycode-2.3.1",
+      "name": "punycode",
+      "versionInfo": "2.3.1",
+      "downloadLocation": "https://registry.npmjs.org/punycode/-/punycode-2.3.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) punycode contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/punycode@2.3.1"
         }
       ]
     },
@@ -4222,6 +6742,42 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-qified-0.10.1",
+      "name": "qified",
+      "versionInfo": "0.10.1",
+      "downloadLocation": "https://registry.npmjs.org/qified/-/qified-0.10.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) qified contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/qified@0.10.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-hookified-2.2.0",
+      "name": "hookified",
+      "versionInfo": "2.2.0",
+      "downloadLocation": "https://registry.npmjs.org/hookified/-/hookified-2.2.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) hookified contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/hookified@2.2.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-quick-lru-5.1.1",
       "name": "quick-lru",
       "versionInfo": "5.1.1",
@@ -4272,6 +6828,42 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/readable-stream@2.3.8"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-rechoir-0.8.0",
+      "name": "rechoir",
+      "versionInfo": "0.8.0",
+      "downloadLocation": "https://registry.npmjs.org/rechoir/-/rechoir-0.8.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) rechoir contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/rechoir@0.8.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-regexp-tree-0.1.27",
+      "name": "regexp-tree",
+      "versionInfo": "0.1.27",
+      "downloadLocation": "https://registry.npmjs.org/regexp-tree/-/regexp-tree-0.1.27.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) regexp-tree contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/regexp-tree@0.1.27"
         }
       ]
     },
@@ -4330,6 +6922,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-resolve-1.22.14",
+      "name": "resolve",
+      "versionInfo": "1.22.14",
+      "downloadLocation": "https://registry.npmjs.org/resolve/-/resolve-1.22.14.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) resolve contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/resolve@1.22.14"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-resolve-alpn-1.2.1",
       "name": "resolve-alpn",
       "versionInfo": "1.2.1",
@@ -4344,6 +6954,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/resolve-alpn@1.2.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-resolve-pkg-maps-1.0.0",
+      "name": "resolve-pkg-maps",
+      "versionInfo": "1.0.0",
+      "downloadLocation": "https://registry.npmjs.org/resolve-pkg-maps/-/resolve-pkg-maps-1.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) resolve-pkg-maps contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/resolve-pkg-maps@1.0.0"
         }
       ]
     },
@@ -4420,6 +7048,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-safe-regex-2.1.1",
+      "name": "safe-regex",
+      "versionInfo": "2.1.1",
+      "downloadLocation": "https://registry.npmjs.org/safe-regex/-/safe-regex-2.1.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) safe-regex contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/safe-regex@2.1.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-sanitize-filename-1.6.4",
       "name": "sanitize-filename",
       "versionInfo": "1.6.4",
@@ -4456,10 +7102,10 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-desktop-npm-semver-7.8.5",
+      "SPDXID": "SPDXRef-desktop-npm-semver-7.8.6",
       "name": "semver",
-      "versionInfo": "7.8.5",
-      "downloadLocation": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
+      "versionInfo": "7.8.6",
+      "downloadLocation": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "ISC",
       "licenseDeclared": "ISC",
@@ -4469,7 +7115,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/semver@7.8.5"
+          "referenceLocator": "pkg:npm/semver@7.8.6"
         }
       ]
     },
@@ -4600,6 +7246,42 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-sisteransi-1.0.5",
+      "name": "sisteransi",
+      "versionInfo": "1.0.5",
+      "downloadLocation": "https://registry.npmjs.org/sisteransi/-/sisteransi-1.0.5.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) sisteransi contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/sisteransi@1.0.5"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-smol-toml-1.9.1",
+      "name": "smol-toml",
+      "versionInfo": "1.9.1",
+      "downloadLocation": "https://registry.npmjs.org/smol-toml/-/smol-toml-1.9.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "copyrightText": "Copyright (c) smol-toml contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/smol-toml@1.9.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-source-map-0.6.1",
       "name": "source-map",
       "versionInfo": "0.6.1",
@@ -4726,6 +7408,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-strip-bom-3.0.0",
+      "name": "strip-bom",
+      "versionInfo": "3.0.0",
+      "downloadLocation": "https://registry.npmjs.org/strip-bom/-/strip-bom-3.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) strip-bom contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/strip-bom@3.0.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-sumchecker-3.0.1",
       "name": "sumchecker",
       "versionInfo": "3.0.1",
@@ -4758,6 +7458,42 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/supports-color@7.2.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-supports-preserve-symlinks-flag-1.0.0",
+      "name": "supports-preserve-symlinks-flag",
+      "versionInfo": "1.0.0",
+      "downloadLocation": "https://registry.npmjs.org/supports-preserve-symlinks-flag/-/supports-preserve-symlinks-flag-1.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) supports-preserve-symlinks-flag contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/supports-preserve-symlinks-flag@1.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-tapable-2.3.6",
+      "name": "tapable",
+      "versionInfo": "2.3.6",
+      "downloadLocation": "https://registry.npmjs.org/tapable/-/tapable-2.3.6.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) tapable contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/tapable@2.3.6"
         }
       ]
     },
@@ -4834,6 +7570,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-tinyexec-1.5.1",
+      "name": "tinyexec",
+      "versionInfo": "1.5.1",
+      "downloadLocation": "https://registry.npmjs.org/tinyexec/-/tinyexec-1.5.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) tinyexec contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/tinyexec@1.5.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-tinyglobby-0.2.17",
       "name": "tinyglobby",
       "versionInfo": "0.2.17",
@@ -4906,6 +7660,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-ts-api-utils-2.5.0",
+      "name": "ts-api-utils",
+      "versionInfo": "2.5.0",
+      "downloadLocation": "https://registry.npmjs.org/ts-api-utils/-/ts-api-utils-2.5.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) ts-api-utils contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/ts-api-utils@2.5.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-ts-treemap-1.1.0",
       "name": "ts-treemap",
       "versionInfo": "1.1.0",
@@ -4920,6 +7692,42 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/ts-treemap@1.1.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-tsconfig-paths-4.2.0",
+      "name": "tsconfig-paths",
+      "versionInfo": "4.2.0",
+      "downloadLocation": "https://registry.npmjs.org/tsconfig-paths/-/tsconfig-paths-4.2.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) tsconfig-paths contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/tsconfig-paths@4.2.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-tsconfig-paths-webpack-plugin-4.2.0",
+      "name": "tsconfig-paths-webpack-plugin",
+      "versionInfo": "4.2.0",
+      "downloadLocation": "https://registry.npmjs.org/tsconfig-paths-webpack-plugin/-/tsconfig-paths-webpack-plugin-4.2.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) tsconfig-paths-webpack-plugin contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/tsconfig-paths-webpack-plugin@4.2.0"
         }
       ]
     },
@@ -4960,6 +7768,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-type-check-0.4.0",
+      "name": "type-check",
+      "versionInfo": "0.4.0",
+      "downloadLocation": "https://registry.npmjs.org/type-check/-/type-check-0.4.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) type-check contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/type-check@0.4.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-type-fest-0.13.1",
       "name": "type-fest",
       "versionInfo": "0.13.1",
@@ -4974,6 +7800,42 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/type-fest@0.13.1"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-typescript-6.0.3",
+      "name": "typescript",
+      "versionInfo": "6.0.3",
+      "downloadLocation": "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "Copyright (c) typescript contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/typescript@6.0.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-unbash-6.0.6",
+      "name": "unbash",
+      "versionInfo": "6.0.6",
+      "downloadLocation": "https://registry.npmjs.org/unbash/-/unbash-6.0.6.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "ISC",
+      "licenseDeclared": "ISC",
+      "copyrightText": "Copyright (c) unbash contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/unbash@6.0.6"
         }
       ]
     },
@@ -5068,6 +7930,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-uri-js-4.4.1",
+      "name": "uri-js",
+      "versionInfo": "4.4.1",
+      "downloadLocation": "https://registry.npmjs.org/uri-js/-/uri-js-4.4.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-2-Clause",
+      "licenseDeclared": "BSD-2-Clause",
+      "copyrightText": "Copyright (c) uri-js contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/uri-js@4.4.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-utf16-char-codes-1.0.3",
       "name": "utf16-char-codes",
       "versionInfo": "1.0.3",
@@ -5140,6 +8020,42 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-walk-up-path-4.0.0",
+      "name": "walk-up-path",
+      "versionInfo": "4.0.0",
+      "downloadLocation": "https://registry.npmjs.org/walk-up-path/-/walk-up-path-4.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "ISC",
+      "licenseDeclared": "ISC",
+      "copyrightText": "Copyright (c) walk-up-path contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/walk-up-path@4.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-watskeburt-6.0.0",
+      "name": "watskeburt",
+      "versionInfo": "6.0.0",
+      "downloadLocation": "https://registry.npmjs.org/watskeburt/-/watskeburt-6.0.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) watskeburt contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/watskeburt@6.0.0"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-webcrypto-core-1.9.2",
       "name": "webcrypto-core",
       "versionInfo": "1.9.2",
@@ -5172,6 +8088,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/which@5.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-word-wrap-1.2.5",
+      "name": "word-wrap",
+      "versionInfo": "1.2.5",
+      "downloadLocation": "https://registry.npmjs.org/word-wrap/-/word-wrap-1.2.5.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) word-wrap contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/word-wrap@1.2.5"
         }
       ]
     },
@@ -5284,6 +8218,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-desktop-npm-yaml-2.9.1",
+      "name": "yaml",
+      "versionInfo": "2.9.1",
+      "downloadLocation": "https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "ISC",
+      "licenseDeclared": "ISC",
+      "copyrightText": "Copyright (c) yaml contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/yaml@2.9.1"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-desktop-npm-yargs-17.7.3",
       "name": "yargs",
       "versionInfo": "17.7.3",
@@ -5336,9 +8288,42 @@
           "referenceLocator": "pkg:npm/yocto-queue@0.1.0"
         }
       ]
+    },
+    {
+      "SPDXID": "SPDXRef-desktop-npm-zod-4.6.7",
+      "name": "zod",
+      "versionInfo": "4.6.7",
+      "downloadLocation": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) zod contributors",
+      "comment": "desktop-npm; scope=build-time-only",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/zod@4.6.7"
+        }
+      ]
     }
   ],
   "relationships": [
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--cacheable-memory-2.2.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-keyv-5.6.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--cacheable-utils-2.5.0"
+    },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
@@ -5402,7 +8387,97 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--emnapi-core-2.0.0-beta.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--emnapi-runtime-2.0.0-beta.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--emnapi-wasi-threads-2.2.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--eslint-community-eslint-utils-4.10.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-eslint-visitor-keys-3.4.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--eslint-community-regexpp-4.12.4"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--eslint-config-array-0.23.7"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--eslint-config-helpers-0.7.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--eslint-core-1.2.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--eslint-object-schema-3.0.5"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--eslint-plugin-kit-0.7.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--humanfs-core-0.19.2"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--humanfs-node-0.16.8"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--humanfs-types-0.15.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--humanwhocodes-module-importer-1.0.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--humanwhocodes-retry-0.4.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm--isaacs-nonrecursive-glob-match-1.1.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--keyv-bigmap-1.3.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--keyv-serialize-1.1.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -5477,7 +8552,217 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--napi-rs-wasm-runtime-1.2.7"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm--noble-hashes-1.8.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-android-arm-eabi-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-android-arm64-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-darwin-arm64-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-darwin-x64-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-freebsd-x64-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-linux-arm-gnueabihf-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-linux-arm-musleabihf-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-linux-arm64-gnu-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-linux-arm64-musl-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-linux-ppc64-gnu-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-linux-riscv64-gnu-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-linux-riscv64-musl-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-linux-s390x-gnu-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-linux-x64-gnu-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-linux-x64-musl-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-openharmony-arm64-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-win32-arm64-msvc-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-win32-ia32-msvc-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-parser-binding-win32-x64-msvc-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-project-types-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-android-arm-eabi-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-android-arm64-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-darwin-arm64-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-darwin-x64-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-freebsd-x64-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-arm-gnueabihf-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-arm-musleabihf-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-arm64-gnu-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-arm64-musl-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-ppc64-gnu-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-riscv64-gnu-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-riscv64-musl-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-s390x-gnu-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-x64-gnu-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-linux-x64-musl-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-openharmony-arm64-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-wasm32-wasi-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-win32-arm64-msvc-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--oxc-resolver-binding-win32-x64-msvc-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--pdf-lib-standard-fonts-1.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--pdf-lib-upng-1.0.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -5507,7 +8792,17 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--standard-schema-spec-1.1.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm--szmarczak-http-timer-4.0.6"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--tybys-wasm-util-0.10.5"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -5522,12 +8817,22 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--types-estree-1.0.11"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm--types-fs-extra-9.0.13"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm--types-http-cache-semantics-4.2.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--types-json-schema-7.0.15"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -5561,6 +8866,41 @@
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--typescript-eslint-project-service-8.75.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--typescript-eslint-scope-manager-8.75.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--typescript-eslint-tsconfig-utils-8.75.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--typescript-eslint-types-8.75.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--typescript-eslint-typescript-estree-8.75.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--typescript-eslint-utils-8.75.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm--typescript-eslint-visitor-keys-8.75.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm--xmldom-xmldom-0.8.15"
     },
@@ -5568,6 +8908,31 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-abbrev-4.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-acorn-8.19.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-acorn-jsx-5.3.2"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-acorn-jsx-walk-2.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-acorn-loose-8.5.2"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-acorn-walk-8.3.5"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -5722,6 +9087,11 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-cacheable-2.5.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-cacheable-lookup-5.0.4"
     },
     {
@@ -5778,6 +9148,11 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-combined-stream-1.0.8"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-commander-15.1.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -5842,6 +9217,11 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-deep-is-0.1.4"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-defer-to-connect-2.0.1"
     },
     {
@@ -5858,6 +9238,11 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-delayed-stream-1.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-dependency-cruiser-18.9.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -5927,6 +9312,11 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-enhanced-resolve-5.27.2"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-env-paths-3.0.0"
     },
     {
@@ -5991,8 +9381,63 @@
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-eslint-10.17.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-eslint-plugin-perfectionist-5.14.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-eslint-scope-9.1.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-eslint-visitor-keys-5.0.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-ajv-6.15.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-ignore-5.3.2"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-json-schema-traverse-0.4.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-esniff-2.0.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-espree-11.2.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-esquery-1.7.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-estraverse-5.3.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-esutils-2.0.3"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6017,7 +9462,22 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-fast-json-stable-stringify-2.1.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-fast-levenshtein-2.0.6"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-fast-uri-3.1.9"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-fd-package-json-2.0.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6032,12 +9492,37 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-file-entry-cache-11.1.5"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-filelist-1.0.6"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-find-up-5.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-flat-cache-6.1.23"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-flatted-3.6.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-form-data-4.0.6"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-formatly-0.12.3"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6072,12 +9557,32 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-get-tsconfig-4.14.6"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-glob-parent-6.0.2"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-global-agent-3.0.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-global-directory-4.0.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-globalthis-1.0.4"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-globster-1.0.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6117,7 +9622,17 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-hashery-1.5.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-hasown-2.0.4"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-hookified-1.15.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6146,8 +9661,18 @@
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-ignore-7.0.17"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-immediate-3.0.6"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-imurmurhash-0.1.4"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6157,7 +9682,42 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-ini-4.1.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-interpret-3.1.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-is-core-module-2.18.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-is-extglob-2.1.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-is-fullwidth-code-point-3.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-is-glob-4.0.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-is-installed-globally-1.0.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-is-path-inside-4.0.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6202,6 +9762,11 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-json-stable-stringify-without-jsonify-1.0.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-json-stringify-safe-5.0.1"
     },
     {
@@ -6227,7 +9792,27 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-kleur-3.0.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-knip-6.55.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-strip-json-comments-5.0.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-lazy-val-1.0.5"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-levn-0.4.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6253,6 +9838,11 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-lie-3.1.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-locate-path-6.0.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6336,6 +9926,16 @@
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-natural-compare-1.4.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-natural-orderby-5.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-next-tick-1.1.0"
     },
@@ -6397,6 +9997,21 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-optionator-0.9.4"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-oxc-parser-0.161.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-oxc-resolver-11.25.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-p-cancelable-2.1.1"
     },
     {
@@ -6406,13 +10021,38 @@
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-p-locate-5.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-package-manager-detector-1.10.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-pako-1.0.11"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-parse-standard-args-0.3.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-path-exists-4.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-path-key-3.1.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-path-parse-1.0.7"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6428,6 +10068,16 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-path-webpack-0.0.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-pdf-lib-1.17.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-tslib-1.14.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6462,6 +10112,16 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-prelude-ls-1.2.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-prettier-3.10.2"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-proc-log-6.1.0"
     },
     {
@@ -6482,12 +10142,22 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-prompts-2.4.2"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-proper-lockfile-4.1.2"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-pump-3.0.4"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-punycode-2.3.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6507,6 +10177,16 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-qified-0.10.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-hookified-2.2.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-quick-lru-5.1.1"
     },
     {
@@ -6518,6 +10198,16 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-readable-stream-2.3.8"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-rechoir-0.8.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-regexp-tree-0.1.27"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6537,7 +10227,17 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-resolve-1.22.14"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-resolve-alpn-1.2.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-resolve-pkg-maps-1.0.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6562,6 +10262,11 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-safe-regex-2.1.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-sanitize-filename-1.6.4"
     },
     {
@@ -6572,7 +10277,7 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-desktop-npm-semver-7.8.5"
+      "relatedSpdxElement": "SPDXRef-desktop-npm-semver-7.8.6"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6612,6 +10317,16 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-sisteransi-1.0.5"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-smol-toml-1.9.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-source-map-0.6.1"
     },
     {
@@ -6647,12 +10362,27 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-strip-bom-3.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-sumchecker-3.0.1"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-supports-color-7.2.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-supports-preserve-symlinks-flag-1.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-tapable-2.3.6"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6677,6 +10407,11 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-tinyexec-1.5.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-tinyglobby-0.2.17"
     },
     {
@@ -6696,8 +10431,23 @@
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-ts-api-utils-2.5.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-ts-treemap-1.1.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-tsconfig-paths-4.2.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-tsconfig-paths-webpack-plugin-4.2.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6712,7 +10462,22 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-type-check-0.4.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-type-fest-0.13.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-typescript-6.0.3"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-unbash-6.0.6"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6741,6 +10506,11 @@
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-uri-js-4.4.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-desktop-npm-utf16-char-codes-1.0.3"
     },
@@ -6762,12 +10532,27 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-walk-up-path-4.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-watskeburt-6.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-webcrypto-core-1.9.2"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-which-5.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-word-wrap-1.2.5"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
@@ -6802,6 +10587,11 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-yaml-2.9.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-yargs-17.7.3"
     },
     {
@@ -6813,6 +10603,11 @@
       "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
       "relationshipType": "BUILD_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-desktop-npm-yocto-queue-0.1.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-windows-desktop",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-desktop-npm-zod-4.6.7"
     }
   ]
 }

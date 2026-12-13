@@ -16,3 +16,6 @@
 # Inert CocoaPods spec SHA-1 checksum entry for React-cxxstableapi in archived macOS Podfile.lock snapshot ("api:" triggers generic-api-key)
 612a2799ec6a1bf3fff60aae4d0e992cdf9354d2:release/compliance/ios-Podfile.lock:generic-api-key:2571
 
+# Public SHA-256 file checksum of local Android keystore documented in code-signing audit (not a password, private key, or API token)
+d60a56f5c9bf980ff09b72b6ddc3a1de221b8214:LIRUNE_CODE_SIGNING_AUDIT.md:generic-api-key:23
+

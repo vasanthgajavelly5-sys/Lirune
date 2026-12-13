@@ -219,8 +219,9 @@ test('Desktop About page keeps single metadata entries, links to website/privacy
   assert.equal((aboutHtml.match(/Vasanth Gajavelly/g) || []).length, 1);
   assert.equal((aboutHtml.match(/id="about-version"/g) || []).length, 1);
   assert.equal((aboutHtml.match(/https:\/\/buymeacoffee\.com\/vasanthgajavelly/g) || []).length, 1);
-  assert.ok(aboutHtml.includes('https://lirune-reader.web.app'));
-  assert.ok(aboutHtml.includes('https://lirune-reader.web.app/privacy'));
+  const hrefs = [...aboutHtml.matchAll(/href="(https:\/\/[^"]+)"/g)].map((m) => new URL(m[1]));
+  assert.ok(hrefs.some((u) => u.hostname === 'lirune-reader.web.app' && u.pathname === '/'));
+  assert.ok(hrefs.some((u) => u.hostname === 'lirune-reader.web.app' && u.pathname === '/privacy'));
   assert.ok(aboutHtml.includes('GNU GPL v3.0'));
   assert.doesNotMatch(indexHtml, /open-legal-notices-btn|legal-notices-modal/);
   assert.doesNotMatch(settingsJs, /openLegalNoticesModal/);

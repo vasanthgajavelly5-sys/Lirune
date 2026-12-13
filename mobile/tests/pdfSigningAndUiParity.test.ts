@@ -92,8 +92,9 @@ describe('Mobile PDF Signing & Build/UI Parity', () => {
 
   it('preserves About simplification, Direct Open isolation, Queue filters, and pdf-lib notice', () => {
     const aboutSrc = fs.readFileSync(path.join(mobileRoot, 'app/(tabs)/about.tsx'), 'utf8');
-    assert.ok(aboutSrc.includes('https://lirune-reader.web.app'));
-    assert.ok(aboutSrc.includes('https://lirune-reader.web.app/privacy'));
+    const links = [...aboutSrc.matchAll(/openExternal\('(https:\/\/[^']+)'\)/g)].map((m) => new URL(m[1]));
+    assert.ok(links.some((u) => u.hostname === 'lirune-reader.web.app' && u.pathname === '/'));
+    assert.ok(links.some((u) => u.hostname === 'lirune-reader.web.app' && u.pathname === '/privacy'));
     assert.ok(aboutSrc.includes('GNU General Public License v3.0'));
     assert.equal(aboutSrc.includes('noticesButton'), false);
 

@@ -348,7 +348,7 @@
     "epubjs": "^0.3.93",
     "jszip": "^3.10.2",
     "libarchive-wasm": "1.2.0",
-    "libheif-js": "^1.23.5",
+    "libheif-js": "^1.23.7",
     "msg-parser": "^1.0.10",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "^4.10.38",

@@ -2068,6 +2068,8 @@ ipcMain.on('window:close', (event) => {
 function ensureWindowsRegistryAssociation() {
   if (process.platform !== 'win32' || !app.isPackaged) return;
   const exe = process.execPath;
+  const fileIcon = process.resourcesPath ? path.join(process.resourcesPath, 'file-icon.ico') : '';
+  const assocIcon = fileIcon && fs.existsSync(fileIcon) ? `"${fileIcon}",0` : `"${exe}",0`;
   const regCommands = [
     ['add', 'HKCU\\Software\\Classes\\Applications\\Lirune Reader.exe', '/v', 'FriendlyAppName', '/d', 'Lirune Reader', '/f'],
     ['add', 'HKCU\\Software\\Classes\\Applications\\Lirune Reader.exe\\shell\\open\\command', '/ve', '/d', `"${exe}" "%1"`, '/f'],
@@ -2088,7 +2090,7 @@ function ensureWindowsRegistryAssociation() {
     regCommands.push(
       ['add', 'HKCU\\Software\\Classes\\Applications\\Lirune Reader.exe\\SupportedTypes', '/v', `.${ext}`, '/d', '', '/f'],
       ['add', `HKCU\\Software\\Classes\\${progId}`, '/ve', '/d', desc, '/f'],
-      ['add', `HKCU\\Software\\Classes\\${progId}\\DefaultIcon`, '/ve', '/d', `"${exe}",0`, '/f'],
+      ['add', `HKCU\\Software\\Classes\\${progId}\\DefaultIcon`, '/ve', '/d', assocIcon, '/f'],
       ['add', `HKCU\\Software\\Classes\\${progId}\\shell\\open\\command`, '/ve', '/d', `"${exe}" "%1"`, '/f'],
       ['add', `HKCU\\Software\\Classes\\.${ext}\\OpenWithProgids`, '/v', progId, '/d', '', '/f'],
       ['add', `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.${ext}\\OpenWithProgids`, '/v', progId, '/d', '', '/f'],

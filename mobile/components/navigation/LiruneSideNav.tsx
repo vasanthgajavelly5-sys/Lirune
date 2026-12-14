@@ -8,6 +8,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   TouchableOpacity,
   Pressable,
@@ -267,7 +268,7 @@ function LiruneSlideDrawer({
         {/* Brand Header */}
         <View style={styles.brandHeader}>
           <View style={[styles.brandIconOrb, { backgroundColor: colors.accentSoft }]}>
-            <Ionicons name="bookmark" size={22} color={colors.accent} />
+            <Image source={require('../../assets/icon.png')} style={{ width: 38, height: 38, borderRadius: 10 }} />
           </View>
           <View style={styles.brandInfo}>
             <Text style={[styles.brandTitle, { color: colors.text }]}>Lirune Reader</Text>
@@ -389,7 +390,7 @@ function LiruneSideRail() {
     >
       {/* Top Brand Logo */}
       <View style={[styles.railLogoOrb, { backgroundColor: colors.accentSoft }]}>
-        <Ionicons name="bookmark" size={20} color={colors.accent} />
+        <Image source={require('../../assets/icon.png')} style={{ width: 34, height: 34, borderRadius: 9 }} />
       </View>
 
       {/* Nav Buttons */}

@@ -1061,7 +1061,7 @@ export default function LibraryScreen() {
           >
             <View style={styles.infoModalHead}>
               <View style={[styles.infoModalIconOrb, { backgroundColor: colors.surfaceElevated }]}>
-                <Ionicons name="book" size={22} color={colors.accent} />
+                <Image source={require('../../assets/icon.png')} style={{ width: 36, height: 36, borderRadius: 9 }} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.infoModalTitle, { color: colors.text }]}>Lirune Reader</Text>
@@ -1072,7 +1072,7 @@ export default function LibraryScreen() {
             <View style={styles.infoModalMetaRow}>
               <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Version</Text>
               <Text style={[styles.infoModalVal, { color: colors.text }]}>
-                {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.3')}
+                {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.4')}
               </Text>
             </View>
             <View style={styles.infoModalMetaRow}>

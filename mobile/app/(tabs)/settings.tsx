@@ -1137,7 +1137,7 @@ export default function SettingsScreen() {
           <View style={styles.infoRow}>
             <Text style={[styles.rowLabel, { color: colors.text }]}>Version</Text>
             <Text style={[styles.rowValue, { color: colors.textSecondary }]}>
-              {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.3')} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})
+              {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.4')} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})
             </Text>
           </View>
 

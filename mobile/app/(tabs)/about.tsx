@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Platform } from 'react-native';
+import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
@@ -34,13 +34,13 @@ export default function AboutScreen() {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
-          <View style={[styles.logoOrb, { backgroundColor: isDark ? 'rgba(238,236,248,0.08)' : 'rgba(76,70,102,0.08)', borderColor: colors.borderSubtle }]}>
-            <Ionicons name="book" size={40} color={colors.accent} />
+          <View style={[styles.logoOrb, { backgroundColor: isDark ? 'rgba(238,236,248,0.08)' : 'rgba(66,111,134,0.10)', borderColor: colors.borderSubtle }]}>
+            <Image source={require('../../assets/icon.png')} style={{ width: 64, height: 64, borderRadius: 16 }} />
           </View>
           <Text style={[styles.wordmark, { color: colors.text }]}>Lirune Reader</Text>
           <Text style={[styles.tagline, { color: colors.textSecondary }]}>A beautiful home for your books.</Text>
           <View style={[styles.versionBadge, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
-            <Text style={[styles.versionText, { color: colors.textSecondary }]}>Version {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.3')} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})</Text>
+            <Text style={[styles.versionText, { color: colors.textSecondary }]}>Version {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.4')} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})</Text>
           </View>
         </View>
 

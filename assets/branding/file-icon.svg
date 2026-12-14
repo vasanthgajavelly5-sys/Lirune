@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="sheetGrad" x1="512" y1="54" x2="512" y2="970" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F2F7FA"/>
+    </linearGradient>
+    <linearGradient id="foldCorner" x1="670" y1="276" x2="884" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C2DCE7"/>
+      <stop offset="100%" stop-color="#ACCDE0"/>
+    </linearGradient>
+    <linearGradient id="slateBlueDoc" x1="512" y1="320" x2="512" y2="790" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#478096"/>
+      <stop offset="50%" stop-color="#426F86"/>
+      <stop offset="100%" stop-color="#37647A"/>
+    </linearGradient>
+    <linearGradient id="pageIceDoc" x1="512" y1="340" x2="512" y2="720" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DFEEF3"/>
+      <stop offset="100%" stop-color="#CEE3EB"/>
+    </linearGradient>
+    <linearGradient id="bookmarkTealDoc" x1="726" y1="225" x2="726" y2="445" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5FAEB8"/>
+      <stop offset="100%" stop-color="#4D9BA5"/>
+    </linearGradient>
+    <filter id="docShadow" x="-12%" y="-8%" width="124%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#284B5C" flood-opacity="0.12"/>
+    </filter>
+    <filter id="foldDrop" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="-4" dy="8" stdDeviation="7" flood-color="#284B5C" flood-opacity="0.14"/>
+    </filter>
+    <clipPath id="sheetClip">
+      <path d="M196 56 L662 56 L882 276 L882 912 C882 945, 855 970, 822 970 L196 970 C163 970, 138 945, 138 912 L138 114 C138 81, 163 56, 196 56 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Folded-Corner Document Silhouette -->
+  <g filter="url(#docShadow)">
+    <path d="M196 56 L662 56 L882 276 L882 912 C882 945, 855 970, 822 970 L196 970 C163 970, 138 945, 138 912 L138 114 C138 81, 163 56, 196 56 Z" fill="url(#sheetGrad)" stroke="#C6D9E3" stroke-width="11" stroke-linejoin="round"/>
+    <g clip-path="url(#sheetClip)">
+      <path filter="url(#foldDrop)" d="M662 46 L662 216 C662 250, 688 276, 722 276 L892 276 Z" fill="url(#foldCorner)"/>
+    </g>
+    <path d="M662 56 C662 216, 662 216, 662 216 C662 250, 688 276, 722 276 L882 276" fill="none" stroke="#B7CEDB" stroke-width="6" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Centered Open-Book Motif WITHOUT Letter L -->
+  <g transform="translate(510 578) scale(0.70) translate(-512 -520)">
+    <path d="M126 378 C126 354, 150 338, 180 334 L184 334 L184 686 C184 700, 194 706, 216 704 C322 694, 434 714, 512 782 C590 714, 702 694, 808 704 C830 706, 840 700, 840 686 L840 334 L844 334 C874 338, 898 354, 898 378 L898 724 C898 756, 876 774, 832 768 C702 752, 594 758, 524 828 C517 834, 507 834, 500 828 C430 758, 322 752, 192 768 C148 774, 126 756, 126 724 Z" fill="url(#slateBlueDoc)"/>
+    <path d="M174 294 C174 274, 194 264, 224 264 C324 264, 438 292, 512 362 C586 292, 700 264, 800 264 C830 264, 850 274, 850 294 L850 702 C850 720, 836 730, 812 728 C698 716, 588 728, 512 792 C436 728, 326 716, 212 728 C188 730, 174 720, 174 702 Z" fill="#FFFFFF"/>
+    <path d="M196 300 C196 274, 220 262, 260 262 C348 262, 444 288, 510 358 L510 736 C438 690, 326 684, 212 696 C200 698, 196 690, 196 678 Z" fill="url(#pageIceDoc)"/>
+    <path d="M828 300 C828 274, 804 262, 764 262 C676 262, 580 288, 514 358 L514 736 C586 690, 698 684, 812 696 C824 698, 828 690, 828 678 Z" fill="url(#pageIceDoc)"/>
+    <rect x="510" y="358" width="4" height="378" fill="#B2CED9" opacity="0.68"/>
+    <path d="M674 252 C674 238, 690 230, 728 230 C764 230, 780 238, 780 252 L780 438 C780 444, 774 446, 769 442 L727 404 L685 442 C680 446, 674 444, 674 438 Z" fill="url(#bookmarkTealDoc)"/>
+  </g>
+</svg>

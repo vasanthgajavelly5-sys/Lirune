@@ -2,7 +2,7 @@
   "expo": {
     "name": "Lirune Reader",
     "slug": "lirune-reader",
-    "version": "5.1.3",
+    "version": "5.1.4",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -35,9 +35,9 @@
     },
     "android": {
       "package": "com.lirune.reader",
-      "versionCode": 18,
+      "versionCode": 19,
       "adaptiveIcon": {
-        "backgroundColor": "#1A1A1D",
+        "backgroundColor": "#DCEFF4",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -74,12 +74,12 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#1A1A1D",
+          "backgroundColor": "#EEF7F9",
           "image": "./assets/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
           "dark": {
-            "backgroundColor": "#1A1A1D",
+            "backgroundColor": "#11151B",
             "image": "./assets/splash-icon.png"
           }
         }

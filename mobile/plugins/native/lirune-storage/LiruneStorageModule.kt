@@ -1,7 +1,11 @@
 package com.lirune.reader.storage
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.graphics.Bitmap
@@ -44,6 +48,75 @@ class LiruneStorageModule(private val reactContext: ReactApplicationContext) :
 
     private val activeListings = ConcurrentHashMap<String, Job>()
     private val scanCancelled = AtomicBoolean(false)
+    private var activeDocumentsLauncher: ActivityResultLauncher<Intent>? = null
+    private var pendingDocumentsPromise: Promise? = null
+
+    private fun resolvePickedDocuments(data: Intent?): WritableArray {
+        val pickedUris = ArrayList<Uri>()
+        val clipData = data?.clipData
+        if (clipData != null && clipData.itemCount > 0) {
+            for (i in 0 until clipData.itemCount) {
+                clipData.getItemAt(i)?.uri?.let { pickedUris.add(it) }
+            }
+        } else {
+            data?.data?.let { pickedUris.add(it) }
+        }
+
+        val results = Arguments.createArray()
+        val cr = reactContext.contentResolver
+        for (uri in pickedUris) {
+            if ("content" == uri.scheme) {
+                try {
+                    cr.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: SecurityException) {
+                    // Provider may grant transient read permission only; still usable in session
+                } catch (_: Exception) {
+                }
+            }
+            var displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "document"
+            var fileSize = 0L
+            var mimeType: String? = null
+            try {
+                mimeType = cr.getType(uri)
+                cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIdx >= 0) {
+                            val queried = cursor.getString(nameIdx)
+                            if (!queried.isNullOrBlank()) displayName = queried
+                        }
+                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                            fileSize = cursor.getLong(sizeIdx)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            val ext = getExt(displayName)
+            val map = Arguments.createMap().apply {
+                putString("uri", uri.toString())
+                putString("name", displayName)
+                putDouble("size", fileSize.toDouble())
+                putDouble("mtime", System.currentTimeMillis().toDouble())
+                if (mimeType != null) putString("mimeType", mimeType) else putNull("mimeType")
+                if (ext.isNotBlank()) putString("format", ext) else putNull("format")
+            }
+            results.pushMap(map)
+        }
+        return results
+    }
+
+    override fun invalidate() {
+        try {
+            activeDocumentsLauncher?.unregister()
+        } catch (_: Exception) {
+        }
+        activeDocumentsLauncher = null
+        pendingDocumentsPromise?.resolve(Arguments.createArray())
+        pendingDocumentsPromise = null
+        super.invalidate()
+    }
 
     private fun emitEventMap(eventName: String, params: Map<String, Any?>) {
         try {
@@ -961,6 +1034,71 @@ class LiruneStorageModule(private val reactContext: ReactApplicationContext) :
             }
             engineRef[0]?.shutdown()
             engineRef[0] = null
+        }
+    }
+
+    @ReactMethod
+    fun openDocumentsPicker(initialHint: String?, promise: Promise) {
+        val owner = reactContext.currentActivity as? ActivityResultRegistryOwner
+        if (owner == null) {
+            promise.reject("NO_ACTIVITY", "No active Android window is available to open file picker.")
+            return
+        }
+        UiThreadUtil.runOnUiThread {
+            try {
+                try {
+                    activeDocumentsLauncher?.unregister()
+                } catch (_: Exception) {
+                }
+                pendingDocumentsPromise?.resolve(Arguments.createArray())
+                pendingDocumentsPromise = promise
+
+                val launcherKey = "lirune_open_docs_${System.nanoTime()}"
+                val launcher = owner.activityResultRegistry.register(
+                    launcherKey,
+                    ActivityResultContracts.StartActivityForResult()
+                ) { result ->
+                    val settled = pendingDocumentsPromise
+                    pendingDocumentsPromise = null
+                    try {
+                        activeDocumentsLauncher?.unregister()
+                    } catch (_: Exception) {
+                    }
+                    activeDocumentsLauncher = null
+                    if (settled == null) return@register
+                    if (result.resultCode != Activity.RESULT_OK || result.data == null) {
+                        settled.resolve(Arguments.createArray())
+                        return@register
+                    }
+                    settled.resolve(resolvePickedDocuments(result.data))
+                }
+                activeDocumentsLauncher = launcher
+
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && initialHint == "downloads") {
+                        putExtra(
+                            DocumentsContract.EXTRA_INITIAL_URI,
+                            Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload")
+                        )
+                    }
+                }
+                launcher.launch(intent)
+            } catch (err: Exception) {
+                pendingDocumentsPromise = null
+                try {
+                    activeDocumentsLauncher?.unregister()
+                } catch (_: Exception) {
+                }
+                activeDocumentsLauncher = null
+                promise.reject("PICKER_ERROR", err.message ?: "Unable to launch system document picker.", err)
+            }
         }
     }
 

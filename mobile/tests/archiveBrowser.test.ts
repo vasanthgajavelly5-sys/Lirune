@@ -177,3 +177,85 @@ test('Security: Zip-bomb detection flags suspicious ratios and oversized entries
     /suspicious compression ratio/i
   );
 });
+
+test('Android polish & native parity: ArchivePathValidator allows legitimate dots while blocking traversal', () => {
+  const pluginArchiveKt = fs.readFileSync(
+    path.join(__dirname, '../plugins/native/lirune-storage/ArchiveBrowser.kt'),
+    'utf8'
+  );
+  const appArchiveKt = fs.readFileSync(
+    path.join(__dirname, '../android/app/src/main/java/com/lirune/reader/storage/ArchiveBrowser.kt'),
+    'utf8'
+  );
+  assert.equal(pluginArchiveKt, appArchiveKt, 'ArchiveBrowser.kt must stay synced between plugin and android app');
+  assert.match(pluginArchiveKt, /object ArchivePathValidator/);
+  assert.match(pluginArchiveKt, /if \(seg == "\.\."\) return false/);
+  assert.doesNotMatch(pluginArchiveKt, /if \(path\.contains\("\.\."\)/, 'substring .. check causes false positives on filenames with ellipses');
+
+  // Mirror Kotlin segment validator logic for regression matrix
+  const isSafeEntryPath = (rawPath: string): boolean => {
+    if (!rawPath.trim() || rawPath.includes('\0')) return false;
+    if (rawPath.startsWith('/') || rawPath.startsWith('\\')) return false;
+    if (/^[A-Za-z]:/.test(rawPath)) return false;
+    if (/(%00|%2e%2e|%2e\.|\.%2e|%2f|%5c)/i.test(rawPath)) return false;
+    return !rawPath.replace(/\\/g, '/').split('/').some((seg) => seg === '..');
+  };
+
+  for (const safeName of [
+    'Too_Lazy...llainess.epub',
+    'Vol..1.epub',
+    '...secret.epub',
+    'folder..name/Nested Book (Deluxe Edition).epub',
+    'Japanese/本..名 [v2].epub',
+  ]) {
+    assert.equal(isSafeEntryPath(safeName), true, `Expected valid archive entry path to pass: ${safeName}`);
+  }
+  for (const unsafeName of [
+    '../evil.epub',
+    'books/../../evil.epub',
+    'books\\..\\evil.epub',
+    '/etc/passwd',
+    'C:\\Windows\\win.ini',
+    '\\\\server\\share\\file.epub',
+    '%2e%2e/evil.epub',
+    'foo%5cbar.epub',
+    'bad\0.epub',
+  ]) {
+    assert.equal(isSafeEntryPath(unsafeName), false, `Expected zip-slip traversal path to fail: ${unsafeName}`);
+  }
+});
+
+test('Android polish: Archive EPUB open flow, Downloads multi-picker, and UI polish contracts', () => {
+  const pluginModKt = fs.readFileSync(
+    path.join(__dirname, '../plugins/native/lirune-storage/LiruneStorageModule.kt'),
+    'utf8'
+  );
+  const appModKt = fs.readFileSync(
+    path.join(__dirname, '../android/app/src/main/java/com/lirune/reader/storage/LiruneStorageModule.kt'),
+    'utf8'
+  );
+  assert.equal(pluginModKt, appModKt, 'LiruneStorageModule.kt must stay synced between plugin and android app');
+  assert.match(pluginModKt, /fun openDocumentsPicker/);
+  assert.match(pluginModKt, /Intent\.ACTION_OPEN_DOCUMENT/);
+  assert.match(pluginModKt, /Intent\.EXTRA_ALLOW_MULTIPLE/);
+
+  const foldersSrc = fs.readFileSync(path.join(__dirname, '../app/folders/index.tsx'), 'utf8');
+  assert.match(foldersSrc, /openArchiveSessionEntryToTempReader/);
+  assert.match(foldersSrc, /handlePickDownloadFiles/);
+  assert.match(foldersSrc, /persisted_download_docs/);
+
+  const readerStoreSrc = fs.readFileSync(path.join(__dirname, '../state/readerStore.ts'), 'utf8');
+  const libraryTabSrc = fs.readFileSync(path.join(__dirname, '../app/(tabs)/index.tsx'), 'utf8');
+  const detailSheetSrc = fs.readFileSync(path.join(__dirname, '../components/folders/BookDetailSheet.tsx'), 'utf8');
+  const dividerSrc = fs.readFileSync(path.join(__dirname, '../components/LiruneHeadingDivider.tsx'), 'utf8');
+  const djvuSrc = fs.readFileSync(path.join(__dirname, '../components/reader/DjvuReaderView.tsx'), 'utf8');
+
+  assert.match(libraryTabSrc, /const handleOpenBook = useCallback\(async \(book: Book\) =>/);
+  assert.match(libraryTabSrc, /await openBook\(book\);/);
+  assert.doesNotMatch(libraryTabSrc, /libraryControlsRow/);
+  assert.match(readerStoreSrc, /Populate currentBook immediately/);
+  assert.doesNotMatch(detailSheetSrc, /Opens in-place/i);
+  assert.doesNotMatch(dividerSrc, /Array\.from\(\{\s*length:\s*segments/);
+  assert.match(djvuSrc, /data-page="\$\{idx\}"/);
+  assert.doesNotMatch(djvuSrc, /pageTurn', page: next/);
+});

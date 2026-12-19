@@ -1,6 +1,6 @@
 /**
  * Lirune Reader Mobile — DjVu Reader View Component
- * Renders DjVu pages and text layers in paginated reader.
+ * Renders DjVu pages and text layers in continuous vertical scroll view.
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -107,8 +107,8 @@ export function DjvuReaderView({
         const data = JSON.parse(e.nativeEvent.data);
         if (data.type === 'toggleControls') {
           onToggleControls();
-        } else if (data.type === 'pageTurn') {
-          const p = data.page;
+        } else if (data.type === 'pageChange' || data.type === 'pageTurn') {
+          const p = Math.max(0, Math.min(pages.length - 1, Number(data.page) || 0));
           setCurrentPage(p);
           const percent = pages.length > 0 ? Math.round(((p + 1) / pages.length) * 100) : 0;
           onProgressChange(percent, `page:${p + 1}`, `Page ${p + 1} of ${pages.length}`);
@@ -140,10 +140,23 @@ export function DjvuReaderView({
     );
   }
 
-  const rawText = pages[currentPage]?.text;
-  const pageHtml = rawText
-    ? rawText.split('\n\n').map((para) => `<p>${sanitizeHtml(para)}</p>`).join('\n')
-    : '<p>Page content empty.</p>';
+  const renderedPagesHtml = pages
+    .map((p, idx) => {
+      const body = p.text
+        ? p.text.split('\n\n').map((para) => `<p>${sanitizeHtml(para)}</p>`).join('\n')
+        : '<p>Page content empty.</p>';
+      return `<section class="djvu-page" data-page="${idx}">
+        <div class="page-badge">DjVu Page ${idx + 1} of ${pages.length}</div>
+        ${body}
+      </section>`;
+    })
+    .join('\n');
+
+  const initialPageIdx = (() => {
+    if (!targetCfi) return 0;
+    const n = parseInt(targetCfi.replace(/^page[:_]/, ''), 10);
+    return !Number.isNaN(n) && n >= 1 && n <= pages.length ? n - 1 : 0;
+  })();
 
   const injectedHtml = `
     <!DOCTYPE html>
@@ -168,31 +181,53 @@ export function DjvuReaderView({
           margin-bottom: 1em;
           text-indent: 1em;
         }
+        .djvu-page {
+          padding-bottom: 24px;
+          margin-bottom: 24px;
+          border-bottom: 1px solid ${palette.muted}33;
+        }
+        .djvu-page:last-of-type { border-bottom: none; }
         .page-badge {
           text-align: center;
           font-size: 11px;
           color: ${palette.muted};
-          margin-bottom: 24px;
+          margin-bottom: 20px;
         }
       </style>
     </head>
     <body>
-      <div class="page-badge">DjVu Page ${currentPage + 1} of ${pages.length}</div>
-      ${pageHtml}
+      ${renderedPagesHtml}
       <script>
-        document.body.addEventListener('click', function(e) {
-          var w = window.innerWidth;
-          var x = e.clientX;
-          if (x < w * 0.25) {
-            var prev = ${currentPage} - 1;
-            if (prev >= 0) window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'pageTurn', page: prev }));
-          } else if (x > w * 0.75) {
-            var next = ${currentPage} + 1;
-            if (next < ${pages.length}) window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'pageTurn', page: next }));
-          } else {
-            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'toggleControls' }));
+        (function() {
+          var lastPage = ${initialPageIdx};
+          var initEl = document.querySelector('.djvu-page[data-page="${initialPageIdx}"]');
+          if (initEl && ${initialPageIdx} > 0) {
+            setTimeout(function() { initEl.scrollIntoView({ block: 'start', behavior: 'auto' }); }, 60);
           }
-        });
+          var raf = 0;
+          window.addEventListener('scroll', function() {
+            if (raf) return;
+            raf = requestAnimationFrame(function() {
+              raf = 0;
+              var sections = document.querySelectorAll('.djvu-page');
+              var mid = (window.innerHeight || 640) * 0.4;
+              var best = lastPage;
+              var bestDist = Infinity;
+              for (var i = 0; i < sections.length; i++) {
+                var r = sections[i].getBoundingClientRect();
+                var d = Math.abs((r.top + r.bottom) * 0.5 - mid);
+                if (d < bestDist) { bestDist = d; best = i; }
+              }
+              if (best !== lastPage) {
+                lastPage = best;
+                window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'pageChange', page: best }));
+              }
+            });
+          }, { passive: true });
+          document.body.addEventListener('click', function() {
+            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'toggleControls' }));
+          });
+        })();
 
         ${SELECTION_WATCHER_JS}
       </script>

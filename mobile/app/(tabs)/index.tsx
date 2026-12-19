@@ -58,13 +58,13 @@ import { fileStorage } from '@/services/storage/FileStorage';
 import { classifyLayout, getLibraryGridColumns } from '@/services/layout/responsiveLayout';
 import { useLibraryGreeting } from '@/hooks/useLibraryGreeting';
 import { LibraryGreetingHeader } from '@/components/LibraryGreetingHeader';
+import { LibraryCategoryPills } from '@/components/LibraryCategoryPills';
 import { LiruneHeadingDivider } from '@/components/LiruneHeadingDivider';
 import { LIBRARY_SORT_OPTIONS } from '@/services/library/grouping';
 
 export default function LibraryScreen() {
   const router = useRouter();
-  const { colors, scheme } = useThemeContext();
-  const isDark = scheme === 'dark';
+  const { colors } = useThemeContext();
 
   const {
     books,
@@ -237,9 +237,9 @@ export default function LibraryScreen() {
   }, [archives, selectedCollectionId, filter, searchQuery]);
 
   // Actions
-  const handleOpenBook = useCallback((book: Book) => {
+  const handleOpenBook = useCallback(async (book: Book) => {
     perf.mark('waterfall-tap');
-    void openBook(book);
+    await openBook(book);
     router.push({
       pathname: '/reader',
       params: { bookId: book.id },
@@ -252,7 +252,7 @@ export default function LibraryScreen() {
       const imported = await importItem();
       if (imported?.book) {
         setToastMessage(`"${imported.book.title}" added to your library`);
-        handleOpenBook(imported.book);
+        await handleOpenBook(imported.book);
       } else if (imported?.archive) {
         setToastMessage(
           `Archive folder "${imported.archive.name}" added (${imported.archive.supportedBookCount} books inside)`
@@ -263,1310 +263,1197 @@ export default function LibraryScreen() {
     }
   };
 
-  const handleToggleFavorite = useCallback(async (book: Book) => {
-    await toggleFavorite(book.id);
-    setToastMessage(
-      book.isFavorite ? 'Removed from favorites' : 'Added to favorites'
+    const handleToggleFavorite = useCallback(async (book: Book) => {
+      await toggleFavorite(book.id);
+      setToastMessage(
+        book.isFavorite ? 'Removed from favorites' : 'Added to favorites'
+      );
+    }, [toggleFavorite]);
+
+    const handleSaveBookMetadata = useCallback(async (updatedBook: Book) => {
+      try {
+        await updateBook(updatedBook);
+        setSelectedBook(updatedBook);
+        setToastMessage('Book details saved');
+      } catch {
+        setToastMessage('Book details could not be saved');
+        throw new Error('Book details could not be saved');
+      }
+    }, [updateBook]);
+
+    const handleChangeBookCover = useCallback(async (book: Book) => {
+      try {
+        const result = await DocumentPicker.getDocumentAsync({ type: 'image/*', copyToCacheDirectory: true, base64: false });
+        if (result.canceled || !result.assets?.[0]) return;
+        const asset = result.assets[0];
+        const fileInfo = await FileSystem.getInfoAsync(asset.uri);
+        const size = asset.size || ('size' in fileInfo ? fileInfo.size : undefined) || 0;
+        if (size > 8 * 1024 * 1024) {
+          setToastMessage('Cover images must be smaller than 8 MB');
+          return;
+        }
+        const mimeExtension: Record<string, string> = {
+          'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+        };
+        const extension = mimeExtension[asset.mimeType || ''] || asset.name.split('.').pop()?.toLowerCase();
+        if (!extension || !['jpg', 'jpeg', 'png', 'webp'].includes(extension)) {
+          setToastMessage('Choose a JPG, PNG, or WebP image');
+          return;
+        }
+        const base64 = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 });
+        const coverUrl = await fileStorage.saveCoverImage(`${book.id}-custom-${Date.now()}`, base64, extension === 'jpeg' ? 'jpg' : extension);
+        if (!coverUrl) throw new Error('Cover image could not be saved');
+        const thumbnailUrl = await ThumbnailService.generateThumbnail(coverUrl);
+        const updatedBook = { ...book, coverUrl, thumbnailUrl: thumbnailUrl || coverUrl };
+        await updateBook(updatedBook);
+        await fileStorage.deleteCoverImage(book.coverUrl, book.thumbnailUrl);
+        setSelectedBook(updatedBook);
+        setToastMessage('Cover image updated');
+      } catch {
+        setToastMessage('Cover image could not be updated');
+      }
+    }, [updateBook]);
+
+    const handleConfirmDelete = async () => {
+      if (bookToDelete) {
+        const title = bookToDelete.title;
+        await deleteBook(bookToDelete.id);
+        setBookToDelete(null);
+        setToastMessage(`"${title}" removed from library`);
+      }
+    };
+
+    const handleToggleCollection = async (collectionId: string, bookId: string) => {
+      const coll = collections.find((c) => c.id === collectionId);
+      if (!coll) return;
+      if (coll.bookIds.includes(bookId)) {
+        await removeBookFromCollection(bookId, collectionId);
+      } else {
+        await addBookToCollection(bookId, collectionId);
+      }
+      // Refresh selected book state
+      const updated = books.find((b) => b.id === bookId);
+      if (updated) setSelectedBook(updated);
+    };
+
+    const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+    const windowLayout = classifyLayout({ width: windowWidth, height: windowHeight });
+    const isTablet = windowLayout !== 'compact';
+    const isCompactLayout = windowLayout === 'compact';
+    const gridColumns = useMemo(() => {
+      return getLibraryGridColumns(windowLayout, viewMode);
+    }, [viewMode, windowLayout]);
+
+    const availableCardWidth = isTablet ? windowWidth - 84 : windowWidth;
+
+    const renderBookItem = useCallback(
+      ({ item }: { item: Book }) => (
+        <BookCard
+          book={item}
+          viewMode={viewMode}
+          columnsCount={gridColumns}
+          availableWidth={availableCardWidth}
+          onPress={() => handleOpenBook(item)}
+          onLongPress={() => {
+            setSelectedBook(item);
+            setIsContextSheetVisible(true);
+          }}
+          onToggleFavorite={() => void handleToggleFavorite(item)}
+        />
+      ),
+      [viewMode, gridColumns, availableCardWidth, handleOpenBook, handleToggleFavorite]
     );
-  }, [toggleFavorite]);
 
-  const handleSaveBookMetadata = useCallback(async (updatedBook: Book) => {
-    try {
-      await updateBook(updatedBook);
-      setSelectedBook(updatedBook);
-      setToastMessage('Book details saved');
-    } catch {
-      setToastMessage('Book details could not be saved');
-      throw new Error('Book details could not be saved');
-    }
-  }, [updateBook]);
+    const activeSortLabel = LIBRARY_SORT_OPTIONS.find((option) => option.id === sortCriterion)?.label || 'Recently read';
 
-  const handleChangeBookCover = useCallback(async (book: Book) => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({ type: 'image/*', copyToCacheDirectory: true, base64: false });
-      if (result.canceled || !result.assets?.[0]) return;
-      const asset = result.assets[0];
-      const fileInfo = await FileSystem.getInfoAsync(asset.uri);
-      const size = asset.size || ('size' in fileInfo ? fileInfo.size : undefined) || 0;
-      if (size > 8 * 1024 * 1024) {
-        setToastMessage('Cover images must be smaller than 8 MB');
-        return;
-      }
-      const mimeExtension: Record<string, string> = {
-        'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
-      };
-      const extension = mimeExtension[asset.mimeType || ''] || asset.name.split('.').pop()?.toLowerCase();
-      if (!extension || !['jpg', 'jpeg', 'png', 'webp'].includes(extension)) {
-        setToastMessage('Choose a JPG, PNG, or WebP image');
-        return;
-      }
-      const base64 = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 });
-      const coverUrl = await fileStorage.saveCoverImage(`${book.id}-custom-${Date.now()}`, base64, extension === 'jpeg' ? 'jpg' : extension);
-      if (!coverUrl) throw new Error('Cover image could not be saved');
-      const thumbnailUrl = await ThumbnailService.generateThumbnail(coverUrl);
-      const updatedBook = { ...book, coverUrl, thumbnailUrl: thumbnailUrl || coverUrl };
-      await updateBook(updatedBook);
-      await fileStorage.deleteCoverImage(book.coverUrl, book.thumbnailUrl);
-      setSelectedBook(updatedBook);
-      setToastMessage('Cover image updated');
-    } catch {
-      setToastMessage('Cover image could not be updated');
-    }
-  }, [updateBook]);
+    const readingCount = useMemo(
+      () => books.filter((b) => b.progress > 0 && b.progress < 100).length,
+      [books]
+    );
+    const continueBooks = useMemo(
+      () => books
+        .filter((book) =>
+          book.availability === 'available'
+          && !book.isArchiveEntry
+          && Number(book.lastReadDate) > 0
+          && book.progress < 100
+        )
+        .sort((a, b) => (b.lastReadDate || 0) - (a.lastReadDate || 0))
+        .slice(0, 2),
+      [books]
+    );
+    const [failedContinueCovers, setFailedContinueCovers] = useState<Record<string, boolean>>({});
+    const libraryGreeting = useLibraryGreeting({ books, enabled: isLibraryLoaded });
+    const favoritesCount = useMemo(
+      () => books.filter((b) => b.isFavorite).length,
+      [books]
+    );
 
-  const handleConfirmDelete = async () => {
-    if (bookToDelete) {
-      const title = bookToDelete.title;
-      await deleteBook(bookToDelete.id);
-      setBookToDelete(null);
-      setToastMessage(`"${title}" removed from library`);
-    }
-  };
+    // Filter tabs with persisted status and favorite counts.
+    const filterChips: { id: FilterType; label: string; count: number }[] = [
+      { id: 'all', label: 'All', count: books.length },
+      { id: 'reading', label: 'Reading', count: readingCount },
+      { id: 'favorites', label: 'Favorites', count: favoritesCount },
+    ];
 
-  const handleToggleCollection = async (collectionId: string, bookId: string) => {
-    const coll = collections.find((c) => c.id === collectionId);
-    if (!coll) return;
-    if (coll.bookIds.includes(bookId)) {
-      await removeBookFromCollection(bookId, collectionId);
-    } else {
-      await addBookToCollection(bookId, collectionId);
-    }
-    // Refresh selected book state
-    const updated = books.find((b) => b.id === bookId);
-    if (updated) setSelectedBook(updated);
-  };
+    return (
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+        {/* Lirune Header */}
+        <View style={[styles.header, isCompactLayout && styles.headerCompact, { borderBottomColor: colors.borderSubtle }]}>
+          <View style={styles.headerTopRow}>
+            <View style={styles.headerLeft}>
+              <LiruneNavButton />
+              <Text
+                style={[styles.appTitle, { color: colors.text }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+              >
+                Lirune
+              </Text>
+            </View>
 
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const windowLayout = classifyLayout({ width: windowWidth, height: windowHeight });
-  const isTablet = windowLayout !== 'compact';
-  const isCompactLayout = windowLayout === 'compact';
-  const gridColumns = useMemo(() => {
-    return getLibraryGridColumns(windowLayout, viewMode);
-  }, [viewMode, windowLayout]);
+            <View style={styles.headerActions}>
+              {/* Import Button */}
+              <TouchableOpacity
+                style={[styles.importButton, { backgroundColor: colors.accent }]}
+                onPress={handleImport}
+                disabled={isImporting}
+                accessibilityRole="button"
+                accessibilityLabel="Import book"
+                activeOpacity={0.8}
+              >
+                {isImporting ? (
+                  <ActivityIndicator size="small" color={colors.accentForeground} />
+                ) : (
+                  <>
+                    <Ionicons name="add" size={18} color={colors.accentForeground} />
+                    <Text style={[styles.importButtonText, { color: colors.accentForeground }]}>
+                      Import
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
 
-  const availableCardWidth = isTablet ? windowWidth - 84 : windowWidth;
+              {/* View Mode Toggle (Grid -> List -> Compact) */}
+              <TouchableOpacity
+                style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
+                onPress={() => setViewMode(viewMode === 'grid' ? 'list' : viewMode === 'list' ? 'compact' : 'grid')}
+                accessibilityRole="button"
+                accessibilityLabel={`Current view: ${viewMode}. Tap to change.`}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name={viewMode === 'grid' ? 'grid-outline' : viewMode === 'list' ? 'list-outline' : 'menu-outline'}
+                  size={18}
+                  color={colors.text}
+                />
+              </TouchableOpacity>
 
-  const renderBookItem = useCallback(
-    ({ item }: { item: Book }) => (
-      <BookCard
-        book={item}
-        viewMode={viewMode}
-        columnsCount={gridColumns}
-        availableWidth={availableCardWidth}
-        onPress={() => handleOpenBook(item)}
-        onLongPress={() => {
-          setSelectedBook(item);
-          setIsContextSheetVisible(true);
-        }}
-        onToggleFavorite={() => void handleToggleFavorite(item)}
-      />
-    ),
-    [viewMode, gridColumns, availableCardWidth, handleOpenBook, handleToggleFavorite]
-  );
-
-  const activeSortLabel = LIBRARY_SORT_OPTIONS.find((option) => option.id === sortCriterion)?.label || 'Recently read';
-
-  const readingCount = useMemo(
-    () => books.filter((b) => b.progress > 0 && b.progress < 100).length,
-    [books]
-  );
-  const continueBooks = useMemo(
-    () => books
-      .filter((book) =>
-        book.availability === 'available'
-        && !book.isArchiveEntry
-        && Number(book.lastReadDate) > 0
-        && book.progress < 100
-      )
-      .sort((a, b) => (b.lastReadDate || 0) - (a.lastReadDate || 0))
-      .slice(0, 2),
-    [books]
-  );
-  const [failedContinueCovers, setFailedContinueCovers] = useState<Record<string, boolean>>({});
-  const libraryGreeting = useLibraryGreeting({ books, enabled: isLibraryLoaded });
-  const favoritesCount = useMemo(
-    () => books.filter((b) => b.isFavorite).length,
-    [books]
-  );
-
-  // Filter tabs with persisted status and favorite counts.
-  const filterChips: { id: FilterType; label: string; count: number }[] = [
-    { id: 'all', label: 'All', count: books.length },
-    { id: 'reading', label: 'Reading', count: readingCount },
-    { id: 'favorites', label: 'Favorites', count: favoritesCount },
-  ];
-
-  return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      {/* Lirune Header */}
-      <View style={[styles.header, isCompactLayout && styles.headerCompact, { borderBottomColor: colors.borderSubtle }]}>
-        <View style={styles.headerTopRow}>
-          <View style={styles.headerLeft}>
-            <LiruneNavButton />
+              {/* Toolbar Info Button */}
+              <TouchableOpacity
+                style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
+                onPress={() => setIsInfoModalVisible(true)}
+                accessibilityRole="button"
+                accessibilityLabel="About Lirune Reader"
+                activeOpacity={0.7}
+              >
+                <Ionicons name="information-circle-outline" size={20} color={colors.text} />
+              </TouchableOpacity>
+            </View>
           </View>
 
-          <View style={styles.headerActions}>
-            {/* Import Button */}
-            <TouchableOpacity
-              style={[styles.importButton, { backgroundColor: colors.accent }]}
-              onPress={handleImport}
-              disabled={isImporting}
-              accessibilityRole="button"
-              accessibilityLabel="Import book"
-              activeOpacity={0.8}
-            >
-              {isImporting ? (
-                <ActivityIndicator size="small" color={colors.accentForeground} />
-              ) : (
-                <>
-                  <Ionicons name="add" size={18} color={colors.accentForeground} />
-                  <Text style={[styles.importButtonText, { color: colors.accentForeground }]}>
-                    Import
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            {/* View Mode Toggle (Grid -> List -> Compact) */}
-            <TouchableOpacity
-              style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
-              onPress={() => setViewMode(viewMode === 'grid' ? 'list' : viewMode === 'list' ? 'compact' : 'grid')}
-              accessibilityRole="button"
-              accessibilityLabel={`Current view: ${viewMode}. Tap to change.`}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name={viewMode === 'grid' ? 'grid-outline' : viewMode === 'list' ? 'list-outline' : 'menu-outline'}
-                size={18}
-                color={colors.text}
+          {isCompactLayout && (
+            <View style={styles.compactGreeting}>
+              <LibraryGreetingHeader
+                title={libraryGreeting}
               />
-            </TouchableOpacity>
-
-            {/* Toolbar Info Button */}
-            <TouchableOpacity
-              style={[styles.headerIconButton, { backgroundColor: colors.surfaceElevated }]}
-              onPress={() => setIsInfoModalVisible(true)}
-              accessibilityRole="button"
-              accessibilityLabel="About Lirune Reader"
-              activeOpacity={0.7}
-            >
-              <Ionicons name="information-circle-outline" size={20} color={colors.text} />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {isCompactLayout && (
-          <View style={styles.compactGreeting}>
-            <LibraryGreetingHeader
-              title={libraryGreeting}
-            />
-          </View>
-        )}
-      </View>
-
-      {!isCompactLayout && (
-        <View style={styles.tabletGreetingRow}>
-          <LibraryGreetingHeader title={libraryGreeting} align="left" />
-        </View>
-      )}
-
-      {books.length > 0 && (
-      <View style={!isCompactLayout ? styles.tabletSearchControlsRow : undefined}>
-        <View
-          style={[
-            styles.searchBox,
-            !isCompactLayout && styles.tabletSearchBox,
-            { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle },
-          ]}
-        >
-          <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Search title, author, or format"
-            placeholderTextColor={colors.textMuted}
-            accessibilityLabel="Search library"
-            returnKeyType="search"
-            style={[styles.searchInput, { color: colors.text }]}
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')} accessibilityLabel="Clear search">
-              <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
-            </TouchableOpacity>
+            </View>
           )}
         </View>
 
         {!isCompactLayout && (
-          <TouchableOpacity
-            style={[styles.sortButton, styles.tabletSortButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
-            onPress={() => setIsSortSheetVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel={`Sort by ${activeSortLabel}, ${sortDirection === 'asc' ? 'ascending' : 'descending'}`}
-          >
-            <Ionicons name="swap-vertical-outline" size={15} color={colors.textSecondary} />
-            <Text numberOfLines={1} style={[styles.libraryControlText, { color: colors.text }]}>
-              Sort: {activeSortLabel}
-            </Text>
-            <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} color={colors.textSecondary} />
-            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
-          </TouchableOpacity>
+          <View style={styles.tabletGreetingRow}>
+            <LibraryGreetingHeader title={libraryGreeting} align="left" />
+          </View>
         )}
-      </View>
-      )}
 
-      {/* Status filters */}
-      <View style={styles.chipsContainer}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-          {filterChips.map((chip) => {
-            const isSelected = filter === chip.id;
-            return (
-              <TouchableOpacity
-                key={chip.id}
-                style={[
-                  styles.filterChip,
-                  isSelected
-                    ? [
-                        styles.filterChipActive,
-                        {
-                          backgroundColor: colors.accent,
-                          borderColor: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.12)',
-                          shadowColor: colors.accent,
-                        },
-                      ]
-                    : [
-                        styles.filterChipInactive,
-                        {
-                          backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
-                          borderColor: colors.borderSubtle,
-                        },
-                      ],
-                ]}
-                onPress={() => setFilter(chip.id)}
-                activeOpacity={0.75}
-              >
-                {chip.id === 'favorites' && (
-                  <Ionicons
-                    name={isSelected ? 'heart' : 'heart-outline'}
-                    size={14}
-                    color={isSelected ? colors.accentForeground : colors.favorite}
-                    style={{ marginRight: 6 }}
-                  />
-                )}
-                {chip.id === 'reading' && (
-                  <Ionicons
-                    name={isSelected ? 'book' : 'book-outline'}
-                    size={13}
-                    color={isSelected ? colors.accentForeground : colors.textSecondary}
-                    style={{ marginRight: 6 }}
-                  />
-                )}
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    {
-                      color: isSelected ? colors.accentForeground : colors.textSecondary,
-                      fontWeight: isSelected ? '700' : '600',
-                    },
-                  ]}
-                >
-                  {chip.label}
-                </Text>
-                <View
-                  style={[
-                    styles.chipCountBadge,
-                    {
-                      backgroundColor: isSelected
-                        ? isDark ? 'rgba(0, 0, 0, 0.25)' : 'rgba(255, 255, 255, 0.28)'
-                        : isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.chipCountText,
-                      {
-                        color: isSelected ? colors.accentForeground : colors.textSecondary,
-                        fontWeight: isSelected ? '700' : '600',
-                      },
-                    ]}
-                  >
-                    {chip.count}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+        {books.length > 0 && (
+          <View style={!isCompactLayout ? styles.tabletSearchControlsRow : undefined}>
+            <View
+              style={[
+                styles.searchBox,
+                !isCompactLayout && styles.tabletSearchBox,
+                { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle },
+              ]}
+            >
+              <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="Search title, author, or format"
+                placeholderTextColor={colors.textMuted}
+                accessibilityLabel="Search library"
+                returnKeyType="search"
+                style={[styles.searchInput, { color: colors.text }]}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchQuery('')} accessibilityLabel="Clear search">
+                  <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        )}
 
-      {isCompactLayout && (
-        <View style={styles.libraryControlsRow}>
+        {/* Status filters + inline Sort button */}
+        <View style={styles.filterSortRow}>
+          <LibraryCategoryPills
+            options={filterChips}
+            selectedId={filter}
+            onSelect={setFilter}
+          />
           <TouchableOpacity
-            style={[styles.sortButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
+            style={[
+              styles.inlineSortButton,
+              { backgroundColor: colors.surface, borderColor: colors.borderSubtle },
+            ]}
             onPress={() => setIsSortSheetVisible(true)}
+            hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
+            activeOpacity={0.78}
             accessibilityRole="button"
             accessibilityLabel={`Sort by ${activeSortLabel}, ${sortDirection === 'asc' ? 'ascending' : 'descending'}`}
           >
-            <Ionicons name="swap-vertical-outline" size={15} color={colors.textSecondary} />
-            <Text numberOfLines={1} style={[styles.libraryControlText, { color: colors.text }]}>
-              Sort: {activeSortLabel}
+            <Ionicons name="swap-vertical-outline" size={14} color={colors.textSecondary} />
+            <Text numberOfLines={1} style={[styles.inlineSortText, { color: colors.text }]}>
+              Sort
             </Text>
-            <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} color={colors.textSecondary} />
-            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+            <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={12} color={colors.textSecondary} />
           </TouchableOpacity>
         </View>
-      )}
 
-      {/* Collection Filter row (if collections exist) */}
-      {collections.length > 0 && (
-        <View style={styles.collectionsRow}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipsScrollContent}
-          >
-            <TouchableOpacity
-              style={[
-                styles.collectionPill,
-                {
-                  backgroundColor:
-                    selectedCollectionId === 'all'
-                      ? colors.accentSoft
-                      : colors.surfaceElevated,
-                  borderColor:
-                    selectedCollectionId === 'all'
-                      ? colors.accent
-                      : colors.borderSubtle,
-                },
-              ]}
-              onPress={() => setSelectedCollectionId('all')}
-              activeOpacity={0.7}
+        {/* Collection Filter row (if collections exist) */}
+        {collections.length > 0 && (
+          <View style={styles.collectionsRow}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipsScrollContent}
             >
-              <Text
+              <TouchableOpacity
                 style={[
-                  styles.collectionPillText,
+                  styles.collectionPill,
                   {
-                    color:
+                    backgroundColor:
                       selectedCollectionId === 'all'
-                        ? colors.text
-                        : colors.textSecondary,
-                    fontWeight: selectedCollectionId === 'all' ? '700' : '500',
-                  },
-                ]}
-              >
-                All Collections
-              </Text>
-            </TouchableOpacity>
-
-            {collections.map((coll) => {
-              const isSelected = selectedCollectionId === coll.id;
-              return (
-                <TouchableOpacity
-                  key={coll.id}
-                  style={[
-                    styles.collectionPill,
-                    {
-                      backgroundColor: isSelected
                         ? colors.accentSoft
                         : colors.surfaceElevated,
-                      borderColor: isSelected ? colors.accent : colors.borderSubtle,
+                    borderColor:
+                      selectedCollectionId === 'all'
+                        ? colors.accent
+                        : colors.borderSubtle,
+                  },
+                ]}
+                onPress={() => setSelectedCollectionId('all')}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.collectionPillText,
+                    {
+                      color:
+                        selectedCollectionId === 'all'
+                          ? colors.text
+                          : colors.textSecondary,
+                      fontWeight: selectedCollectionId === 'all' ? '700' : '500',
                     },
                   ]}
-                  onPress={() => setSelectedCollectionId(coll.id)}
-                  activeOpacity={0.7}
                 >
-                  <View
-                    style={[
-                      styles.collDot,
-                      { backgroundColor: coll.color || colors.accentAlternative },
-                    ]}
-                  />
-                  <Text
-                    style={[
-                      styles.collectionPillText,
-                      {
-                        color: isSelected ? colors.text : colors.textSecondary,
-                        fontWeight: isSelected ? '700' : '500',
-                      },
-                    ]}
-                  >
-                    {coll.name}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-      )}
-
-      {continueBooks.length > 0 && (
-        <View style={styles.continueSection}>
-          <View style={styles.continueHeadingWrap}>
-            <Text style={[styles.continueKicker, { color: colors.textSecondary }]}>
-              Continue reading
-            </Text>
-            <LiruneHeadingDivider color={colors.accent} testID="divider-continue-reading" />
-          </View>
-          <View style={styles.continueGrid}>
-            {continueBooks.map((item) => {
-              const coverUri = getStoredCoverUri(item);
-              const coverFailed = Boolean(failedContinueCovers[item.id]);
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[styles.continueCard, { backgroundColor: colors.card, borderColor: colors.borderSubtle }]}
-                  onPress={() => void handleOpenBook(item)}
-                  activeOpacity={0.82}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Continue reading ${item.title}, by ${item.author || 'Unknown author'}, ${Math.round(item.progress)} percent complete`}
-                >
-                  <View style={[styles.continueCover, { backgroundColor: colors.surfaceElevated }]}>
-                    {coverUri && !coverFailed ? (
-                      <Image
-                        source={{ uri: coverUri }}
-                        style={styles.continueCoverImage}
-                        resizeMode="cover"
-                        onError={() => setFailedContinueCovers((prev) => ({ ...prev, [item.id]: true }))}
-                        accessible={false}
-                      />
-                    ) : (
-                      <Ionicons name="book-outline" size={22} color={colors.accent} />
-                    )}
-                  </View>
-                  <View style={styles.continueInfo}>
-                    <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>{item.title}</Text>
-                    <Text style={[styles.continueAuthor, { color: colors.textSecondary }]} numberOfLines={1}>{item.author || 'Unknown author'}</Text>
-                    <View style={styles.continueProgressRow}>
-                      <View style={[styles.continueProgressTrack, { backgroundColor: colors.borderSubtle }]}>
-                        <View style={[styles.continueProgressFill, { width: `${Math.max(0, Math.min(100, item.progress))}%`, backgroundColor: colors.accent }]} />
-                      </View>
-                      <Text style={[styles.continueProgressText, { color: colors.textSecondary }]}>{Math.round(item.progress)}%</Text>
-                    </View>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-      )}
-
-      {/* Book List / Grid / Empty States */}
-      {(!isLibraryLoaded || isLoading) && books.length === 0 && archives.length === 0 ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={colors.accent} />
-        </View>
-      ) : filteredBooks.length === 0 && filteredArchives.length === 0 ? (
-        books.length === 0 && archives.length === 0 ? (
-          <EmptyLibraryState
-            onImport={handleImport}
-            onOpenGuide={() => setIsWelcomeGuideVisible(true)}
-          />
-        ) : filter === 'favorites' ? (
-          <EmptyFavoritesState />
-        ) : selectedCollectionId !== 'all' ? (
-          <EmptyCollectionsFilterState />
-        ) : (
-          <View style={styles.emptyCentered}>
-            <Ionicons name="filter-outline" size={48} color={colors.textMuted} />
-            <Text style={[styles.emptyFilteredTitle, { color: colors.text }]}>
-              No books match this filter
-            </Text>
-            <TouchableOpacity
-              style={[styles.clearFilterBtn, { backgroundColor: colors.surfaceElevated }]}
-              onPress={() => {
-                setFilter('all');
-                setSelectedCollectionId('all');
-              }}
-            >
-              <Text style={[styles.clearFilterText, { color: colors.accent }]}>
-                Show All Books
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )
-      ) : (
-        <>
-          <View style={styles.tabletLibraryHeader}>
-            <View style={styles.libraryTitleRow}>
-              <Text style={[styles.tabletSectionTitle, { color: colors.text }]}>My Library</Text>
-              <Text style={[styles.tabletBookCount, { color: colors.textSecondary }]}>
-                {books.length} {books.length === 1 ? 'book' : 'books'}
-              </Text>
-            </View>
-            <LiruneHeadingDivider color={colors.accent} testID="divider-my-library" />
-          </View>
-          <FlatList
-            data={filteredBooks}
-            key={viewMode === 'grid' ? `grid_${gridColumns}_cols` : `single_col_${viewMode}`}
-            numColumns={gridColumns}
-            keyExtractor={(item) => item.id}
-            columnWrapperStyle={viewMode === 'grid' ? styles.gridRow : undefined}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-            initialNumToRender={8}
-            maxToRenderPerBatch={6}
-            windowSize={5}
-            removeClippedSubviews={true}
-            refreshControl={
-              <RefreshControl
-                refreshing={isLoading}
-                onRefresh={loadLibrary}
-                tintColor={colors.accent}
-              />
-            }
-            renderItem={renderBookItem}
-            ListHeaderComponent={
-              filteredArchives.length > 0 ? (
-                <View style={styles.archiveSection}>
-                  {filteredArchives.map((arch) => (
-                    <TouchableOpacity
-                      key={arch.id}
-                      style={[
-                        styles.archiveFolderCard,
-                        { backgroundColor: colors.card, borderColor: colors.borderSubtle },
-                      ]}
-                      onPress={() => setActiveArchive(arch)}
-                      onLongPress={() => setArchiveToDelete(arch)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Open archive folder ${arch.name}, ${arch.supportedBookCount} books inside`}
-                    >
-                      <View style={[styles.archiveFolderIconWrap, { backgroundColor: colors.accentSoft }]}>
-                        <Ionicons name="folder-open" size={24} color={colors.accent} />
-                      </View>
-                      <View style={styles.archiveFolderInfo}>
-                        <Text style={[styles.archiveFolderName, { color: colors.text }]} numberOfLines={1}>
-                          {arch.name}
-                        </Text>
-                        <Text style={[styles.archiveFolderMeta, { color: colors.textSecondary }]} numberOfLines={1}>
-                          {arch.supportedBookCount} book{arch.supportedBookCount === 1 ? '' : 's'} inside · {arch.format.toUpperCase()} Folder
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        style={styles.archiveFolderDeleteBtn}
-                        onPress={() => setArchiveToDelete(arch)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Remove archive folder ${arch.name}`}
-                      >
-                        <Ionicons name="trash-outline" size={18} color={colors.textSecondary} />
-                      </TouchableOpacity>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              ) : undefined
-            }
-          />
-        </>
-      )}
-
-      {/* Book Context Sheet (Long Press) */}
-      <Modal
-        visible={isSortSheetVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIsSortSheetVisible(false)}
-      >
-        <View style={styles.sortModalBackdrop}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setIsSortSheetVisible(false)}
-            accessibilityRole="button"
-            accessibilityLabel="Close sorting options"
-          />
-          <View style={[styles.sortModalSheet, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
-            <View style={styles.sortModalHeader}>
-              <Text style={[styles.sortModalTitle, { color: colors.text }]}>Sort books</Text>
-              <TouchableOpacity
-                onPress={() => setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')}
-                accessibilityRole="button"
-                accessibilityLabel={`Sort ${sortDirection === 'asc' ? 'descending' : 'ascending'}`}
-                style={[styles.sortDirectionButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
-              >
-                <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={15} color={colors.textSecondary} />
-                <Text style={[styles.libraryControlText, { color: colors.text }]}>
-                  {sortDirection === 'asc' ? 'Ascending' : 'Descending'}
+                  All Collections
                 </Text>
               </TouchableOpacity>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {LIBRARY_SORT_OPTIONS.map((option) => {
-                const selected = sortCriterion === option.id;
+
+              {collections.map((coll) => {
+                const isSelected = selectedCollectionId === coll.id;
                 return (
                   <TouchableOpacity
-                    key={option.id}
-                    style={[styles.sortOption, { borderBottomColor: colors.borderSubtle }]}
-                    onPress={() => {
-                      setSortCriterion(option.id);
-                      setIsSortSheetVisible(false);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={`Sort by ${option.label}${selected ? ', selected' : ''}`}
+                    key={coll.id}
+                    style={[
+                      styles.collectionPill,
+                      {
+                        backgroundColor: isSelected
+                          ? colors.accentSoft
+                          : colors.surfaceElevated,
+                        borderColor: isSelected ? colors.accent : colors.borderSubtle,
+                      },
+                    ]}
+                    onPress={() => setSelectedCollectionId(coll.id)}
+                    activeOpacity={0.7}
                   >
-                    <Text style={[styles.libraryControlText, { color: selected ? colors.accent : colors.text }]}>
-                      {option.label}
+                    <View
+                      style={[
+                        styles.collDot,
+                        { backgroundColor: coll.color || colors.accentAlternative },
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.collectionPillText,
+                        {
+                          color: isSelected ? colors.text : colors.textSecondary,
+                          fontWeight: isSelected ? '700' : '500',
+                        },
+                      ]}
+                    >
+                      {coll.name}
                     </Text>
-                    {selected && <Ionicons name="checkmark" size={18} color={colors.accent} />}
                   </TouchableOpacity>
                 );
               })}
             </ScrollView>
           </View>
-        </View>
-      </Modal>
+        )}
 
-      <BookContextSheet
-        visible={isContextSheetVisible}
-        book={selectedBook}
-        onClose={() => setIsContextSheetVisible(false)}
-        onOpen={(b) => handleOpenBook(b)}
-        onToggleFavorite={(b) => handleToggleFavorite(b)}
-        onAddToCollection={(b) => {
-          setSelectedBook(b);
-          setIsCollectionModalVisible(true);
-        }}
-        onViewDetails={(b) => {
-          setSelectedBook(b);
-          setIsDetailsModalVisible(true);
-        }}
-        onDelete={(b) => setBookToDelete(b)}
-      />
-
-      {/* Book Details Modal */}
-      <BookDetailsModal
-        visible={isDetailsModalVisible}
-        book={selectedBook}
-        onClose={() => setIsDetailsModalVisible(false)}
-        onRead={(b) => handleOpenBook(b)}
-        onToggleFavorite={(b) => handleToggleFavorite(b)}
-        onDelete={(b) => setBookToDelete(b)}
-        onSaveMetadata={handleSaveBookMetadata}
-        onChangeCover={handleChangeBookCover}
-      />
-
-      {/* Collection Assignment Modal */}
-      <AddToCollectionModal
-        visible={isCollectionModalVisible}
-        book={selectedBook}
-        collections={collections}
-        onClose={() => setIsCollectionModalVisible(false)}
-        onToggleBookInCollection={handleToggleCollection}
-        onCreateCollection={async (name) => {
-          await createCollection(name);
-        }}
-      />
-
-      {/* Delete Confirmation Themed Dialog */}
-      <LiruneDialog
-        visible={!!bookToDelete}
-        title="Remove Book"
-        message={`Are you sure you want to remove "${bookToDelete?.title}" from your library? The book file will be deleted from your device.`}
-        icon="trash-outline"
-        confirmText="Remove"
-        cancelText="Cancel"
-        isDestructive={true}
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setBookToDelete(null)}
-      />
-
-      {/* Error Themed Dialog */}
-      <LiruneDialog
-        visible={!!error}
-        title="Notice"
-        message={error || ''}
-        icon="alert-circle-outline"
-        confirmText="OK"
-        onConfirm={clearError}
-      />
-
-      {/* First-Launch Welcome Guide Modal */}
-      <WelcomeGuideModal
-        visible={isWelcomeGuideVisible}
-        onDismiss={async () => {
-          setIsWelcomeGuideVisible(false);
-          await setHasCompletedWelcome(true);
-          // Chain into storage permission prompt
-          if (!hasSeenPermissionPrompt) {
-            setIsPermissionModalVisible(true);
-          }
-        }}
-      />
-
-      {/* Storage Permission Modal — shown after intro OR immediately if intro was skipped */}
-      <StoragePermissionModal
-        visible={isPermissionModalVisible}
-        onComplete={async (granted) => {
-          setIsPermissionModalVisible(false);
-          await setHasSeenPermissionPrompt(true);
-          if (granted) {
-            // Launch system permission settings
-            const { nativeStorage } = await import('@/services/storage/NativeStorageBridge');
-            await nativeStorage.requestAllFilesAccess();
-          }
-        }}
-      />
-
-      {/* Subtle Themed Feedback Toast */}
-      <LiruneToast
-        visible={!!toastMessage}
-        message={toastMessage || ''}
-        onDismiss={() => setToastMessage(null)}
-      />
-
-      {/* Import Queue Floating Pill */}
-      <ImportQueuePill />
-
-      {/* Virtual Archive Folder Browser */}
-      <ArchiveFolderModal
-        visible={!!activeArchive}
-        archive={activeArchive}
-        onClose={() => setActiveArchive(null)}
-        onOpenEntryBook={(virtualBook) => handleOpenBook(virtualBook)}
-        onImportedEntryToLibrary={(book) => {
-          void loadLibrary({ force: true, silent: true });
-          setToastMessage(`"${book.title}" imported to Library`);
-        }}
-      />
-
-      {/* Delete Archive Confirmation */}
-      <LiruneDialog
-        visible={!!archiveToDelete}
-        title="Remove Archive Folder"
-        message={`Remove "${archiveToDelete?.name}" from your library? Reading progress inside this archive will be removed too.`}
-        icon="folder-outline"
-        confirmText="Remove"
-        cancelText="Cancel"
-        isDestructive={true}
-        onConfirm={async () => {
-          if (archiveToDelete) {
-            await deleteArchive(archiveToDelete.id);
-            setToastMessage('Archive folder removed');
-          }
-          setArchiveToDelete(null);
-        }}
-        onCancel={() => setArchiveToDelete(null)}
-      />
-
-      {/* Toolbar Info Modal */}
-      <Modal
-        visible={isInfoModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsInfoModalVisible(false)}
-      >
-        <Pressable style={styles.infoModalBackdrop} onPress={() => setIsInfoModalVisible(false)}>
-          <Pressable
-            style={[styles.infoModalCard, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}
-            onPress={() => {}}
-          >
-            <View style={styles.infoModalHead}>
-              <View style={[styles.infoModalIconOrb, { backgroundColor: colors.surfaceElevated }]}>
-                <Image source={require('../../assets/icon.png')} style={{ width: 36, height: 36, borderRadius: 9 }} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.infoModalTitle, { color: colors.text }]}>Lirune Reader</Text>
-                <Text style={[styles.infoModalTagline, { color: colors.textSecondary }]}>A beautiful home for your books.</Text>
-              </View>
-            </View>
-            <View style={[styles.infoModalDivider, { backgroundColor: colors.borderSubtle }]} />
-            <View style={styles.infoModalMetaRow}>
-              <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Version</Text>
-              <Text style={[styles.infoModalVal, { color: colors.text }]}>
-                {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.4')}
+        {continueBooks.length > 0 && (
+          <View style={styles.continueSection}>
+            <View style={styles.continueHeadingWrap}>
+              <Text style={[styles.continueKicker, { color: colors.textSecondary }]}>
+                Continue reading
               </Text>
+              <LiruneHeadingDivider color={colors.accent} testID="divider-continue-reading" />
             </View>
-            <View style={styles.infoModalMetaRow}>
-              <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Created by</Text>
-              <Text style={[styles.infoModalVal, { color: colors.text }]}>Vasanth Gajavelly</Text>
+            <View style={styles.continueGrid}>
+              {continueBooks.map((item) => {
+                const coverUri = getStoredCoverUri(item);
+                const coverFailed = Boolean(failedContinueCovers[item.id]);
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    style={[styles.continueCard, { backgroundColor: colors.card, borderColor: colors.borderSubtle }]}
+                    onPress={() => void handleOpenBook(item)}
+                    activeOpacity={0.82}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Continue reading ${item.title}, by ${item.author || 'Unknown author'}, ${Math.round(item.progress)} percent complete`}
+                  >
+                    <View style={[styles.continueCover, { backgroundColor: colors.surfaceElevated }]}>
+                      {coverUri && !coverFailed ? (
+                        <Image
+                          source={{ uri: coverUri }}
+                          style={styles.continueCoverImage}
+                          resizeMode="cover"
+                          onError={() => setFailedContinueCovers((prev) => ({ ...prev, [item.id]: true }))}
+                          accessible={false}
+                        />
+                      ) : (
+                        <Ionicons name="book-outline" size={22} color={colors.accent} />
+                      )}
+                    </View>
+                    <View style={styles.continueInfo}>
+                      <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>{item.title}</Text>
+                      <Text style={[styles.continueAuthor, { color: colors.textSecondary }]} numberOfLines={1}>{item.author || 'Unknown author'}</Text>
+                      <View style={styles.continueProgressRow}>
+                        <View style={[styles.continueProgressTrack, { backgroundColor: colors.borderSubtle }]}>
+                          <View style={[styles.continueProgressFill, { width: `${Math.max(0, Math.min(100, item.progress))}%`, backgroundColor: colors.accent }]} />
+                        </View>
+                        <Text style={[styles.continueProgressText, { color: colors.textSecondary }]}>{Math.round(item.progress)}%</Text>
+                      </View>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                );
+              })}
             </View>
-            <View style={styles.infoModalMetaRow}>
-              <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Website</Text>
-              <TouchableOpacity onPress={() => { void Linking.openURL('https://lirune-reader.web.app').catch(() => {}); }} accessibilityRole="link">
-                <Text style={[styles.infoModalLink, { color: colors.accent }]}>Lirune Dev ↗</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.infoModalMetaRow}>
-              <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Licence</Text>
-              <Text style={[styles.infoModalVal, { color: colors.text }]}>GNU GPL v3.0</Text>
-            </View>
-            <View style={styles.infoModalActions}>
+          </View>
+        )}
+
+        {/* Book List / Grid / Empty States */}
+        {(!isLibraryLoaded || isLoading) && books.length === 0 && archives.length === 0 ? (
+          <View style={styles.centered}>
+            <ActivityIndicator size="large" color={colors.accent} />
+          </View>
+        ) : filteredBooks.length === 0 && filteredArchives.length === 0 ? (
+          books.length === 0 && archives.length === 0 ? (
+            <EmptyLibraryState
+              onImport={handleImport}
+              onOpenGuide={() => setIsWelcomeGuideVisible(true)}
+            />
+          ) : filter === 'favorites' ? (
+            <EmptyFavoritesState />
+          ) : selectedCollectionId !== 'all' ? (
+            <EmptyCollectionsFilterState />
+          ) : (
+            <View style={styles.emptyCentered}>
+              <Ionicons name="filter-outline" size={48} color={colors.textMuted} />
+              <Text style={[styles.emptyFilteredTitle, { color: colors.text }]}>
+                No books match this filter
+              </Text>
               <TouchableOpacity
-                style={[styles.infoModalBtn, { backgroundColor: colors.accent }]}
+                style={[styles.clearFilterBtn, { backgroundColor: colors.surfaceElevated }]}
                 onPress={() => {
-                  setIsInfoModalVisible(false);
-                  router.push('/about');
+                  setFilter('all');
+                  setSelectedCollectionId('all');
                 }}
               >
-                <Text style={{ color: colors.accentForeground, fontWeight: '700', fontSize: 13 }}>Full About</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.infoModalBtn, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle, borderWidth: 1 }]}
-                onPress={() => setIsInfoModalVisible(false)}
-              >
-                <Text style={{ color: colors.text, fontWeight: '600', fontSize: 13 }}>Close</Text>
+                <Text style={[styles.clearFilterText, { color: colors.accent }]}>
+                  Show All Books
+                </Text>
               </TouchableOpacity>
             </View>
+          )
+        ) : (
+          <>
+            <View style={styles.tabletLibraryHeader}>
+              <View style={styles.libraryHeaderBar}>
+                <View style={styles.libraryTitleRow}>
+                  <Text style={[styles.tabletSectionTitle, { color: colors.text }]}>My Library</Text>
+                  <Text style={[styles.tabletBookCount, { color: colors.textSecondary }]}>
+                    {books.length} {books.length === 1 ? 'book' : 'books'}
+                  </Text>
+                </View>
+              </View>
+              <LiruneHeadingDivider color={colors.accent} testID="divider-my-library" />
+            </View>
+            <FlatList
+              data={filteredBooks}
+              key={viewMode === 'grid' ? `grid_${gridColumns}_cols` : `single_col_${viewMode}`}
+              numColumns={gridColumns}
+              keyExtractor={(item) => item.id}
+              columnWrapperStyle={viewMode === 'grid' ? styles.gridRow : undefined}
+              contentContainerStyle={styles.listContent}
+              showsVerticalScrollIndicator={false}
+              initialNumToRender={8}
+              maxToRenderPerBatch={6}
+              windowSize={5}
+              removeClippedSubviews={true}
+              refreshControl={
+                <RefreshControl
+                  refreshing={isLoading}
+                  onRefresh={loadLibrary}
+                  tintColor={colors.accent}
+                />
+              }
+              renderItem={renderBookItem}
+              ListHeaderComponent={
+                filteredArchives.length > 0 ? (
+                  <View style={styles.archiveSection}>
+                    {filteredArchives.map((arch) => (
+                      <TouchableOpacity
+                        key={arch.id}
+                        style={[
+                          styles.archiveFolderCard,
+                          { backgroundColor: colors.card, borderColor: colors.borderSubtle },
+                        ]}
+                        onPress={() => setActiveArchive(arch)}
+                        onLongPress={() => setArchiveToDelete(arch)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open archive folder ${arch.name}, ${arch.supportedBookCount} books inside`}
+                      >
+                        <View style={[styles.archiveFolderIconWrap, { backgroundColor: colors.accentSoft }]}>
+                          <Ionicons name="folder-open" size={24} color={colors.accent} />
+                        </View>
+                        <View style={styles.archiveFolderInfo}>
+                          <Text style={[styles.archiveFolderName, { color: colors.text }]} numberOfLines={1}>
+                            {arch.name}
+                          </Text>
+                          <Text style={[styles.archiveFolderMeta, { color: colors.textSecondary }]} numberOfLines={1}>
+                            {arch.supportedBookCount} book{arch.supportedBookCount === 1 ? '' : 's'} inside · {arch.format.toUpperCase()} Folder
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.archiveFolderDeleteBtn}
+                          onPress={() => setArchiveToDelete(arch)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove archive folder ${arch.name}`}
+                        >
+                          <Ionicons name="trash-outline" size={18} color={colors.textSecondary} />
+                        </TouchableOpacity>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : undefined
+              }
+            />
+          </>
+        )}
+
+        {/* Book Context Sheet (Long Press) */}
+        <Modal
+          visible={isSortSheetVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setIsSortSheetVisible(false)}
+        >
+          <View style={styles.sortModalBackdrop}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setIsSortSheetVisible(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Close sorting options"
+            />
+            <View style={[styles.sortModalSheet, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
+              <View style={styles.sortModalHeader}>
+                <Text style={[styles.sortModalTitle, { color: colors.text }]}>Sort books</Text>
+                <TouchableOpacity
+                  onPress={() => setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Sort ${sortDirection === 'asc' ? 'descending' : 'ascending'}`}
+                  style={[styles.sortDirectionButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}
+                >
+                  <Ionicons name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={15} color={colors.textSecondary} />
+                  <Text style={[styles.libraryControlText, { color: colors.text }]}>
+                    {sortDirection === 'asc' ? 'Ascending' : 'Descending'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {LIBRARY_SORT_OPTIONS.map((option) => {
+                  const selected = sortCriterion === option.id;
+                  return (
+                    <TouchableOpacity
+                      key={option.id}
+                      style={[styles.sortOption, { borderBottomColor: colors.borderSubtle }]}
+                      onPress={() => {
+                        setSortCriterion(option.id);
+                        setIsSortSheetVisible(false);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={`Sort by ${option.label}${selected ? ', selected' : ''}`}
+                    >
+                      <Text style={[styles.libraryControlText, { color: selected ? colors.accent : colors.text }]}>
+                        {option.label}
+                      </Text>
+                      {selected && <Ionicons name="checkmark" size={18} color={colors.accent} />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+
+        <BookContextSheet
+          visible={isContextSheetVisible}
+          book={selectedBook}
+          onClose={() => setIsContextSheetVisible(false)}
+          onOpen={(b) => handleOpenBook(b)}
+          onToggleFavorite={(b) => handleToggleFavorite(b)}
+          onAddToCollection={(b) => {
+            setSelectedBook(b);
+            setIsCollectionModalVisible(true);
+          }}
+          onViewDetails={(b) => {
+            setSelectedBook(b);
+            setIsDetailsModalVisible(true);
+          }}
+          onDelete={(b) => setBookToDelete(b)}
+        />
+
+        {/* Book Details Modal */}
+        <BookDetailsModal
+          visible={isDetailsModalVisible}
+          book={selectedBook}
+          onClose={() => setIsDetailsModalVisible(false)}
+          onRead={(b) => handleOpenBook(b)}
+          onToggleFavorite={(b) => handleToggleFavorite(b)}
+          onDelete={(b) => setBookToDelete(b)}
+          onSaveMetadata={handleSaveBookMetadata}
+          onChangeCover={handleChangeBookCover}
+        />
+
+        {/* Collection Assignment Modal */}
+        <AddToCollectionModal
+          visible={isCollectionModalVisible}
+          book={selectedBook}
+          collections={collections}
+          onClose={() => setIsCollectionModalVisible(false)}
+          onToggleBookInCollection={handleToggleCollection}
+          onCreateCollection={async (name) => {
+            await createCollection(name);
+          }}
+        />
+
+        {/* Delete Confirmation Themed Dialog */}
+        <LiruneDialog
+          visible={!!bookToDelete}
+          title="Remove Book"
+          message={`Are you sure you want to remove "${bookToDelete?.title}" from your library? The book file will be deleted from your device.`}
+          icon="trash-outline"
+          confirmText="Remove"
+          cancelText="Cancel"
+          isDestructive={true}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setBookToDelete(null)}
+        />
+
+        {/* Error Themed Dialog */}
+        <LiruneDialog
+          visible={!!error}
+          title="Notice"
+          message={error || ''}
+          icon="alert-circle-outline"
+          confirmText="OK"
+          onConfirm={clearError}
+        />
+
+        {/* First-Launch Welcome Guide Modal */}
+        <WelcomeGuideModal
+          visible={isWelcomeGuideVisible}
+          onDismiss={async () => {
+            setIsWelcomeGuideVisible(false);
+            await setHasCompletedWelcome(true);
+            // Chain into storage permission prompt
+            if (!hasSeenPermissionPrompt) {
+              setIsPermissionModalVisible(true);
+            }
+          }}
+        />
+
+        {/* Storage Permission Modal — shown after intro OR immediately if intro was skipped */}
+        <StoragePermissionModal
+          visible={isPermissionModalVisible}
+          onComplete={async (granted) => {
+            setIsPermissionModalVisible(false);
+            await setHasSeenPermissionPrompt(true);
+            if (granted) {
+              // Launch system permission settings
+              const { nativeStorage } = await import('@/services/storage/NativeStorageBridge');
+              await nativeStorage.requestAllFilesAccess();
+            }
+          }}
+        />
+
+        {/* Subtle Themed Feedback Toast */}
+        <LiruneToast
+          visible={!!toastMessage}
+          message={toastMessage || ''}
+          onDismiss={() => setToastMessage(null)}
+        />
+
+        {/* Import Queue Floating Pill */}
+        <ImportQueuePill />
+
+        {/* Virtual Archive Folder Browser */}
+        <ArchiveFolderModal
+          visible={!!activeArchive}
+          archive={activeArchive}
+          onClose={() => setActiveArchive(null)}
+          onOpenEntryBook={(virtualBook) => handleOpenBook(virtualBook)}
+          onImportedEntryToLibrary={(book) => {
+            void loadLibrary({ force: true, silent: true });
+            setToastMessage(`"${book.title}" imported to Library`);
+          }}
+        />
+
+        {/* Delete Archive Confirmation */}
+        <LiruneDialog
+          visible={!!archiveToDelete}
+          title="Remove Archive Folder"
+          message={`Remove "${archiveToDelete?.name}" from your library? Reading progress inside this archive will be removed too.`}
+          icon="folder-outline"
+          confirmText="Remove"
+          cancelText="Cancel"
+          isDestructive={true}
+          onConfirm={async () => {
+            if (archiveToDelete) {
+              await deleteArchive(archiveToDelete.id);
+              setToastMessage('Archive folder removed');
+            }
+            setArchiveToDelete(null);
+          }}
+          onCancel={() => setArchiveToDelete(null)}
+        />
+
+        {/* Toolbar Info Modal */}
+        <Modal
+          visible={isInfoModalVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setIsInfoModalVisible(false)}
+        >
+          <Pressable style={styles.infoModalBackdrop} onPress={() => setIsInfoModalVisible(false)}>
+            <Pressable
+              style={[styles.infoModalCard, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}
+              onPress={() => { }}
+            >
+              <View style={styles.infoModalHead}>
+                <View style={[styles.infoModalIconOrb, { backgroundColor: colors.surfaceElevated }]}>
+                  <Image source={require('../../assets/icon.png')} style={{ width: 36, height: 36, borderRadius: 9 }} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.infoModalTitle, { color: colors.text }]}>Lirune Reader</Text>
+                  <Text style={[styles.infoModalTagline, { color: colors.textSecondary }]}>A beautiful home for your books.</Text>
+                </View>
+              </View>
+              <View style={[styles.infoModalDivider, { backgroundColor: colors.borderSubtle }]} />
+              <View style={styles.infoModalMetaRow}>
+                <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Version</Text>
+                <Text style={[styles.infoModalVal, { color: colors.text }]}>
+                  {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.4')}
+                </Text>
+              </View>
+              <View style={styles.infoModalMetaRow}>
+                <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Created by</Text>
+                <Text style={[styles.infoModalVal, { color: colors.text }]}>Vasanth Gajavelly</Text>
+              </View>
+              <View style={styles.infoModalMetaRow}>
+                <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Website</Text>
+                <TouchableOpacity onPress={() => { void Linking.openURL('https://lirune-reader.web.app').catch(() => { }); }} accessibilityRole="link">
+                  <Text style={[styles.infoModalLink, { color: colors.accent }]}>Lirune Dev ↗</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.infoModalMetaRow}>
+                <Text style={[styles.infoModalKey, { color: colors.textMuted }]}>Licence</Text>
+                <Text style={[styles.infoModalVal, { color: colors.text }]}>GNU GPL v3.0</Text>
+              </View>
+              <View style={styles.infoModalActions}>
+                <TouchableOpacity
+                  style={[styles.infoModalBtn, { backgroundColor: colors.accent }]}
+                  onPress={() => {
+                    setIsInfoModalVisible(false);
+                    router.push('/about');
+                  }}
+                >
+                  <Text style={{ color: colors.accentForeground, fontWeight: '700', fontSize: 13 }}>Full About</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.infoModalBtn, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle, borderWidth: 1 }]}
+                  onPress={() => setIsInfoModalVisible(false)}
+                >
+                  <Text style={{ color: colors.text, fontWeight: '600', fontSize: 13 }}>Close</Text>
+                </TouchableOpacity>
+              </View>
+            </Pressable>
           </Pressable>
-        </Pressable>
-      </Modal>
-    </SafeAreaView>
-  );
-}
+        </Modal>
+      </SafeAreaView>
+    );
+  }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  headerCompact: {
-    gap: 8,
-  },
-  headerTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 12,
-  },
-  compactGreeting: {
-    paddingTop: 4,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  continueSection: {
-    marginTop: Spacing.sm,
-    marginBottom: 4,
-  },
-  continueGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingHorizontal: Spacing.md,
-  },
-  continueCard: {
-    flexGrow: 1,
-    flexBasis: 280,
-    minHeight: 88,
-    borderWidth: 1,
-    borderRadius: BorderRadius.xl,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    padding: Spacing.md,
-  },
-  continueCover: {
-    width: 52,
-    height: 72,
-    borderRadius: BorderRadius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    flexShrink: 0,
-  },
-  continueCoverImage: {
-    width: '100%',
-    height: '100%',
-  },
-  continueInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  continueHeadingWrap: {
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  continueKicker: {
-    ...Typography.labelSmall,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  continueTitle: {
-    marginTop: 2,
-    ...Typography.titleSmall,
-    fontWeight: '800',
-  },
-  continueAuthor: {
-    ...Typography.bodySmall,
-    marginTop: 1,
-  },
-  continueProgressRow: {
-    marginTop: Spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  continueProgressTrack: {
-    flex: 1,
-    height: 4,
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  continueProgressFill: {
-    height: 4,
-    borderRadius: 2,
-  },
-  continueProgressText: {
-    width: 32,
-    textAlign: 'right',
-    fontSize: 10,
-  },
-  brandTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  logoIconSmall: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  appTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  bookCountSubtitle: {
-    fontSize: 11,
-    marginTop: 1,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerIconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  importButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    minHeight: 44,
-    borderRadius: 11,
-    gap: 4,
-  },
-  importButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  tabletGreetingRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-start',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 6,
-  },
-  tabletLibraryHeader: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 6,
-  },
-  libraryTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 10,
-  },
-  tabletSectionTitle: {
-    ...Typography.titleMedium,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
-  tabletBookCount: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  tabletSearchControlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 6,
-  },
-  searchBox: {
-    marginHorizontal: 16,
-    marginTop: 10,
-    minHeight: 42,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderRadius: 12,
-  },
-  tabletSearchBox: {
-    flex: 1,
-    maxWidth: 480,
-    marginHorizontal: 0,
-    marginTop: 0,
-  },
-  tabletSortButton: {
-    flex: 0,
-  },
-  searchInput: {
-    flex: 1,
-    paddingVertical: 8,
-    fontSize: 14,
-  },
-  libraryControlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingBottom: 8,
-  },
-  sortButton: {
-    flex: 1,
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderRadius: 10,
-  },
-  libraryControlText: {
-    flexShrink: 1,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  sortModalBackdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.48)',
-  },
-  sortModalSheet: {
-    maxHeight: '75%',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 28,
-  },
-  sortModalHeader: {
-    gap: 12,
-    paddingBottom: 10,
-  },
-  sortModalTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  sortDirectionButton: {
-    alignSelf: 'flex-start',
-    minHeight: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderRadius: 10,
-  },
-  sortOption: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  chipsContainer: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-  },
-  chipsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  filterChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    minHeight: 44,
-  },
-  filterChipActive: {
-    elevation: 3,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.22,
-    shadowRadius: 5,
-  },
-  filterChipInactive: {
-    elevation: 0,
-    shadowOpacity: 0,
-  },
-  filterChipText: {
-    fontSize: 13,
-    letterSpacing: 0.2,
-  },
-  chipCountBadge: {
-    marginLeft: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 9,
-    minWidth: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipCountText: {
-    fontSize: 11,
-  },
-  collectionsRow: {
-    paddingBottom: 8,
-  },
-  chipsScrollContent: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  collectionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 6,
-  },
-  collDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  collectionPillText: {
-    fontSize: 12,
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 36,
-  },
-  gridRow: {
-    justifyContent: 'flex-start',
-    gap: 12,
-  },
-  centered: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyCentered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 32,
-    gap: 12,
-  },
-  emptyFilteredTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  clearFilterBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    marginTop: 4,
-  },
-  clearFilterText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  infoModalBackdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-    backgroundColor: 'rgba(0,0,0,0.48)',
-  },
-  infoModalCard: {
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 18,
-    gap: 10,
-  },
-  infoModalHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  infoModalIconOrb: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  infoModalTitle: { fontSize: 17, fontWeight: '800' },
-  infoModalTagline: { fontSize: 12.5, marginTop: 2 },
-  infoModalDivider: { height: StyleSheet.hairlineWidth, marginVertical: 2 },
-  infoModalMetaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  infoModalKey: { fontSize: 12.5 },
-  infoModalVal: { fontSize: 12.5, fontWeight: '600' },
-  infoModalLink: { fontSize: 12.5, fontWeight: '700' },
-  infoModalActions: { flexDirection: 'row', gap: 10, marginTop: 6 },
-  infoModalBtn: {
-    flex: 1,
-    minHeight: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  archiveSection: {
-    gap: 8,
-    marginBottom: 12,
-  },
-  archiveFolderCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 12,
-    minHeight: 68,
-  },
-  archiveFolderIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  archiveFolderInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  archiveFolderName: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  archiveFolderMeta: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  archiveFolderDeleteBtn: {
-    minWidth: 48,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+    safeArea: {
+      flex: 1,
+    },
+    header: {
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    headerCompact: {
+      gap: 8,
+    },
+    headerTopRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: 8,
+    },
+    compactGreeting: {
+      paddingTop: 4,
+    },
+    headerLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      flex: 1,
+      minWidth: 0,
+    },
+    continueSection: {
+      marginTop: Spacing.sm,
+      marginBottom: 4,
+    },
+    continueGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      paddingHorizontal: Spacing.md,
+    },
+    continueCard: {
+      flexGrow: 1,
+      flexBasis: 280,
+      minHeight: 88,
+      borderWidth: 1,
+      borderRadius: BorderRadius.xl,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.md,
+      padding: Spacing.md,
+    },
+    continueCover: {
+      width: 52,
+      height: 72,
+      borderRadius: BorderRadius.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+      flexShrink: 0,
+    },
+    continueCoverImage: {
+      width: '100%',
+      height: '100%',
+    },
+    continueInfo: {
+      flex: 1,
+      minWidth: 0,
+    },
+    continueHeadingWrap: {
+      paddingHorizontal: 16,
+      marginBottom: 8,
+    },
+    continueKicker: {
+      ...Typography.labelSmall,
+      fontWeight: '800',
+      letterSpacing: 0.8,
+      textTransform: 'uppercase',
+    },
+    continueTitle: {
+      marginTop: 2,
+      ...Typography.titleSmall,
+      fontWeight: '800',
+    },
+    continueAuthor: {
+      ...Typography.bodySmall,
+      marginTop: 1,
+    },
+    continueProgressRow: {
+      marginTop: Spacing.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.sm,
+    },
+    continueProgressTrack: {
+      flex: 1,
+      height: 4,
+      borderRadius: 2,
+      overflow: 'hidden',
+    },
+    continueProgressFill: {
+      height: 4,
+      borderRadius: 2,
+    },
+    continueProgressText: {
+      width: 32,
+      textAlign: 'right',
+      fontSize: 10,
+    },
+    brandTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    logoIconSmall: {
+      width: 22,
+      height: 22,
+      borderRadius: 7,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    appTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      letterSpacing: -0.3,
+      flexShrink: 1,
+    },
+    bookCountSubtitle: {
+      fontSize: 11,
+      marginTop: 1,
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    headerIconButton: {
+      width: 44,
+      height: 44,
+      borderRadius: 11,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    importButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 12,
+      minHeight: 44,
+      borderRadius: 11,
+      gap: 4,
+    },
+    importButtonText: {
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    tabletGreetingRow: {
+      flexDirection: 'row',
+      justifyContent: 'flex-start',
+      paddingHorizontal: 16,
+      paddingTop: 12,
+      paddingBottom: 6,
+    },
+    tabletLibraryHeader: {
+      flexDirection: 'column',
+      alignItems: 'stretch',
+      paddingHorizontal: 16,
+      paddingTop: 10,
+      paddingBottom: 6,
+    },
+    libraryHeaderBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    filterSortRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+      paddingHorizontal: 16,
+      paddingTop: 6,
+      paddingBottom: 8,
+    },
+    inlineSortButton: {
+      height: 38,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 11,
+      borderWidth: 1,
+      borderRadius: 999,
+      flexShrink: 0,
+    },
+    inlineSortText: {
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    libraryTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: 10,
+      flexShrink: 1,
+    },
+    tabletSectionTitle: {
+      ...Typography.titleMedium,
+      fontWeight: '800',
+      letterSpacing: -0.3,
+    },
+    tabletBookCount: {
+      fontSize: 13,
+      fontWeight: '500',
+    },
+    tabletSearchControlsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      paddingHorizontal: 16,
+      paddingTop: 4,
+      paddingBottom: 6,
+    },
+    searchBox: {
+      marginHorizontal: 16,
+      marginTop: 10,
+      minHeight: 42,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 9,
+      paddingHorizontal: 12,
+      borderWidth: 1,
+      borderRadius: 12,
+    },
+    tabletSearchBox: {
+      flex: 1,
+      maxWidth: 480,
+      marginHorizontal: 0,
+      marginTop: 0,
+    },
+    searchInput: {
+      flex: 1,
+      paddingVertical: 8,
+      fontSize: 14,
+    },
+    libraryControlText: {
+      flexShrink: 1,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    sortModalBackdrop: {
+      flex: 1,
+      justifyContent: 'flex-end',
+      backgroundColor: 'rgba(0,0,0,0.48)',
+    },
+    sortModalSheet: {
+      maxHeight: '75%',
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      borderWidth: StyleSheet.hairlineWidth,
+      paddingHorizontal: 20,
+      paddingTop: 18,
+      paddingBottom: 28,
+    },
+    sortModalHeader: {
+      gap: 12,
+      paddingBottom: 10,
+    },
+    sortModalTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+    },
+    sortDirectionButton: {
+      alignSelf: 'flex-start',
+      minHeight: 40,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 10,
+      borderWidth: 1,
+      borderRadius: 10,
+    },
+    sortOption: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    collectionsRow: {
+      paddingBottom: 8,
+    },
+    chipsScrollContent: {
+      paddingHorizontal: 16,
+      gap: 8,
+    },
+    collectionPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: 14,
+      borderWidth: 1,
+      gap: 6,
+    },
+    collDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+    },
+    collectionPillText: {
+      fontSize: 12,
+    },
+    listContent: {
+      paddingHorizontal: 16,
+      paddingTop: 8,
+      paddingBottom: 36,
+    },
+    gridRow: {
+      justifyContent: 'flex-start',
+      gap: 12,
+    },
+    centered: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    emptyCentered: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 32,
+      gap: 12,
+    },
+    emptyFilteredTitle: {
+      fontSize: 16,
+      fontWeight: '600',
+      textAlign: 'center',
+    },
+    clearFilterBtn: {
+      paddingVertical: 8,
+      paddingHorizontal: 16,
+      borderRadius: 12,
+      marginTop: 4,
+    },
+    clearFilterText: {
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    infoModalBackdrop: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 20,
+      backgroundColor: 'rgba(0,0,0,0.48)',
+    },
+    infoModalCard: {
+      width: '100%',
+      maxWidth: 340,
+      borderRadius: 18,
+      borderWidth: 1,
+      padding: 18,
+      gap: 10,
+    },
+    infoModalHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    infoModalIconOrb: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    infoModalTitle: { fontSize: 17, fontWeight: '800' },
+    infoModalTagline: { fontSize: 12.5, marginTop: 2 },
+    infoModalDivider: { height: StyleSheet.hairlineWidth, marginVertical: 2 },
+    infoModalMetaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    infoModalKey: { fontSize: 12.5 },
+    infoModalVal: { fontSize: 12.5, fontWeight: '600' },
+    infoModalLink: { fontSize: 12.5, fontWeight: '700' },
+    infoModalActions: { flexDirection: 'row', gap: 10, marginTop: 6 },
+    infoModalBtn: {
+      flex: 1,
+      minHeight: 40,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    archiveSection: {
+      gap: 8,
+      marginBottom: 12,
+    },
+    archiveFolderCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: 12,
+      borderRadius: 14,
+      borderWidth: 1,
+      gap: 12,
+      minHeight: 68,
+    },
+    archiveFolderIconWrap: {
+      width: 48,
+      height: 48,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    archiveFolderInfo: {
+      flex: 1,
+      minWidth: 0,
+    },
+    archiveFolderName: {
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    archiveFolderMeta: {
+      fontSize: 12,
+      marginTop: 2,
+    },
+    archiveFolderDeleteBtn: {
+      minWidth: 48,
+      minHeight: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  });

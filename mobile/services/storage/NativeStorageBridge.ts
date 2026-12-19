@@ -106,6 +106,15 @@ export interface NativeIngestResult {
   isDuplicate: boolean;
 }
 
+export interface PickedDocumentEntry {
+  uri: string;
+  name: string;
+  size: number;
+  mtime: number;
+  mimeType: string | null;
+  format: string | null;
+}
+
 export interface BookSessionHandle {
   handleId: string;
   size: number;
@@ -667,6 +676,11 @@ export const nativeStorage = {
     } catch {
       return false;
     }
+  },
+
+  async openDocumentsPicker(initialHint: 'downloads' | 'documents' = 'downloads'): Promise<PickedDocumentEntry[]> {
+    if (!this.isAvailable() || typeof LiruneStorage.openDocumentsPicker !== 'function') return [];
+    return await LiruneStorage.openDocumentsPicker(initialHint);
   },
 
   async clearCurrentIntent(): Promise<boolean> {

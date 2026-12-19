@@ -43,9 +43,12 @@ test('layout is pushed to the page instead of interpolated into the document', (
 });
 
 test('renders are queued instead of cancelled and restarted on the same canvas', () => {
-  assert.match(source, /if \(renderTask\) \{ pendingRender = pageNum; return; \}/);
+  assert.match(source, /if \(isRenderingSlot \|\| renderQueue\.length === 0 \|\| !pdfDoc\) return;/);
   assert.doesNotMatch(source, /renderTask\.cancel\(\)/, 'cancelling mid-render throws on a shared canvas');
-  assert.match(source, /if \(pendingRender !== null\)/);
+  assert.match(source, /MAX_RENDERED_SLOTS = 7/);
+  assert.match(source, /flex-direction: column/);
+  assert.match(source, /\.pdf-page-slot/);
+  assert.doesNotMatch(source, /goToPage\(currentPageRef\.current - 1\)/, 'continuous scroll must not jump pages on edge taps');
 });
 
 test('the canvas is capped and the device pixel ratio is not inflated', () => {

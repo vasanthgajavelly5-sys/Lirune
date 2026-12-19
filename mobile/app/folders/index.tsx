@@ -28,8 +28,10 @@ import {
   StorageVolume,
   NativeDirEntry,
   ArchiveEntry,
+  PickedDocumentEntry,
 } from '@/services/storage/NativeStorageBridge';
-import { createDirectOpenBook } from '@/models/Book';
+import { createDirectOpenBook, isArchiveContainerFilename } from '@/models/Book';
+import { ArchiveLibraryService } from '@/services/archive/ArchiveLibraryService';
 import { getDatabase } from '@/services/database/Database';
 import { useImportQueueStore } from '@/state/importQueueStore';
 import { useLibraryStore } from '@/state/libraryStore';
@@ -148,6 +150,7 @@ export default function FoldersScreen() {
     attempts: 0,
     error: null,
   });
+  const [pickedDownloadDocs, setPickedDownloadDocs] = useState<PickedDocumentEntry[]>([]);
   const [errorReport, setErrorReport] = useState<{
     visible: boolean;
     title: string;
@@ -194,6 +197,33 @@ export default function FoldersScreen() {
           setSources(updated);
         } else {
           setSources([]);
+        }
+
+        const prefRow = await db.getFirstAsync<{ value: string }>(
+          'SELECT value FROM preferences WHERE key = ?',
+          ['persisted_download_docs']
+        );
+        if (prefRow?.value) {
+          const parsed = JSON.parse(prefRow.value) as PickedDocumentEntry[];
+          const list = Array.isArray(parsed) ? parsed.filter((d) => Boolean(d?.uri)) : [];
+          const docUris = list.map((d) => d.uri).filter((u) => u.startsWith('content://'));
+          if (docUris.length > 0) {
+            const docVal = await nativeStorage.validatePersistedGrants(docUris);
+            const docRevoked = new Set(docVal.revokedUris);
+            const activeDocs = list.filter((d) => !docRevoked.has(d.uri));
+            setPickedDownloadDocs(activeDocs);
+            if (activeDocs.length !== list.length) {
+              await db.runAsync(
+                `INSERT INTO preferences (key, value) VALUES (?, ?)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+                ['persisted_download_docs', JSON.stringify(activeDocs)]
+              );
+            }
+          } else {
+            setPickedDownloadDocs(list);
+          }
+        } else {
+          setPickedDownloadDocs([]);
         }
       }
     } catch (err) {
@@ -614,11 +644,59 @@ export default function FoldersScreen() {
         setInfoDialog({
           visible: true,
           title: 'Restricted Folder',
-          message: 'Android does not allow selecting the root of storage directly. Pick a subfolder like Documents, Books, or Download.',
+          message: 'Android blocks selecting the storage root or the root Downloads folder directly. Choose a subfolder inside Documents or Downloads, or tap "Pick Files from Downloads" to open books directly.',
         });
       } else {
         logger.error(TAG, 'Error adding location', err);
       }
+    }
+  };
+
+  const handlePickDownloadFiles = async () => {
+    try {
+      const picked = await nativeStorage.openDocumentsPicker('downloads');
+      if (!picked || picked.length === 0) return;
+
+      const merged = [...picked, ...pickedDownloadDocs].filter(
+        (doc, idx, arr) => doc?.uri && arr.findIndex((x) => x.uri === doc.uri) === idx
+      );
+      setPickedDownloadDocs(merged);
+      const db = await getDatabase();
+      if (db) {
+        await db.runAsync(
+          `INSERT INTO preferences (key, value) VALUES (?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+          ['persisted_download_docs', JSON.stringify(merged)]
+        );
+      }
+      setToastMessage(`Added ${picked.length} file${picked.length === 1 ? '' : 's'} from Downloads`);
+    } catch (err: any) {
+      logger.error(TAG, 'Failed picking files from Downloads', err);
+      setInfoDialog({
+        visible: true,
+        title: 'File Picker Unavailable',
+        message: err?.message || 'Could not open the Android file picker.',
+      });
+    }
+  };
+
+  const handleRemovePickedDownloadDoc = async (uri: string) => {
+    const nextDocs = pickedDownloadDocs.filter((d) => d.uri !== uri);
+    setPickedDownloadDocs(nextDocs);
+    try {
+      if (uri.startsWith('content://')) {
+        await nativeStorage.releasePersistableGrant(uri);
+      }
+      const db = await getDatabase();
+      if (db) {
+        await db.runAsync(
+          `INSERT INTO preferences (key, value) VALUES (?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+          ['persisted_download_docs', JSON.stringify(nextDocs)]
+        );
+      }
+    } catch (err) {
+      logger.warn(TAG, 'Failed removing picked Downloads entry', err);
     }
   };
 
@@ -895,28 +973,32 @@ export default function FoldersScreen() {
 
   // Open book item directly without permanently adding it to the Library
   const handleOpenBook = async (item: NativeDirEntry) => {
+    if (archiveSession) {
+      setToastMessage(`Opening ${item.name} from archive...`);
+      try {
+        const virtualBook = await ArchiveLibraryService.openArchiveSessionEntryToTempReader({
+          handleId: archiveSession.handleId,
+          archiveUri: archiveSession.uri,
+          archiveName: archiveSession.name,
+          entryPath: item.docId,
+          entryName: item.name,
+          entrySize: item.size,
+          entryFormat: item.format || undefined,
+        });
+        await useReaderStore.getState().openBook(virtualBook);
+        router.push({ pathname: '/reader', params: { bookId: virtualBook.id } });
+      } catch (err: any) {
+        logger.error(TAG, 'Failed opening book from archive', err);
+        setToastMessage(err?.message || 'Could not open book from archive.');
+      }
+      return;
+    }
+
     // Check if already in library by URI or title
     const existing = books.find((b) => b.uri === item.uri || b.filePath === item.uri || b.title.toLowerCase() === item.name.toLowerCase());
     if (existing) {
       await useReaderStore.getState().openBook(existing);
       router.push({ pathname: '/reader', params: { bookId: existing.id } });
-      return;
-    }
-
-    if (archiveSession) {
-      // Archive entry: always managed (must extract from zip)
-      await enqueue([
-        {
-          uri: archiveSession.uri,
-          name: item.name,
-          format: item.format || 'epub',
-          mode: 'managed',
-          archiveHandleId: archiveSession.handleId,
-          archiveEntryPath: item.docId,
-          sourceKind: 'archive',
-        },
-      ]);
-      setToastMessage('Opening book from archive...');
       return;
     }
 
@@ -1511,6 +1593,92 @@ export default function FoldersScreen() {
                 </View>
                 <Ionicons name="add-circle" size={24} color={colors.accent} />
               </TouchableOpacity>
+
+              {/* Pick Files from Downloads Card (Android 11+ SAF Download root fallback) */}
+              <TouchableOpacity
+                style={[
+                  styles.addLocationCard,
+                  { backgroundColor: colors.surface, borderColor: colors.borderSubtle, marginTop: 10 },
+                ]}
+                onPress={handlePickDownloadFiles}
+                accessibilityRole="button"
+                accessibilityLabel="Pick files from Downloads"
+              >
+                <View style={[styles.addIconCircle, { backgroundColor: colors.accent + '1A' }]}>
+                  <Ionicons name="download-outline" size={22} color={colors.accent} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.addTitle, { color: colors.text }]}>Pick Files from Downloads</Text>
+                  <Text style={[styles.addSub, { color: colors.textSecondary }]}>
+                    Android blocks folder grants on Downloads root; select EPUBs, PDFs, or ZIPs directly
+                  </Text>
+                </View>
+                <Ionicons name="document-attach-outline" size={22} color={colors.accent} />
+              </TouchableOpacity>
+
+              {pickedDownloadDocs.length > 0 && (
+                <>
+                  <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
+                    Downloads Files ({pickedDownloadDocs.length})
+                  </Text>
+                  {pickedDownloadDocs.map((doc) => {
+                    const isZip = isArchiveContainerFilename(doc.name);
+                    return (
+                      <TouchableOpacity
+                        key={doc.uri}
+                        style={[
+                          styles.sourceCard,
+                          { backgroundColor: colors.surface, borderColor: colors.borderSubtle, marginBottom: 8 },
+                        ]}
+                        onPress={() => {
+                          if (isZip) {
+                            openArchiveContainer(doc.uri, doc.name);
+                          } else {
+                            void handleOpenBook({
+                              docId: doc.uri,
+                              name: doc.name,
+                              isDirectory: false,
+                              size: doc.size || 0,
+                              mtime: doc.mtime || Date.now(),
+                              mimeType: doc.mimeType,
+                              format: doc.format,
+                              uri: doc.uri,
+                            });
+                          }
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open Downloads file ${doc.name}`}
+                      >
+                        <View style={[styles.sourceIconBox, { backgroundColor: colors.accent + '15' }]}>
+                          <Ionicons
+                            name={isZip ? 'archive-outline' : 'book-outline'}
+                            size={22}
+                            color={colors.accent}
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.sourceLabel, { color: colors.text }]} numberOfLines={1}>
+                            {doc.name}
+                          </Text>
+                          <Text style={[styles.sourceUri, { color: colors.textSecondary }]} numberOfLines={1}>
+                            Downloads · {(doc.format || 'file').toUpperCase()}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={{ padding: 8, marginRight: 4 }}
+                          onPress={() => void handleRemovePickedDownloadDoc(doc.uri)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove Downloads file ${doc.name}`}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+                        </TouchableOpacity>
+                        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </>
+              )}
 
               <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
                 Authorized Locations ({sources.length})

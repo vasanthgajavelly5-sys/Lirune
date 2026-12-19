@@ -58,7 +58,7 @@ export function BookDetailSheet({
     });
   };
 
-  const isDirectPath = !!(item.uri && (item.uri.startsWith('/') || item.uri.startsWith('file://')));
+  const showStatusRow = Boolean(isInLibrary || isDrm);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -92,29 +92,21 @@ export function BookDetailSheet({
           </View>
 
           {/* Status Chip */}
-          <View style={styles.statusRow}>
-            {isInLibrary ? (
-              <View style={[styles.statusChip, { backgroundColor: colors.success + '22' }]}>
-                <Ionicons name="checkmark-circle" size={14} color={colors.success} />
-                <Text style={[styles.statusChipText, { color: colors.success }]}>In Library</Text>
-              </View>
-            ) : isDrm ? (
-              <View style={[styles.statusChip, { backgroundColor: colors.error + '22' }]}>
-                <Ionicons name="lock-closed" size={14} color={colors.error} />
-                <Text style={[styles.statusChipText, { color: colors.error }]}>DRM Protected</Text>
-              </View>
-            ) : isDirectPath ? (
-              <View style={[styles.statusChip, { backgroundColor: colors.accent + '18' }]}>
-                <Ionicons name="flash" size={14} color={colors.accent} />
-                <Text style={[styles.statusChipText, { color: colors.accent }]}>Opens in-place · no copy</Text>
-              </View>
-            ) : (
-              <View style={[styles.statusChip, { backgroundColor: colors.borderSubtle }]}>
-                <Ionicons name="sparkles" size={14} color={colors.textSecondary} />
-                <Text style={[styles.statusChipText, { color: colors.textSecondary }]}>Not in Library</Text>
-              </View>
-            )}
-          </View>
+          {showStatusRow && (
+            <View style={styles.statusRow}>
+              {isInLibrary ? (
+                <View style={[styles.statusChip, { backgroundColor: colors.success + '22' }]}>
+                  <Ionicons name="checkmark-circle" size={14} color={colors.success} />
+                  <Text style={[styles.statusChipText, { color: colors.success }]}>In Library</Text>
+                </View>
+              ) : isDrm ? (
+                <View style={[styles.statusChip, { backgroundColor: colors.error + '22' }]}>
+                  <Ionicons name="lock-closed" size={14} color={colors.error} />
+                  <Text style={[styles.statusChipText, { color: colors.error }]}>DRM Protected</Text>
+                </View>
+              ) : null}
+            </View>
+          )}
 
           {/* Actions — single Open button, no Import/Open duality */}
           <View style={styles.actionsRow}>
@@ -248,6 +240,7 @@ const styles = StyleSheet.create({
   actionsRow: {
     flexDirection: 'row',
     gap: 12,
+    marginTop: 16,
   },
   actionBtn: {
     flex: 1,

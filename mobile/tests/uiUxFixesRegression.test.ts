@@ -111,3 +111,56 @@ test('Mobile welcome screen hides search input when library is empty and import 
   assert.ok(queuePill.includes('Cancel entirely'), 'Mobile import queue UI must expose Cancel entirely');
   assert.ok(structuredView.includes('(book.format || \'\').trim()'), 'StructuredTextReaderView must honor book.format so JSON files never fall back to XML');
 });
+
+test('Bottom navigation renders floating gliding pill while preserving exact 4 Lirune icons and routes', () => {
+  const bottomBar = fs.readFileSync(path.join(MOBILE_ROOT, 'components/navigation/LiruneBottomTabBar.tsx'), 'utf8');
+  const reducedMotionHook = fs.readFileSync(path.join(MOBILE_ROOT, 'hooks/useReducedMotion.ts'), 'utf8');
+
+  assert.match(reducedMotionHook, /isReduceMotionEnabled/);
+  assert.match(reducedMotionHook, /reduceMotionChanged/);
+
+  // Preserves exact 4 destinations & artwork icons
+  assert.match(bottomBar, /id:\s*'library'[\s\S]*?icon:\s*'book-outline'[\s\S]*?activeIcon:\s*'book'/);
+  assert.match(bottomBar, /id:\s*'folders'[\s\S]*?icon:\s*'folder-outline'[\s\S]*?activeIcon:\s*'folder'/);
+  assert.match(bottomBar, /id:\s*'collections'[\s\S]*?icon:\s*'albums-outline'[\s\S]*?activeIcon:\s*'albums'/);
+  assert.match(bottomBar, /id:\s*'settings'[\s\S]*?icon:\s*'settings-outline'[\s\S]*?activeIcon:\s*'settings'/);
+
+  // Floating capsule, safe area insets, UI-thread Reanimated glide, reduced motion, no tutorial overlays
+  assert.match(bottomBar, /borderRadius:\s*999/);
+  assert.match(bottomBar, /Math\.max\(insets\.bottom,\s*10\)/);
+  assert.match(bottomBar, /from 'react-native-reanimated'/);
+  assert.match(bottomBar, /useSharedValue/);
+  assert.match(bottomBar, /useAnimatedStyle/);
+  assert.match(bottomBar, /requestAnimationFrame/);
+  assert.match(bottomBar, /useReducedMotion\(\)/);
+  assert.match(bottomBar, /accessibilityRole="tablist"/);
+  assert.match(bottomBar, /accessibilityState=\{\{\s*selected:\s*isActive\s*\}\}/);
+  assert.doesNotMatch(bottomBar, /Tap Pill Guide/i);
+});
+
+test('Library header shows Lirune brand title, removes offline shelf card, and category pills use Reanimated glide', () => {
+  const emptyState = fs.readFileSync(path.join(MOBILE_ROOT, 'components/EmptyState.tsx'), 'utf8');
+  const categoryPills = fs.readFileSync(path.join(MOBILE_ROOT, 'components/LibraryCategoryPills.tsx'), 'utf8');
+  const libraryScreen = fs.readFileSync(path.join(MOBILE_ROOT, 'app/(tabs)/index.tsx'), 'utf8');
+
+  assert.doesNotMatch(emptyState, /A quiet, offline shelf/);
+  assert.match(emptyState, /Your Library is Empty/);
+  assert.match(emptyState, /Import File/);
+  assert.match(emptyState, /How Lirune Works/);
+
+  const navIdx = libraryScreen.indexOf('<LiruneNavButton />');
+  const brandMatch = /<View style=\{styles\.headerLeft\}>[\s\S]*?<LiruneNavButton \/>[\s\S]*?Lirune[\s\S]*?accessibilityLabel="Import book"/.test(libraryScreen);
+  assert.ok(navIdx > 0 && brandMatch, 'Lirune title must sit in headerLeft before Import button');
+
+  assert.match(libraryScreen, /styles\.filterSortRow[\s\S]*?<LibraryCategoryPills[\s\S]*?styles\.inlineSortButton/);
+  assert.match(categoryPills, /height:\s*30/);
+  assert.match(categoryPills, /flex:\s*1/);
+  assert.match(categoryPills, /from 'react-native-reanimated'/);
+  assert.match(categoryPills, /useSharedValue/);
+  assert.match(categoryPills, /useAnimatedStyle/);
+  assert.match(categoryPills, /requestAnimationFrame/);
+  assert.match(categoryPills, /useReducedMotion\(\)/);
+  assert.match(categoryPills, /borderRadius:\s*999/);
+  assert.match(categoryPills, /accessibilityRole="tablist"/);
+  assert.match(categoryPills, /accessibilityState=\{\{\s*selected:\s*isSelected\s*\}\}/);
+});

@@ -20,6 +20,13 @@ import { logger } from '@/utils/logger';
 
 const TAG = 'ArchiveLibraryService';
 
+function toEncodedFileUri(tempPath: string): string {
+  if (tempPath.startsWith('file://')) return tempPath;
+  const normalized = tempPath.replace(/\\/g, '/');
+  const prefixed = normalized.startsWith('/') ? normalized : `/${normalized}`;
+  return `file://${encodeURI(prefixed).replace(/#/g, '%23').replace(/\?/g, '%3F')}`;
+}
+
 function getArchivesDir(): string {
   const base = FileSystem.documentDirectory || FileSystem.cacheDirectory || '';
   return `${base.replace(/\/$/, '')}/archives`;
@@ -202,7 +209,7 @@ export class ArchiveLibraryService {
       const savedProgress = await repo.getReadingProgress(virtualId);
       await repo.saveArchive?.({ ...archive, lastOpenedDate: Date.now() });
 
-      const fileUri = temp.tempPath.startsWith('file://') ? temp.tempPath : `file://${temp.tempPath}`;
+      const fileUri = toEncodedFileUri(temp.tempPath);
       return {
         id: virtualId,
         title,
@@ -233,6 +240,79 @@ export class ArchiveLibraryService {
     } finally {
       await nativeStorage.closeArchive(opened.handleId).catch(() => false);
     }
+  }
+
+  /**
+   * Opens an entry from an already-open Folders archive session into the reader
+   * without adding a duplicate row to the permanent Library table.
+   * Reuses any matching imported archive record for progress persistence; otherwise
+   * opens as a transient direct-open virtual book with automatic temp-cache cleanup.
+   */
+  static async openArchiveSessionEntryToTempReader(params: {
+    handleId: string;
+    archiveUri: string;
+    archiveName: string;
+    entryPath: string;
+    entryName: string;
+    entrySize?: number;
+    entryFormat?: string;
+  }): Promise<Book> {
+    const repo = getBookRepository();
+    const archives = (await repo.getArchives?.()) || [];
+    const matchedArchive = archives.find(
+      (a) => a.managedUri === params.archiveUri || a.sourceUri === params.archiveUri
+    );
+    const fmtInfo = getFormatFromExtension(params.entryName);
+    const resolvedFormat = (
+      params.entryFormat && params.entryFormat !== 'unknown' ? params.entryFormat : fmtInfo.id
+    ) as BookFormat;
+
+    if (matchedArchive) {
+      return this.openEntryToTempReader(matchedArchive, {
+        path: params.entryPath,
+        name: params.entryName,
+        isDirectory: false,
+        size: params.entrySize || 0,
+        compressedSize: 0,
+        mtime: 0,
+        sniffFormat: resolvedFormat,
+        kind: 'book',
+        encrypted: false,
+      });
+    }
+
+    const temp = await nativeStorage.extractEntryToTemp({
+      handleId: params.handleId,
+      entryPath: params.entryPath,
+    });
+    if (!temp?.tempPath) {
+      throw new Error('Archive temporary extraction unavailable.');
+    }
+    const fmt = (temp.format && temp.format !== 'unknown' ? temp.format : resolvedFormat) as BookFormat;
+    const title = params.entryName.replace(/\.[^.]+$/, '') || params.entryName;
+    const fileUri = toEncodedFileUri(temp.tempPath);
+    const virtualId = `archsession::${params.handleId}::${params.entryPath}`;
+
+    return {
+      id: virtualId,
+      title,
+      author: params.archiveName || 'Archive Folder',
+      format: fmt,
+      uri: fileUri,
+      filePath: fileUri,
+      originalName: params.entryName,
+      fileSize: temp.size || params.entrySize || 0,
+      coverColor: '#3A3050',
+      progress: 0,
+      isFavorite: false,
+      collectionIds: [],
+      dateAdded: Date.now(),
+      availability: 'available',
+      isDirectOpen: true,
+      isArchiveEntry: true,
+      entryPath: params.entryPath,
+      tempCachePath: temp.tempPath,
+    };
   }
 
   static async importEntryPermanently(archive: ArchiveContainer, entry: ArchiveEntry): Promise<Book> {

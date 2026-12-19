@@ -37,7 +37,8 @@
       "package": "com.lirune.reader",
       "versionCode": 19,
       "adaptiveIcon": {
-        "backgroundColor": "#DCEFF4",
+        "backgroundColor": "#E6F3F7",
+        "backgroundImage": "./assets/android-icon-background.png",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },

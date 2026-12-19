@@ -299,15 +299,8 @@ export function PdfReaderView({
             break;
 
           case 'tap': {
-            // A zoomed page is panned, not turned: an edge tap would throw the
-            // reader to another page while the user is still reading this one.
-            if (data.zoomed) {
-              onToggleControls();
-              break;
-            }
-            if (data.xRatio < 0.25) goToPage(currentPageRef.current - 1);
-            else if (data.xRatio > 0.75) goToPage(currentPageRef.current + 1);
-            else onToggleControls();
+            // Continuous vertical scroll mode: taps toggle reader controls cleanly without edge-tap page snaps.
+            onToggleControls();
             break;
           }
         }
@@ -504,47 +497,54 @@ export function PdfReaderView({
       touch-action: pan-x pan-y pinch-zoom;
     }
     #canvas-container {
-      display: flex; justify-content: center; align-items: flex-start;
+      display: flex; flex-direction: column; align-items: center;
+      gap: 14px;
       position: relative;
       width: 100%; min-height: 100vh;
       padding: 16px 8px 48px 8px;
-      transform-origin: center center;
+      transform-origin: center top;
       transition: transform 0.1s ease-out;
     }
-    canvas {
-      display: block;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    .pdf-page-slot {
+      position: relative;
+      background-color: #FFFFFF;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.28);
       border-radius: 3px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    canvas.pdf-canvas {
+      display: block;
       background-color: #FFFFFF;
     }
-    #pdf-text-layer {
-      position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    .pdf-text-layer {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
       overflow: hidden; opacity: 1; line-height: 1; z-index: 1;
       -webkit-text-size-adjust: none; text-size-adjust: none;
       user-select: text; -webkit-user-select: text; touch-action: auto;
     }
-    #pdf-annotation-layer {
-      position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    .pdf-annotation-layer {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
       overflow: hidden; z-index: 0; pointer-events: none;
     }
-    #pdf-annotation-layer .pdf-saved-highlight {
+    .pdf-annotation-layer .pdf-saved-highlight {
       position: absolute; pointer-events: none; border-radius: 2px; opacity: .42;
     }
-    #pdf-link-layer {
-      position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    .pdf-link-layer {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
       overflow: hidden; z-index: 2; pointer-events: none;
     }
-    #pdf-link-layer a { position: absolute; display: block; pointer-events: auto; background: transparent; }
-    #pdf-text-layer span, #pdf-text-layer br {
+    .pdf-link-layer a { position: absolute; display: block; pointer-events: auto; background: transparent; }
+    .pdf-text-layer span, .pdf-text-layer br {
       color: transparent; position: absolute; white-space: pre; cursor: text;
       transform-origin: 0% 0%;
     }
-    #pdf-text-layer .markedContent { top: 0; height: 0; }
-    #pdf-text-layer span.lirune-search-hit { background: rgba(255, 210, 0, .45); }
+    .pdf-text-layer .markedContent { top: 0; height: 0; }
+    .pdf-text-layer span.lirune-search-hit { background: rgba(255, 210, 0, .45); }
   </style>
 </head>
 <body>
-  <div id="canvas-container"><canvas id="pdf-canvas"></canvas><div id="pdf-annotation-layer"></div><div id="pdf-text-layer" class="textLayer"></div><div id="pdf-link-layer"></div></div>
+  <div id="canvas-container"></div>
 
   <script>
     try {
@@ -557,24 +557,27 @@ export function PdfReaderView({
     } catch (e) { console.error('PDF setup error:', e); }
 
     var MAX_CANVAS_PIXELS = ${MAX_CANVAS_PIXELS};
+    var MAX_RENDERED_SLOTS = 7;
     var CHUNK_SIZE = ${Math.floor((CHUNK_BASE64_CHARS / 4) * 3)};
 
     var pdfDoc = null;
     var pageNum = 1;
-    var canvas = document.getElementById('pdf-canvas');
     var container = document.getElementById('canvas-container');
-    var textLayerDiv = document.getElementById('pdf-text-layer');
-    var annotationLayerDiv = document.getElementById('pdf-annotation-layer');
-    var linkLayerDiv = document.getElementById('pdf-link-layer');
     var savedHighlights = [];
-    var textLayerTask = null;
     var currentSearchQuery = '';
-    var ctx = canvas.getContext('2d');
-    var renderTask = null;
-    var pendingRender = null;
+    var renderQueue = [];
+    var isRenderingSlot = false;
+    var slotObserver = null;
+    var slotStates = {};
+    var textLayersByPage = {};
     var currentZoom = 1.0;
+    var bakedZoom = 1.0;
     var panX = 0;
     var panY = 0;
+    var scrollProgrammaticLockUntil = 0;
+    var lastReportedScrollPage = 0;
+    var scrollRaf = 0;
+    var defaultPageRatio = 1.414;
     var layout = { w: window.innerWidth || 360, h: window.innerHeight || 640, top: 0, bottom: 0, fit: 'width' };
     var chunks = [];
     var chunkCount = 0;
@@ -674,13 +677,9 @@ export function PdfReaderView({
           post({ type: 'meta', numPages: doc.numPages, toc: toc });
         }
 
-        if (window.__pendingPage) {
-          var p = window.__pendingPage;
-          window.__pendingPage = null;
-          renderPage(p);
-        } else {
-          renderPage(1);
-        }
+        var initialPage = window.__pendingPage || 1;
+        window.__pendingPage = null;
+        buildScrollSlots(doc, initialPage);
       }).catch(function (err) {
         if (err && (err.name === 'PasswordException' || err.code === 1 || err.code === 2)) {
           post({ type: 'needsPassword' });
@@ -701,33 +700,146 @@ export function PdfReaderView({
       var padBottom = Math.max(layout.bottom, 8) + 48;
       var availW = Math.max(layout.w - 16, 240);
       var availH = Math.max(layout.h - padTop - padBottom, 240);
-      // 'width' fills the reading measure and lets the page be taller than the
-      // window (normal reading); 'page' fits the whole sheet on screen.
       return layout.fit === 'page'
         ? Math.min(availW / base.width, availH / base.height)
         : availW / base.width;
     }
 
-    /**
-     * Renders a page, one at a time.
-     *
-     * pdf.js throws if a second render() starts while one is in flight on the same
-     * canvas, so a request that arrives mid-render is remembered and served when
-     * the current render settles instead of cancelling it.
-     */
-    window.renderPage = function (num) {
-      if (!pdfDoc) { window.__pendingPage = num; return; }
-      pageNum = Math.max(1, Math.min(pdfDoc.numPages, num));
-      if (renderTask) { pendingRender = pageNum; return; }
+    function applyContainerPadding() {
+      container.style.paddingTop = (Math.max(layout.top, 8) + 16) + 'px';
+      container.style.paddingBottom = (Math.max(layout.bottom, 8) + 48) + 'px';
+    }
 
-      pdfDoc.getPage(pageNum).then(function (page) {
-        if (pendingRender !== null) {
-          var next = pendingRender;
-          pendingRender = null;
-          window.renderPage(next);
-          return;
+    function estimateSlotDimensions() {
+      var availW = Math.max(layout.w - 16, 240);
+      var availH = Math.max(layout.h - Math.max(layout.top, 8) - Math.max(layout.bottom, 8) - 64, 240);
+      var w = availW;
+      var h = Math.round(availW * defaultPageRatio);
+      if (layout.fit === 'page' && h > availH) {
+        h = availH;
+        w = Math.round(h / defaultPageRatio);
+      }
+      return { w: Math.round(w * bakedZoom), h: Math.round(h * bakedZoom) };
+    }
+
+    function buildScrollSlots(doc, targetPage) {
+      if (slotObserver) { slotObserver.disconnect(); slotObserver = null; }
+      container.innerHTML = '';
+      slotStates = {};
+      textLayersByPage = {};
+      renderQueue = [];
+      applyContainerPadding();
+
+      doc.getPage(1).then(function (p1) {
+        var v1 = p1.getViewport({ scale: 1.0 });
+        if (v1 && v1.width > 0) defaultPageRatio = v1.height / v1.width;
+      }).catch(function () {}).finally(function () {
+        var dims = estimateSlotDimensions();
+        var frag = document.createDocumentFragment();
+        for (var p = 1; p <= doc.numPages; p++) {
+          var slot = document.createElement('div');
+          slot.className = 'pdf-page-slot';
+          slot.setAttribute('data-page', String(p));
+          slot.style.width = dims.w + 'px';
+          slot.style.height = dims.h + 'px';
+
+          var ann = document.createElement('div');
+          ann.className = 'pdf-annotation-layer';
+          var txt = document.createElement('div');
+          txt.className = 'pdf-text-layer textLayer';
+          var lnk = document.createElement('div');
+          lnk.className = 'pdf-link-layer';
+          slot.appendChild(ann);
+          slot.appendChild(txt);
+          slot.appendChild(lnk);
+
+          slotStates[p] = {
+            slot: slot,
+            ann: ann,
+            txt: txt,
+            lnk: lnk,
+            renderedZoom: 0,
+            lastTextSent: false,
+          };
+          frag.appendChild(slot);
         }
-        var targetScale = fitScale(page) * currentZoom;
+        container.appendChild(frag);
+
+        if ('IntersectionObserver' in window) {
+          slotObserver = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+              if (!entry.isIntersecting) return;
+              var num = parseInt(entry.target.getAttribute('data-page') || '0', 10);
+              if (num > 0) enqueueSlotRender(num);
+            });
+          }, { rootMargin: '450px 0px' });
+          for (var pIdx = 1; pIdx <= doc.numPages; pIdx++) {
+            slotObserver.observe(slotStates[pIdx].slot);
+          }
+        }
+
+        window.renderPage(targetPage || 1);
+      });
+    }
+
+    function evictDistantSlots(centerPage) {
+      var pages = Object.keys(slotStates);
+      var activeCount = 0;
+      for (var i = 0; i < pages.length; i++) {
+        var st = slotStates[pages[i]];
+        if (st && st.slot.querySelector('canvas.pdf-canvas')) activeCount++;
+      }
+      if (activeCount <= MAX_RENDERED_SLOTS) return;
+      for (var j = 0; j < pages.length; j++) {
+        var p = parseInt(pages[j], 10);
+        if (Math.abs(p - centerPage) <= 3) continue;
+        var s = slotStates[p];
+        if (!s) continue;
+        var c = s.slot.querySelector('canvas.pdf-canvas');
+        if (c) {
+          c.width = 0;
+          c.height = 0;
+          c.remove();
+          s.renderedZoom = 0;
+          s.txt.innerHTML = '';
+          s.lnk.innerHTML = '';
+        }
+      }
+    }
+
+    function enqueueSlotRender(num, front) {
+      if (!pdfDoc || num < 1 || num > pdfDoc.numPages) return;
+      var st = slotStates[num];
+      if (!st) return;
+      if (Math.abs(st.renderedZoom - bakedZoom) < 0.01 && st.slot.querySelector('canvas.pdf-canvas')) return;
+      var existingIdx = renderQueue.indexOf(num);
+      if (existingIdx !== -1) {
+        if (!front) return;
+        renderQueue.splice(existingIdx, 1);
+      }
+      if (front) renderQueue.unshift(num);
+      else renderQueue.push(num);
+      pumpRenderQueue();
+    }
+
+    /**
+     * Renders queued vertical slots one at a time.
+     * pdf.js throws if a second render() starts on an un-settled task, so each
+     * slot renders sequentially through the queue instead of cancelling tasks.
+     */
+    function pumpRenderQueue() {
+      if (isRenderingSlot || renderQueue.length === 0 || !pdfDoc) return;
+      var nextNum = renderQueue.shift();
+      var st = slotStates[nextNum];
+      if (!st) { pumpRenderQueue(); return; }
+      if (Math.abs(st.renderedZoom - bakedZoom) < 0.01 && st.slot.querySelector('canvas.pdf-canvas')) {
+        pumpRenderQueue();
+        return;
+      }
+
+      isRenderingSlot = true;
+      pdfDoc.getPage(nextNum).then(function (page) {
+        var targetScale = fitScale(page) * bakedZoom;
         if (!isFinite(targetScale) || targetScale <= 0) targetScale = 1.0;
 
         var base = page.getViewport({ scale: targetScale });
@@ -742,39 +854,38 @@ export function PdfReaderView({
           renderViewport = page.getViewport({ scale: targetScale * dpr * scaleBack });
         }
 
-        canvas.width = Math.max(1, Math.round(renderViewport.width));
-        canvas.height = Math.max(1, Math.round(renderViewport.height));
-        canvas.style.width = Math.round(base.width) + 'px';
-        canvas.style.height = Math.round(base.height) + 'px';
-        textLayerDiv.style.width = Math.round(base.width) + 'px';
-        textLayerDiv.style.height = Math.round(base.height) + 'px';
-        annotationLayerDiv.style.width = Math.round(base.width) + 'px';
-        annotationLayerDiv.style.height = Math.round(base.height) + 'px';
-        linkLayerDiv.style.width = Math.round(base.width) + 'px';
-        linkLayerDiv.style.height = Math.round(base.height) + 'px';
-        textLayerDiv.innerHTML = '';
-        annotationLayerDiv.innerHTML = '';
-        linkLayerDiv.innerHTML = '';
-        if (textLayerTask && typeof textLayerTask.cancel === 'function') textLayerTask.cancel();
-        textLayerTask = null;
-        container.style.paddingTop = Math.max(layout.top, 8) + 16 + 'px';
-        container.style.paddingBottom = Math.max(layout.bottom, 8) + 48 + 'px';
-        textLayerDiv.style.top = container.style.paddingTop;
-        annotationLayerDiv.style.top = container.style.paddingTop;
-        linkLayerDiv.style.top = container.style.paddingTop;
-        container.style.transform = 'translate(' + panX + 'px,' + panY + 'px) scale(' + currentZoom + ')';
+        var wPx = Math.round(base.width);
+        var hPx = Math.round(base.height);
+        st.slot.style.width = wPx + 'px';
+        st.slot.style.height = hPx + 'px';
 
-        var context = renderViewport === base ? { canvasContext: ctx, viewport: base } : { canvasContext: ctx, viewport: renderViewport };
-        renderTask = page.render(context);
+        var existingCanvas = st.slot.querySelector('canvas.pdf-canvas');
+        var slotCanvas = existingCanvas || document.createElement('canvas');
+        slotCanvas.className = 'pdf-canvas';
+        slotCanvas.width = Math.max(1, Math.round(renderViewport.width));
+        slotCanvas.height = Math.max(1, Math.round(renderViewport.height));
+        slotCanvas.style.width = wPx + 'px';
+        slotCanvas.style.height = hPx + 'px';
+        if (!existingCanvas) st.slot.insertBefore(slotCanvas, st.ann);
+
+        st.txt.innerHTML = '';
+        st.lnk.innerHTML = '';
+        var slotCtx = slotCanvas.getContext('2d');
+        var context = renderViewport === base ? { canvasContext: slotCtx, viewport: base } : { canvasContext: slotCtx, viewport: renderViewport };
+        var slotRenderTask = page.render(context);
         var pageTextPromise = page.getTextContent().then(function (textContent) {
-          var words = [];
-          for (var i = 0; i < textContent.items.length; i++) {
-            if (textContent.items[i].str) words.push(textContent.items[i].str);
+          if (!st.lastTextSent) {
+            var words = [];
+            for (var i = 0; i < textContent.items.length; i++) {
+              if (textContent.items[i].str) words.push(textContent.items[i].str);
+            }
+            if (nextNum === pageNum) post({ type: 'contentText', text: words.join(' ') });
+            st.lastTextSent = true;
           }
-          post({ type: 'contentText', text: words.join(' ') });
           if (typeof pdfjsLib.TextLayer === 'function') {
-            textLayerTask = new pdfjsLib.TextLayer({ textContentSource: textContent, container: textLayerDiv, viewport: base });
-            return textLayerTask.render();
+            var tlTask = new pdfjsLib.TextLayer({ textContentSource: textContent, container: st.txt, viewport: base });
+            textLayersByPage[nextNum] = tlTask;
+            return tlTask.render();
           }
         });
         var pageAnnotationsPromise = page.getAnnotations({ intent: 'display' }).then(function (annotations) {
@@ -803,34 +914,80 @@ export function PdfReaderView({
                   event.stopPropagation();
                   window.renderPage(pageIndex + 1);
                 });
-                linkLayerDiv.appendChild(anchor);
+                st.lnk.appendChild(anchor);
               });
             }).catch(function () {});
           }));
         }).catch(function () {});
-        Promise.all([renderTask.promise, pageTextPromise, pageAnnotationsPromise]).then(function () {
-          renderTask = null;
+
+        return Promise.all([slotRenderTask.promise, pageTextPromise, pageAnnotationsPromise]).then(function () {
+          st.renderedZoom = bakedZoom;
           if (currentSearchQuery) applySearchHighlights();
-          paintSavedHighlights();
-          post({ type: 'pageChange', page: pageNum, numPages: pdfDoc.numPages });
-          if (pendingRender !== null) {
-            var next = pendingRender;
-            pendingRender = null;
-            window.renderPage(next);
-          }
-        }).catch(function (err) {
-          renderTask = null;
-          if (err && err.name === 'RenderingCancelledException') return;
-          post({ type: 'error', message: (err && err.message) || 'Unable to render this page.' });
+          paintSavedHighlightsForPage(nextNum);
+          evictDistantSlots(pageNum);
         });
       }).catch(function (err) {
+        if (err && err.name === 'RenderingCancelledException') return;
         post({ type: 'error', message: (err && err.message) || 'Unable to render this page.' });
+      }).finally(function () {
+        isRenderingSlot = false;
+        pumpRenderQueue();
       });
+    }
+
+    window.renderPage = function (num) {
+      if (!pdfDoc) { window.__pendingPage = num; return; }
+      pageNum = Math.max(1, Math.min(pdfDoc.numPages, num));
+      lastReportedScrollPage = pageNum;
+      var st = slotStates[pageNum];
+      if (st && st.slot) {
+        scrollProgrammaticLockUntil = Date.now() + 260;
+        var topOffset = Math.max(layout.top, 8) + 12;
+        var slotTop = st.slot.getBoundingClientRect().top + (window.scrollY || window.pageYOffset || 0);
+        window.scrollTo(0, Math.max(0, slotTop - topOffset));
+      }
+      enqueueSlotRender(pageNum, true);
+      if (pageNum + 1 <= pdfDoc.numPages) enqueueSlotRender(pageNum + 1);
+      if (pageNum - 1 >= 1) enqueueSlotRender(pageNum - 1);
+      post({ type: 'pageChange', page: pageNum, numPages: pdfDoc.numPages });
     };
+
+    window.addEventListener('scroll', function () {
+      if (!pdfDoc || Date.now() < scrollProgrammaticLockUntil) return;
+      if (scrollRaf) return;
+      scrollRaf = requestAnimationFrame(function () {
+        scrollRaf = 0;
+        if (!pdfDoc) return;
+        var vh = window.innerHeight || 640;
+        var midY = vh * 0.42;
+        var bestPage = pageNum;
+        var bestDist = Infinity;
+        for (var p = 1; p <= pdfDoc.numPages; p++) {
+          var s = slotStates[p];
+          if (!s) continue;
+          var r = s.slot.getBoundingClientRect();
+          if (r.bottom < -200 || r.top > vh + 200) continue;
+          var center = (r.top + r.bottom) * 0.5;
+          var d = Math.abs(center - midY);
+          if (d < bestDist) {
+            bestDist = d;
+            bestPage = p;
+          }
+        }
+        if (bestPage !== lastReportedScrollPage) {
+          pageNum = bestPage;
+          lastReportedScrollPage = bestPage;
+          post({ type: 'pageChange', page: bestPage, numPages: pdfDoc.numPages });
+        }
+        enqueueSlotRender(bestPage, true);
+        if (bestPage + 1 <= pdfDoc.numPages) enqueueSlotRender(bestPage + 1);
+        if (bestPage - 1 >= 1) enqueueSlotRender(bestPage - 1);
+      });
+    }, { passive: true });
 
     function applySearchHighlights() {
       var query = (currentSearchQuery || '').trim().toLowerCase();
-      var spans = textLayerDiv.querySelectorAll('span');
+      var spans = container.querySelectorAll('.pdf-text-layer span');
       for (var i = 0; i < spans.length; i++) {
         spans[i].classList.toggle('lirune-search-hit', !!query && spans[i].textContent.toLowerCase().indexOf(query) !== -1);
       }
@@ -841,9 +998,11 @@ export function PdfReaderView({
       paintSavedHighlights();
     };
 
-    function paintSavedHighlights() {
-      annotationLayerDiv.innerHTML = '';
-      var prefix = 'page:' + pageNum + '#rect=';
+    function paintSavedHighlightsForPage(targetPage) {
+      var st = slotStates[targetPage];
+      if (!st || !st.ann) return;
+      st.ann.innerHTML = '';
+      var prefix = 'page:' + targetPage + '#rect=';
       savedHighlights.forEach(function (highlight) {
         var locator = String(highlight.cfiRange || '');
         if (locator.indexOf(prefix) !== 0) return;
@@ -856,7 +1015,13 @@ export function PdfReaderView({
         rect.style.width = (Math.max(0, values[2]) * 100) + '%';
         rect.style.height = (Math.max(0, values[3]) * 100) + '%';
         rect.style.backgroundColor = /^#[0-9a-f]{3,8}$/i.test(highlight.color) ? highlight.color : ${JSON.stringify(DEFAULT_HIGHLIGHT_COLOR)};
-        annotationLayerDiv.appendChild(rect);
+        st.ann.appendChild(rect);
+      });
+    }
+
+    function paintSavedHighlights() {
+      Object.keys(slotStates).forEach(function (key) {
+        paintSavedHighlightsForPage(parseInt(key, 10));
       });
     }
 
@@ -865,8 +1030,15 @@ export function PdfReaderView({
       var selected = selection ? String(selection).trim() : '';
       if (!selected || !selection.rangeCount) return;
       var range = selection.getRangeAt(0);
+      var node = range.startContainer && range.startContainer.nodeType === 1
+        ? range.startContainer
+        : (range.startContainer ? range.startContainer.parentElement : null);
+      var slotEl = node && node.closest ? node.closest('.pdf-page-slot') : null;
+      var slotLayer = node && node.closest ? node.closest('.pdf-text-layer') : null;
+      if (!slotEl || !slotLayer) return;
+      var selPage = parseInt(slotEl.getAttribute('data-page') || String(pageNum), 10) || pageNum;
       var rect = range.getBoundingClientRect();
-      var pageRect = textLayerDiv.getBoundingClientRect();
+      var pageRect = slotLayer.getBoundingClientRect();
       var box = {
         x: Math.max(0, (rect.left - pageRect.left) / Math.max(1, pageRect.width)),
         y: Math.max(0, (rect.top - pageRect.top) / Math.max(1, pageRect.height)),
@@ -875,18 +1047,19 @@ export function PdfReaderView({
       };
       post({ type: 'selection', payload: {
         text: selected,
-        top: (pageNum - 1 + box.y) / Math.max(1, pdfDoc ? pdfDoc.numPages : 1),
-        locator: 'page:' + pageNum + '#rect=' + [box.x, box.y, box.w, box.h].map(function (v) { return v.toFixed(5); }).join(',')
+        top: (selPage - 1 + box.y) / Math.max(1, pdfDoc ? pdfDoc.numPages : 1),
+        locator: 'page:' + selPage + '#rect=' + [box.x, box.y, box.w, box.h].map(function (v) { return v.toFixed(5); }).join(',')
       } });
     });
 
-    /** Re-rasterises the current page after a resize or a fit-mode change. */
+    /** Re-rasterises all visible slots after a resize or a fit-mode change. */
     window.__refit = function () {
       currentZoom = 1.0;
+      bakedZoom = 1.0;
       panX = 0;
       panY = 0;
       container.style.transform = 'scale(1)';
-      if (pdfDoc) window.renderPage(pageNum);
+      if (pdfDoc) buildScrollSlots(pdfDoc, pageNum);
     };
 
     window.__setLayout = function (next) {
@@ -1001,10 +1174,14 @@ export function PdfReaderView({
         panY = 0;
         applyTransform();
         if (pdfDoc && zoomToBake > 1.01) {
-          currentZoom = Math.min(4.0, zoomToBake);
-          window.renderPage(pageNum);
-          currentZoom = 1.0;
-          applyTransform();
+          bakedZoom = Math.min(4.0, Math.max(1.0, zoomToBake));
+          Object.keys(slotStates).forEach(function (k) { slotStates[k].renderedZoom = 0; });
+          enqueueSlotRender(pageNum, true);
+          if (pageNum + 1 <= pdfDoc.numPages) enqueueSlotRender(pageNum + 1);
+          if (pageNum - 1 >= 1) enqueueSlotRender(pageNum - 1);
+        } else if (pdfDoc && bakedZoom > 1.01 && zoomToBake <= 1.01) {
+          bakedZoom = 1.0;
+          buildScrollSlots(pdfDoc, pageNum);
         }
         return;
       }
@@ -1013,7 +1190,7 @@ export function PdfReaderView({
       var deltaY = e.changedTouches[0].clientY - touchStartY;
       var elapsed = Date.now() - touchStartTime;
       if (Math.abs(deltaX) < 15 && Math.abs(deltaY) < 15 && elapsed < 350) {
-        post({ type: 'tap', xRatio: e.changedTouches[0].clientX / (window.innerWidth || 360), zoomed: currentZoom > 1.05 });
+        post({ type: 'tap', xRatio: e.changedTouches[0].clientX / (window.innerWidth || 360), zoomed: currentZoom > 1.05 || bakedZoom > 1.05 });
       }
     }, { passive: true });
 
@@ -1021,11 +1198,11 @@ export function PdfReaderView({
     window.addEventListener('resize', function () {
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
-        if (pdfDoc) window.renderPage(pageNum);
+        if (pdfDoc) buildScrollSlots(pdfDoc, pageNum);
       }, 180);
     });
     window.addEventListener('orientationchange', function () {
-      setTimeout(function () { if (pdfDoc) window.renderPage(pageNum); }, 250);
+      setTimeout(function () { if (pdfDoc) buildScrollSlots(pdfDoc, pageNum); }, 250);
     });
 
     // The host is told the page exists before any bytes arrive.

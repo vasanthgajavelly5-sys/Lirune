@@ -160,28 +160,29 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
       return;
     }
 
+    // Populate currentBook immediately so /reader navigation sees it without racing SQLite queries
+    set({
+      currentBook: book,
+      progressPercent: book.isDirectOpen ? 0 : (book.progress ?? 0),
+      currentCfi: book.isDirectOpen ? null : (book.currentCfi ?? null),
+      currentChapter: book.isDirectOpen ? 'Chapter 1' : (book.currentChapter ?? 'Chapter 1'),
+      chapterCount: book.chapterCount || 1,
+      toc: [],
+      bookmarks: [],
+      highlights: [],
+      notes: [],
+      searchQuery: '',
+      searchResults: [],
+      isSearching: false,
+      activeMatchIndex: 0,
+      isControlsVisible: false, // Default to clean immersion
+      isTOCVisible: false,
+      isSearchVisible: false,
+      isSettingsVisible: false,
+      isAnnotationsVisible: false,
+    });
+
     if (book.isDirectOpen) {
-      if (sessionId !== activeOpenSession) return;
-      set({
-        currentBook: book,
-        progressPercent: 0,
-        currentCfi: null,
-        currentChapter: 'Chapter 1',
-        chapterCount: book.chapterCount || 1,
-        toc: [],
-        bookmarks: [],
-        highlights: [],
-        notes: [],
-        searchQuery: '',
-        searchResults: [],
-        isSearching: false,
-        activeMatchIndex: 0,
-        isControlsVisible: false,
-        isTOCVisible: false,
-        isSearchVisible: false,
-        isSettingsVisible: false,
-        isAnnotationsVisible: false,
-      });
       return;
     }
 
@@ -203,18 +204,9 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
       currentCfi: savedProgress?.cfi ?? book.currentCfi ?? null,
       currentChapter: savedProgress?.chapter ?? book.currentChapter ?? 'Chapter 1',
       chapterCount: book.chapterCount || 1,
-      toc: [],
       bookmarks,
       highlights,
       notes,
-      searchQuery: '',
-      searchResults: [],
-      isSearching: false,
-      isControlsVisible: false, // Default to clean immersion
-      isTOCVisible: false,
-      isSearchVisible: false,
-      isSettingsVisible: false,
-      isAnnotationsVisible: false,
     });
     sessionBaseTimeSpent = savedProgress?.timeSpent ?? 0;
     sessionInitialTimeSpent = sessionBaseTimeSpent;

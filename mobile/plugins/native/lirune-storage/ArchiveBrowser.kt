@@ -16,6 +16,57 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
 
+internal object ArchivePathValidator {
+    private val ENCODED_TRAVERSAL_REGEX =
+        Regex("(%00|%2e%2e|%2e\\.|\\.%2e|%2f|%5c)", RegexOption.IGNORE_CASE)
+    private val DRIVE_PREFIX_REGEX = Regex("^[A-Za-z]:")
+
+    fun isSafeEntryPath(rawPath: String): Boolean {
+        if (rawPath.isBlank() || rawPath.contains('\u0000')) return false
+        if (rawPath.startsWith("/") || rawPath.startsWith("\\")) return false
+        if (DRIVE_PREFIX_REGEX.containsMatchIn(rawPath)) return false
+        if (ENCODED_TRAVERSAL_REGEX.containsMatchIn(rawPath)) return false
+        val normalized = rawPath.replace('\\', '/')
+        val segments = normalized.split('/')
+        for (seg in segments) {
+            if (seg == "..") return false
+        }
+        return true
+    }
+
+    fun validateSafeEntryPath(rawPath: String) {
+        if (!isSafeEntryPath(rawPath)) {
+            throw SecurityException("Zip-slip vector detected: invalid entry path '$rawPath'")
+        }
+    }
+
+    fun normalizeSafeEntryPath(rawPath: String): String {
+        validateSafeEntryPath(rawPath)
+        val hasTrailingSlash = rawPath.endsWith("/") || rawPath.endsWith("\\")
+        val normalized = rawPath.replace('\\', '/')
+        val joined = normalized.split('/')
+            .filter { it.isNotBlank() && it != "." }
+            .joinToString("/")
+        return if (hasTrailingSlash && joined.isNotBlank()) "$joined/" else joined
+    }
+
+    fun sanitizeTempFilename(entryPath: String, maxLength: Int = 120): String {
+        val rawName = entryPath.replace('\\', '/').substringAfterLast('/')
+        var cleaned = rawName.replace(Regex("[<>:\"/\\\\|?*#%\\x00-\\x1F]"), "_").trim()
+        if (cleaned.isBlank() || cleaned == "." || cleaned == "..") {
+            cleaned = "book"
+        }
+        if (cleaned.length <= maxLength) return cleaned
+        val dotIdx = cleaned.lastIndexOf('.')
+        if (dotIdx > 0 && cleaned.length - dotIdx <= 16) {
+            val ext = cleaned.substring(dotIdx)
+            val baseMax = maxOf(8, maxLength - ext.length)
+            return cleaned.substring(0, minOf(dotIdx, baseMax)) + ext
+        }
+        return cleaned.substring(0, maxLength)
+    }
+}
+
 /**
  * Lirune Reader Mobile — Archive Browser Engine
  * Provides random-access browsing, paginated directory listing, format sniffing,
@@ -246,16 +297,23 @@ class ArchiveBrowser(
         entryPath: String
     ): TempExtractResult = withContext(Dispatchers.IO) {
         val session = getSession(handleId)
-        val cleanName = File(entryPath).name.replace(Regex("[<>:\"/\\\\|?*\\x00-\\x1F]"), "_").ifBlank { "book" }
+        val cleanName = ArchivePathValidator.sanitizeTempFilename(entryPath)
         val sniff = session.reader.sniffEntry(entryPath)
         if (sniff.kind != "book") {
             throw UnsupportedOperationException("Unsupported: Cannot open ${sniff.kind} entry (${sniff.reason})")
         }
         val format = if (sniff.format.isNotBlank() && sniff.format != "unknown") sniff.format else getExt(cleanName)
         val tempRoot = File(context.cacheDir, "archive_temp")
+        pruneStaleTempSessions(tempRoot)
         val sessionDir = File(tempRoot, UUID.randomUUID().toString())
         sessionDir.mkdirs()
         val destFile = File(sessionDir, cleanName)
+        val canonicalSession = sessionDir.canonicalFile.path
+        val canonicalDest = destFile.canonicalFile.path
+        if (!canonicalDest.startsWith(canonicalSession + File.separator)) {
+            try { sessionDir.deleteRecursively() } catch (_: Exception) {}
+            throw SecurityException("Zip-slip vector detected: escaped temp directory '$entryPath'")
+        }
         var totalBytes = 0L
         val maxEntryBytes = 256L * 1024L * 1024L
         try {
@@ -296,6 +354,15 @@ class ArchiveBrowser(
             parent.delete()
         }
         return deleted
+    }
+
+    private fun pruneStaleTempSessions(tempRoot: File) {
+        val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        tempRoot.listFiles()?.forEach { child ->
+            if (child.isDirectory && child.lastModified() in 1 until cutoff) {
+                try { child.deleteRecursively() } catch (_: Exception) {}
+            }
+        }
     }
 
     fun closeArchive(handleId: String): Boolean {
@@ -395,9 +462,11 @@ class ZipArchiveReader : ArchiveReader {
     }
 
     private data class ZipRawEntry(
+        val rawPath: String,
         val fullPath: String,
         val cleanName: String,
         val isDir: Boolean,
+        val isSymlink: Boolean,
         val flags: Int,
         val method: Int,
         val mtime: Long,
@@ -463,6 +532,7 @@ class ZipArchiveReader : ArchiveReader {
     }
 
     override fun openEntry(entryPath: String): InputStream {
+        validateSafeEntryPath(entryPath)
         val norm = normalizeVirtualPath(entryPath)
         val entry = entriesByPath[norm]
             ?: throw FileNotFoundException("Entry not found in archive: $entryPath")
@@ -470,9 +540,12 @@ class ZipArchiveReader : ArchiveReader {
         if (entry.isDir) {
             throw IllegalArgumentException("Cannot open stream for directory entry: $entryPath")
         }
+        if (entry.isSymlink) {
+            throw SecurityException("Symbolic link entries are not permitted: ${entry.rawPath}")
+        }
 
-        // Security check: zip-slip
-        validateSafeEntryPath(entry.fullPath)
+        // Security check: zip-slip on original decoded archive path
+        validateSafeEntryPath(entry.rawPath)
 
         // Security check: zip-bomb
         if (entry.uncompSize > ArchiveBrowser.MAX_DECLARED_SIZE) {
@@ -690,7 +763,8 @@ class ZipArchiveReader : ArchiveReader {
             val commentLen = cdBuffer.getShort().toInt() and 0xFFFF
             cdBuffer.getShort() // disk
             cdBuffer.getShort() // internal attr
-            cdBuffer.getInt() // external attr
+            val extAttr = cdBuffer.getInt()
+            val isSymlink = ((extAttr ushr 16) and 0xF000) == 0xA000
             var localOffset = cdBuffer.getInt().toLong() and 0xFFFFFFFFL
 
             if (cdBuffer.remaining() < nameLen + extraLen + commentLen) break
@@ -725,9 +799,11 @@ class ZipArchiveReader : ArchiveReader {
 
             rawEntryList.add(
                 ZipRawEntry(
-                    fullPath = "", // will populate after charset detection
+                    rawPath = "", // populated after charset detection
+                    fullPath = "",
                     cleanName = "",
                     isDir = isDir,
+                    isSymlink = isSymlink,
                     flags = flags,
                     method = method,
                     mtime = dosToJavaTime(mdate, mtime),
@@ -753,14 +829,17 @@ class ZipArchiveReader : ArchiveReader {
                 String(nameBytes, activeCharset)
             }
 
+            if (raw.isSymlink || !ArchivePathValidator.isSafeEntryPath(decodedPath)) continue
             val sanitizedPath = sanitizeEntryPath(decodedPath)
             if (sanitizedPath.isBlank()) continue
 
             val isDirectory = raw.isDir || sanitizedPath.endsWith("/")
             val cleanFullPath = sanitizedPath.trimEnd('/')
-            val cleanFileName = File(cleanFullPath).name
+            val slashIdx = cleanFullPath.lastIndexOf('/')
+            val cleanFileName = if (slashIdx >= 0) cleanFullPath.substring(slashIdx + 1) else cleanFullPath
 
             val finalEntry = raw.copy(
+                rawPath = decodedPath,
                 fullPath = cleanFullPath,
                 cleanName = cleanFileName,
                 isDir = isDirectory
@@ -913,20 +992,11 @@ class ZipArchiveReader : ArchiveReader {
     }
 
     private fun sanitizeEntryPath(raw: String): String {
-        val normalized = raw.replace('\\', '/').replace("\u0000", "")
-        val segments = normalized.split('/').filter { it.isNotBlank() && it != "." }
-        val safe = ArrayList<String>()
-        for (seg in segments) {
-            if (seg == "..") continue
-            safe.add(seg)
-        }
-        return safe.joinToString("/")
+        return ArchivePathValidator.normalizeSafeEntryPath(raw)
     }
 
     private fun validateSafeEntryPath(path: String) {
-        if (path.contains("..") || path.startsWith("/") || path.contains("\u0000")) {
-            throw SecurityException("Zip-slip vector detected: invalid entry path '$path'")
-        }
+        ArchivePathValidator.validateSafeEntryPath(path)
     }
 
     private fun dosToJavaTime(dDate: Long, dTime: Long): Long {

@@ -2112,28 +2112,49 @@ registerHandle('fs:inspect-managed-book', async (event, { storageId } = {}) => {
  */
 registerHandle('fs:delete-orphan-files', async (event, { storageIds, referencedIds } = {}) => {
   requireTrustedSender(event);
+  const candidateIds = Array.isArray(storageIds) ? storageIds : [];
   const referenced = new Set((Array.isArray(referencedIds) ? referencedIds : []).filter(id => isStorageId(id)));
 
-  // Authoritatively verify against active renderer state if available
-  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
-    try {
-      const activeIds = await mainWindow.webContents.executeJavaScript(
-        `typeof NoveraDB !== 'undefined' ? NoveraDB.getAllBooks().then(books => books.map(b => b.storageId).filter(Boolean)) : []`,
-        true
-      );
-      if (Array.isArray(activeIds)) {
-        for (const id of activeIds) {
-          if (isStorageId(id)) referenced.add(id);
-        }
-      }
-    } catch (_) { }
+  // Fail closed: never delete unless authoritative cross-check succeeds and returns an array.
+  if (!mainWindow || mainWindow.isDestroyed() || typeof mainWindow.webContents?.executeJavaScript !== 'function') {
+    return {
+      removed: [],
+      skipped: candidateIds.map(storageId => ({ storageId, reason: 'crosscheck-unavailable' })),
+      error: 'Active library cross-check is unavailable'
+    };
+  }
+
+  let activeIds;
+  try {
+    activeIds = await mainWindow.webContents.executeJavaScript(
+      `typeof NoveraDB !== 'undefined' ? NoveraDB.getAllBooks().then(books => books.map(b => b.storageId).filter(Boolean)) : []`,
+      true
+    );
+  } catch (err) {
+    return {
+      removed: [],
+      skipped: candidateIds.map(storageId => ({ storageId, reason: 'crosscheck-failed' })),
+      error: err?.message || 'Active library cross-check failed'
+    };
+  }
+
+  if (!Array.isArray(activeIds)) {
+    return {
+      removed: [],
+      skipped: candidateIds.map(storageId => ({ storageId, reason: 'crosscheck-invalid' })),
+      error: 'Active library cross-check returned a non-array result'
+    };
+  }
+
+  for (const id of activeIds) {
+    if (isStorageId(id)) referenced.add(id);
   }
 
   const removed = [];
   const skipped = [];
   const booksDir = path.resolve(getBooksStorageDir());
 
-  for (const storageId of Array.isArray(storageIds) ? storageIds : []) {
+  for (const storageId of candidateIds) {
     if (!isStorageId(storageId)) {
       skipped.push({ storageId, reason: 'invalid-identity' });
       continue;

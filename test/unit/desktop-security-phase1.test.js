@@ -9,6 +9,7 @@ const registeredHandlers = new Map();
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lirune-phase1-sec-'));
 let fakeDialogPaths = [];
 let fakeSavePath = null;
+let mockExecJsImpl = async () => [];
 
 const mockElectron = {
   app: {
@@ -22,7 +23,12 @@ const mockElectron = {
   BrowserWindow: class {
     static getAllWindows() { return []; }
     constructor() {
-      this.webContents = { on: () => {}, setWindowOpenHandler: () => {}, send: () => {} };
+      this.webContents = {
+        on: () => {},
+        setWindowOpenHandler: () => {},
+        send: () => {},
+        executeJavaScript: (...args) => mockExecJsImpl(...args)
+      };
     }
     isDestroyed() { return false; }
     isVisible() { return true; }
@@ -371,4 +377,43 @@ test('1.7: fs:write-signed-pdf enforces single-use sender-bound save dialog path
     buffer: pdfBytes,
   });
   assert.equal(replayRes.success, false);
+});
+
+test('1.8: fs:delete-orphan-files fails closed when executeJavaScript throws or returns non-array', async () => {
+  const booksDir = registeredHandlers.get('fs:get-storage-path')(trustedEvent);
+  const orphanId = `${'a'.repeat(64)}.epub`;
+  const liveId = `${'b'.repeat(64)}.epub`;
+  fs.writeFileSync(path.join(booksDir, orphanId), 'orphan');
+  fs.writeFileSync(path.join(booksDir, liveId), 'live');
+
+  // 1. executeJavaScript throws
+  mockExecJsImpl = async () => { throw new Error('renderer crashed'); };
+  const errRes = await registeredHandlers.get('fs:delete-orphan-files')(trustedEvent, {
+    storageIds: [orphanId],
+    referencedIds: []
+  });
+  assert.deepEqual(errRes.removed, []);
+  assert.ok(errRes.error);
+  assert.equal(errRes.skipped.length, 1);
+  assert.equal(fs.existsSync(path.join(booksDir, orphanId)), true, 'Orphan must not be deleted when crosscheck throws');
+
+  // 2. executeJavaScript returns non-array
+  mockExecJsImpl = async () => 'unexpected';
+  const nonArrRes = await registeredHandlers.get('fs:delete-orphan-files')(trustedEvent, {
+    storageIds: [orphanId],
+    referencedIds: []
+  });
+  assert.deepEqual(nonArrRes.removed, []);
+  assert.ok(nonArrRes.error);
+  assert.equal(fs.existsSync(path.join(booksDir, orphanId)), true, 'Orphan must not be deleted on non-array crosscheck');
+
+  // 3. Valid array deletes only unreferenced orphan and preserves liveId reported by renderer
+  mockExecJsImpl = async () => [liveId];
+  const okRes = await registeredHandlers.get('fs:delete-orphan-files')(trustedEvent, {
+    storageIds: [orphanId, liveId],
+    referencedIds: []
+  });
+  assert.deepEqual(okRes.removed, [orphanId]);
+  assert.equal(fs.existsSync(path.join(booksDir, orphanId)), false);
+  assert.equal(fs.existsSync(path.join(booksDir, liveId)), true);
 });

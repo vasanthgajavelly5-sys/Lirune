@@ -4,7 +4,7 @@ const { app, BrowserWindow, dialog, shell, ipcMain, session } = electron;
 // If invoked as the primary script while ELECTRON_RUN_AS_NODE is active in the environment,
 // strip the flag and re-spawn cleanly into standard Electron runtime.
 if (require.main === module && (!app || typeof app.whenReady !== 'function')) {
-  const { spawn } = require('child_process');
+  const { execFile, spawn } = require('child_process');
   const electronExe = typeof electron === 'string' ? electron : process.execPath;
   const cleanEnv = { ...process.env };
   delete cleanEnv.ELECTRON_RUN_AS_NODE;
@@ -18,7 +18,7 @@ if (require.main === module && (!app || typeof app.whenReady !== 'function')) {
 }
 const path = require('path');
 const fs = require('fs');
-const { spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const JSZip = require('jszip');
 const crypto = require('crypto');
@@ -2232,10 +2232,55 @@ registerOn('window:close', (event) => {
   mainWindow?.close();
 });
 
-function ensureWindowsRegistryAssociation() {
-  if (process.platform !== 'win32' || !app.isPackaged) return;
-  const exe = process.execPath;
-  const fileIcon = process.resourcesPath ? path.join(process.resourcesPath, 'file-icon.ico') : '';
+function runRegCommand(execFileFn, cmdArgs) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => {
+      if (!settled) {
+        settled = true;
+        resolve(ok);
+      }
+    };
+    try {
+      const child = execFileFn('reg', cmdArgs, { windowsHide: true }, (err) => {
+        if (err) console.warn('Registry association command failed:', err.message);
+        finish(!err);
+      });
+      child?.on?.('error', (err) => {
+        console.warn('Registry association spawn error:', err.message);
+        finish(false);
+      });
+    } catch (err) {
+      console.warn('Registry association failed:', err.message);
+      finish(false);
+    }
+  });
+}
+
+async function ensureWindowsRegistryAssociation(options = {}) {
+  const platform = options.platform ?? process.platform;
+  const isPackaged = options.isPackaged ?? app.isPackaged;
+  if (platform !== 'win32' || !isPackaged) return { skipped: true, reason: 'not-packaged-win32' };
+
+  const currentVersion = String(options.version ?? (typeof app.getVersion === 'function' ? app.getVersion() : '') ?? '');
+  const userDataDir = options.userDataDir ?? app.getPath('userData');
+  const exe = options.execPath ?? process.execPath;
+  const markerPath = path.join(userDataDir, 'assoc-version.json');
+
+  try {
+    if (fs.existsSync(markerPath)) {
+      const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8'));
+      if (marker?.assocVersion === currentVersion && marker?.execPath === exe) {
+        return { skipped: true, reason: 'already-registered' };
+      }
+    }
+  } catch (err) {
+    console.warn('Could not read assocVersion marker:', err.message);
+  }
+
+  const fileIcon = options.resourcesPath
+    ? path.join(options.resourcesPath, 'file-icon.ico')
+    : (process.resourcesPath ? path.join(process.resourcesPath, 'file-icon.ico') : '');
   const assocIcon = fileIcon && fs.existsSync(fileIcon) ? `"${fileIcon}",0` : `"${exe}",0`;
   const regCommands = [
     ['add', 'HKCU\\Software\\Classes\\Applications\\Lirune Reader.exe', '/v', 'FriendlyAppName', '/d', 'Lirune Reader', '/f'],
@@ -2265,11 +2310,22 @@ function ensureWindowsRegistryAssociation() {
     );
   }
 
+  const execFileFn = options.execFileFn || execFile;
+  let failed = 0;
   for (const cmdArgs of regCommands) {
-    try {
-      spawn('reg', cmdArgs, { stdio: 'ignore', windowsHide: true });
-    } catch (_) { }
+    const ok = await runRegCommand(execFileFn, cmdArgs);
+    if (!ok) failed++;
   }
+
+  if (failed === 0 && currentVersion) {
+    try {
+      fs.mkdirSync(userDataDir, { recursive: true });
+      fs.writeFileSync(markerPath, JSON.stringify({ assocVersion: currentVersion, execPath: exe }), 'utf8');
+    } catch (err) {
+      console.warn('Could not persist assocVersion marker:', err.message);
+    }
+  }
+  return { skipped: false, commandsRun: regCommands.length, failed };
 }
 
 // Application Lifecycle — must only be wired for the primary single-instance owner.
@@ -2325,7 +2381,7 @@ function registerPrimaryLifecycle() {
 
     cleanupAllArchiveTemps();
     createWindow();
-    ensureWindowsRegistryAssociation();
+    void ensureWindowsRegistryAssociation();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -2376,6 +2432,7 @@ if (typeof module !== 'undefined' && module.exports) {
       pendingSignedPdfSaves.clear();
     },
     authorizeSignedPdfSave,
+    ensureWindowsRegistryAssociation,
     MAX_AUTHORIZED_PATHS,
     isTrustedSender,
     SUPPORTED_EXTENSIONS,

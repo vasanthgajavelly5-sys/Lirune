@@ -417,3 +417,67 @@ test('1.8: fs:delete-orphan-files fails closed when executeJavaScript throws or 
   assert.equal(fs.existsSync(path.join(booksDir, orphanId)), false);
   assert.equal(fs.existsSync(path.join(booksDir, liveId)), true);
 });
+
+test('1.9: ensureWindowsRegistryAssociation runs once per version sequentially with execFile and handles errors safely', async () => {
+  const { EventEmitter } = require('node:events');
+  const regUserData = fs.mkdtempSync(path.join(tempRoot, 'reg-assoc-'));
+  let invocations = 0;
+  let inFlight = 0;
+  let maxInFlight = 0;
+
+  const mockExecFile = (cmd, args, opts, cb) => {
+    invocations++;
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    const emitter = new EventEmitter();
+    queueMicrotask(() => {
+      inFlight--;
+      cb(null);
+    });
+    return emitter;
+  };
+
+  const r1 = await mainModule.ensureWindowsRegistryAssociation({
+    platform: 'win32',
+    isPackaged: true,
+    version: '6.1.3',
+    userDataDir: regUserData,
+    execPath: 'C:\\Program Files\\Lirune Reader\\Lirune Reader.exe',
+    execFileFn: mockExecFile
+  });
+  assert.equal(r1.skipped, false);
+  assert.equal(r1.failed, 0);
+  assert.equal(maxInFlight, 1, 'Registry commands must run sequentially without spawning all at once');
+  const firstCount = invocations;
+
+  // Second launch with same version skips
+  const r2 = await mainModule.ensureWindowsRegistryAssociation({
+    platform: 'win32',
+    isPackaged: true,
+    version: '6.1.3',
+    userDataDir: regUserData,
+    execPath: 'C:\\Program Files\\Lirune Reader\\Lirune Reader.exe',
+    execFileFn: mockExecFile
+  });
+  assert.equal(r2.skipped, true);
+  assert.equal(invocations, firstCount, 'Must skip registry registration when version marker is current');
+
+  // Version bump triggers re-registration; child 'error' events do not crash
+  const r3 = await mainModule.ensureWindowsRegistryAssociation({
+    platform: 'win32',
+    isPackaged: true,
+    version: '6.2.0',
+    userDataDir: regUserData,
+    execPath: 'C:\\Program Files\\Lirune Reader\\Lirune Reader.exe',
+    execFileFn: (cmd, args, opts, cb) => {
+      const emitter = new EventEmitter();
+      queueMicrotask(() => {
+        emitter.emit('error', new Error('ENOENT reg.exe'));
+        cb(new Error('ENOENT reg.exe'));
+      });
+      return emitter;
+    }
+  });
+  assert.equal(r3.skipped, false);
+  assert.ok(r3.failed > 0);
+});

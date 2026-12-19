@@ -46,7 +46,7 @@ const IWorkAdapter = (() => {
       if (bytes.length > 64 * 1024 * 1024) throw new Error('This iWork package exceeds the safe 64 MB limit.');
       const zip = await JSZip.loadAsync(bytes);
       if (typeof DocumentAdapter !== 'undefined' && DocumentAdapter.validateZipBudget) {
-        DocumentAdapter.validateZipBudget(zip);
+        await DocumentAdapter.validateZipBudget(zip);
       }
       const ext = this.record.format || 'pages';
       const title = (this.record.title || this.record.originalName || 'Apple iWork Document').replace(/\.[^/.]+$/, '');

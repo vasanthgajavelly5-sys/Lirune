@@ -8,6 +8,7 @@ const { DOMParser, XMLSerializer } = require('@xmldom/xmldom');
 globalThis.DOMParser = DOMParser;
 globalThis.XMLSerializer = XMLSerializer;
 globalThis.JSZip = JSZip;
+globalThis.ZipSafety = require('../../shared/zipSafety');
 
 // Load DocumentAdapter
 const docAdapterSrc = fs.readFileSync(path.join(__dirname, '../../js/reader/documentAdapter.js'), 'utf8');
@@ -87,59 +88,61 @@ test('WIN-SEC-01 & WIN-SEC-02: DocumentAdapter.sanitizeHtml with allowRemote: fa
 // ─────────────────────────────────────────────────────────────────────────────
 // FIX 14: ZIP Archive Budget & Decompression Bomb Protection
 // ─────────────────────────────────────────────────────────────────────────────
-test('FIX 14: validateZipBudget enforces entry count, size, and ratio bounds', () => {
+test('FIX 14: validateZipBudget enforces entry count, entry byte limit, and aggregate byte limit via streamed bytes', async () => {
+  const makeFakeStreamEntry = (name, chunkSize, chunkCount) => ({
+    name,
+    dir: false,
+    internalStream: () => {
+      const handlers = {};
+      return {
+        on: (evt, fn) => { handlers[evt] = fn; },
+        pause: () => {},
+        resume: () => {
+          queueMicrotask(() => {
+            for (let i = 0; i < chunkCount; i++) {
+              handlers.data?.(new Uint8Array(chunkSize));
+            }
+            handlers.end?.();
+          });
+        },
+      };
+    },
+  });
+
   // Test entry count bound (> 20,000 entries)
   const fakeFiles = {};
   for (let i = 0; i < 20005; i++) {
     fakeFiles[`file_${i}.txt`] = { dir: false };
   }
-  const fakeZipManyEntries = { files: fakeFiles };
-  assert.throws(
-    () => DocumentAdapter.validateZipBudget(fakeZipManyEntries),
+  await assert.rejects(
+    async () => DocumentAdapter.validateZipBudget({ files: fakeFiles }),
     /The archive contains too many entries/
   );
 
   // Test single entry size bound (> 64MB)
-  const fakeZipBigEntry = {
-    files: {
-      'giant.txt': { name: 'giant.txt', dir: false, _data: { uncompressedSize: 70 * 1024 * 1024, compressedSize: 1024 } }
-    }
-  };
-  assert.throws(
-    () => DocumentAdapter.validateZipBudget(fakeZipBigEntry),
-    /too large to open safely/
-  );
-
-  // Test compression ratio bound (> 100:1 for size > 1MB)
-  const fakeZipHighRatio = {
-    files: {
-      'bomb.txt': { name: 'bomb.txt', dir: false, _data: { uncompressedSize: 10 * 1024 * 1024, compressedSize: 100 } }
-    }
-  };
-  assert.throws(
-    () => DocumentAdapter.validateZipBudget(fakeZipHighRatio),
-    /Archive compression ratio is unsafe/
+  await assert.rejects(
+    async () => DocumentAdapter.validateZipBudget({
+      files: { 'giant.txt': makeFakeStreamEntry('giant.txt', 16 * 1024 * 1024, 5) },
+    }),
+    /exceeds the maximum allowed size/
   );
 
   // Test total uncompressed size bound (> 512MB)
   const totalFiles = {};
-  for (let i = 0; i < 10; i++) {
-    totalFiles[`chunk_${i}.bin`] = { name: `chunk_${i}.bin`, dir: false, _data: { uncompressedSize: 60 * 1024 * 1024, compressedSize: 60 * 1024 * 1024 } };
+  for (let i = 0; i < 9; i++) {
+    totalFiles[`chunk_${i}.bin`] = makeFakeStreamEntry(`chunk_${i}.bin`, 30 * 1024 * 1024, 2);
   }
-  const fakeZipTotalHuge = { files: totalFiles };
-  assert.throws(
-    () => DocumentAdapter.validateZipBudget(fakeZipTotalHuge),
-    /The archive expands beyond the safe memory limit/
+  await assert.rejects(
+    async () => DocumentAdapter.validateZipBudget({ files: totalFiles }),
+    /exceeds maximum size limit/
   );
 
   // Normal safe zip passes
-  const fakeSafeZip = {
-    files: {
-      'doc.xml': { dir: false, _data: { uncompressedSize: 5000, compressedSize: 1000 } },
-      'img.png': { dir: false, _data: { uncompressedSize: 50000, compressedSize: 45000 } }
-    }
-  };
-  assert.doesNotThrow(() => DocumentAdapter.validateZipBudget(fakeSafeZip));
+  const safeZip = new JSZip();
+  safeZip.file('doc.xml', '<doc>ok</doc>');
+  safeZip.file('img.png', 'pngbytes');
+  const loadedSafe = await JSZip.loadAsync(await safeZip.generateAsync({ type: 'nodebuffer' }));
+  await assert.doesNotReject(async () => DocumentAdapter.validateZipBudget(loadedSafe));
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

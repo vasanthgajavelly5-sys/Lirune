@@ -665,27 +665,23 @@ const DocumentAdapter = (() => {
 
   const ALLOWED_SCHEMES = new Set(['http:', 'https:', 'mailto:']);
 
-  function validateZipBudget(zip) {
+  async function validateZipBudget(zip) {
     if (!zip || !zip.files) return;
+    const safety = typeof ZipSafety !== 'undefined'
+      ? ZipSafety
+      : (typeof require === 'function' ? require('../../shared/zipSafety') : null);
+    if (!safety) return;
     const files = Object.values(zip.files);
     if (files.length > 20000) {
-      throw new Error(`The archive contains too many entries (${files.length}) to open safely.`);
+      throw new safety.ZipLimitError(`The archive contains too many entries (${files.length}) to open safely.`);
     }
-    let totalUncompressed = 0;
-    for (const file of files) {
-      const uncompressed = file._data?.uncompressedSize ?? 0;
-      const compressed = file._data?.compressedSize ?? 0;
-      if (uncompressed > 64 * 1024 * 1024) {
-        throw new Error(`Archive entry is too large to open safely: ${file.name}`);
-      }
-      if (compressed > 0 && uncompressed / compressed > 100) {
-        throw new Error(`Archive compression ratio is unsafe: ${file.name}`);
-      }
-      totalUncompressed += uncompressed;
-      if (totalUncompressed > 512 * 1024 * 1024) {
-        throw new Error('The archive expands beyond the safe memory limit.');
-      }
-    }
+    await safety.validateZipEntriesBounded(zip, {
+      maxEntries: 20000,
+      maxEntryBytes: 64 * 1024 * 1024,
+      maxAggregateBytes: 512 * 1024 * 1024,
+      allowTraversalSkip: true,
+      entryCountMessage: `The archive contains too many entries (${files.length}) to open safely.`,
+    });
   }
 
   function sanitizeHtml(dirtyHtml, options = {}) {

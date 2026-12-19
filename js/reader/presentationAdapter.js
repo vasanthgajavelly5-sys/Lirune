@@ -140,7 +140,7 @@ const PresentationAdapter = (() => {
       if (bytes.length > 64 * 1024 * 1024) throw new Error('This presentation exceeds the safe 64 MB limit.');
       const zip = await JSZip.loadAsync(bytes);
       if (typeof DocumentAdapter !== 'undefined' && DocumentAdapter.validateZipBudget) {
-        DocumentAdapter.validateZipBudget(zip);
+        await DocumentAdapter.validateZipBudget(zip);
       }
       const slides = this.format === 'odp' ? await parseOdp(zip) : await parsePptx(zip);
       return slides.map((slide, index) => ({ id: `slide-${index + 1}`, label: slide.label, depth: 0, html: slide.html }));

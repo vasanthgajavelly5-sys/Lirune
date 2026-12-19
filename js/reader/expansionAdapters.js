@@ -559,7 +559,7 @@ const ExpansionAdapters = (() => {
       if (typeof JSZip === 'undefined') throw new Error('ZIP support is unavailable in this build.');
       const zip = await JSZip.loadAsync(bytes);
       if (typeof DocumentAdapter !== 'undefined' && DocumentAdapter.validateZipBudget) {
-        DocumentAdapter.validateZipBudget(zip);
+        await DocumentAdapter.validateZipBudget(zip);
       }
       const files = Object.values(zip.files).filter(file => !file.dir);
       const textFiles = files.filter(file => /\.(xml|rels|txt|html|xhtml)$/i.test(file.name)).slice(0, 100);

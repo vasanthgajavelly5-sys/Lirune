@@ -104,21 +104,14 @@ test('Archive Pipeline - Path Traversal (Zip Slip) Defense', async () => {
 });
 
 test('Archive Pipeline - Decompression Safety Limits', async () => {
-  const mockZip = {
-    files: {
-      'huge.epub': {
-        name: 'huge.epub',
-        dir: false,
-        _data: { uncompressedSize: 70 * 1024 * 1024 } // 70MB > 64MB limit
-      }
-    }
-  };
+  const zip = new JSZip();
+  zip.file('huge.epub', Buffer.alloc(65 * 1024 * 1024));
+  const buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 9 } });
+  const realZip = await JSZip.loadAsync(buf);
 
-  assert.throws(
-    () => {
-      mainModule.validateZipSafety(mockZip);
-    },
+  await assert.rejects(
+    async () => mainModule.validateZipSafety(realZip),
     /exceeds the maximum allowed size/i,
-    'Entries over 64MB must be rejected by safety validator'
+    'Entries over 64MB must be rejected by streamed safety validator'
   );
 });

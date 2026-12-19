@@ -276,7 +276,7 @@ const DocxAdapter = (() => {
       if (typeof JSZip === 'undefined') throw new Error('JSZip is required to open DOCX files.');
       const zip = await JSZip.loadAsync(bytes);
       if (typeof DocumentAdapter !== 'undefined' && DocumentAdapter.validateZipBudget) {
-        DocumentAdapter.validateZipBudget(zip);
+        await DocumentAdapter.validateZipBudget(zip);
       }
       const xmlFile = zip.file('word/document.xml');
       if (!xmlFile) throw new Error('This DOCX file is missing word/document.xml.');
@@ -423,7 +423,7 @@ const OdtAdapter = (() => {
       if (typeof JSZip === 'undefined') throw new Error('JSZip is required to open ODT files.');
       const zip = await JSZip.loadAsync(bytes);
       if (typeof DocumentAdapter !== 'undefined' && DocumentAdapter.validateZipBudget) {
-        DocumentAdapter.validateZipBudget(zip);
+        await DocumentAdapter.validateZipBudget(zip);
       }
       const xmlFile = zip.file('content.xml');
       if (!xmlFile) throw new Error('This ODT file is missing content.xml.');

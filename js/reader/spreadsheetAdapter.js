@@ -169,7 +169,7 @@ const SpreadsheetAdapter = (() => {
       if (typeof JSZip === 'undefined') throw new Error('Spreadsheet ZIP support is unavailable.');
       const zip = await JSZip.loadAsync(bytes);
       if (typeof DocumentAdapter !== 'undefined' && DocumentAdapter.validateZipBudget) {
-        DocumentAdapter.validateZipBudget(zip);
+        await DocumentAdapter.validateZipBudget(zip);
       }
       const sheets = this.format === 'ods' ? await parseOds(zip) : await parseOpenXml(zip);
       this.sheetsData = sheets.filter(sheet => sheet.rows.length);

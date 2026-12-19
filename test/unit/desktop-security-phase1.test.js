@@ -226,3 +226,48 @@ test('1.4: hasTraversalSegment & normalizeArchiveEntryPath allow dotted filename
   assert.equal(extracted.length, 1);
   assert.equal(extracted[0].path, 'a/Title....epub');
 });
+
+test('1.5: Forged ZIP header sizes are rejected at real streamed cap and ZipLimitError is never retried via libarchive', async () => {
+  // Build a real 65MB compressible payload, then forge both local header and central directory uncompressedSize = 10 bytes.
+  const srcZip = new JSZip();
+  srcZip.file('lying-book.txt', Buffer.alloc(65 * 1024 * 1024));
+  const forgedZipBuf = await srcZip.generateAsync({
+    type: 'nodebuffer',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 9 }
+  });
+  const lfhOffset = forgedZipBuf.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  const cdOffset = forgedZipBuf.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  assert.ok(lfhOffset >= 0 && cdOffset > lfhOffset);
+  forgedZipBuf.writeUInt32LE(10, lfhOffset + 22);
+  forgedZipBuf.writeUInt32LE(10, cdOffset + 24);
+
+  const loadedForged = await JSZip.loadAsync(forgedZipBuf);
+  await assert.rejects(
+    async () => mainModule.validateZipSafety(loadedForged),
+    (err) => err instanceof mainModule.ZipLimitError && /exceeds the maximum allowed size/i.test(err.message)
+  );
+
+  // Also test inspectArchiveBuffer and extractArchiveBuffer with a tight limit:
+  // If ZipLimitError were swallowed and retried in libarchive-wasm, extraction would succeed cleanly!
+  // Rethrowing ZipLimitError ensures libarchive is NEVER used to bypass the limit.
+  const bombZip = new JSZip();
+  bombZip.file('bomb.txt', 'A'.repeat(2048));
+  const bombBuf = await bombZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  const bombLoaded = await JSZip.loadAsync(bombBuf);
+  const bLfh = bombBuf.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  const bCd = bombBuf.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  bombBuf.writeUInt32LE(5, bLfh + 22);
+  bombBuf.writeUInt32LE(5, bCd + 24);
+  assert.ok(bombLoaded);
+
+  await assert.rejects(
+    async () => mainModule.inspectArchiveBuffer(bombBuf, 'bomb.zip', { maxEntryBytes: 512, maxAggregateBytes: 512 }),
+    (err) => err instanceof mainModule.ZipLimitError
+  );
+
+  await assert.rejects(
+    async () => mainModule.extractArchiveBuffer(bombBuf, ['bomb.txt'], 'bomb.zip', { maxEntryBytes: 512, maxAggregateBytes: 512 }),
+    (err) => err instanceof mainModule.ZipLimitError
+  );
+});

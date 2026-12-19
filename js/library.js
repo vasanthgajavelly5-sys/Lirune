@@ -3203,16 +3203,21 @@ const RENDER_BATCH_SIZE = 50;
     return { ok: true, booksAdded, booksSkipped, annotationsAdded, collectionsAdded, preferencesApplied };
   }
 
-  function inspectOfflineBundleZip(zip, bundle) {
+  function getZipSafetyHelper() {
+    if (typeof ZipSafety !== 'undefined') return ZipSafety;
+    if (typeof require === 'function') return require('../shared/zipSafety');
+    return null;
+  }
+
+  function inspectOfflineBundleZip(zip, bundle, entrySizes) {
     const entries = Object.entries(zip.files).filter(([, entry]) => !entry.dir);
     if (entries.length > 10002) throw new Error('Portable backup contains too many ZIP entries.');
     let total = 0;
-    for (const [name, entry] of entries) {
+    for (const [name] of entries) {
       const normalized = name.replace(/\\/g, '/');
-      const uncompressed = Number(entry._data?.uncompressedSize) || 0;
-      const compressed = Number(entry._data?.compressedSize) || 0;
+      const uncompressed = Number(entrySizes?.get(name)) || 0;
       if (normalized !== 'manifest.json' && !/^books\/\d{6}\.[a-z0-9]{1,12}$/i.test(normalized) && !/^fonts\/\d{2}\.(?:ttf|otf|woff2)$/i.test(normalized)) throw new Error('Portable backup contains an unexpected file path.');
-      if (uncompressed > OFFLINE_BUNDLE_MAX_BYTES || (compressed > 0 && uncompressed / compressed > 100)) throw new Error('Portable backup contains an unsafe compressed entry.');
+      if (uncompressed > OFFLINE_BUNDLE_MAX_BYTES) throw new Error('Portable backup contains an unsafe compressed entry.');
       total += uncompressed;
       if (total > OFFLINE_BUNDLE_MAX_BYTES + 16 * 1024 * 1024) throw new Error('Portable backup exceeds the 512 MB expanded size limit.');
     }
@@ -3232,7 +3237,7 @@ const RENDER_BATCH_SIZE = 50;
       const metadataExt = String(book?.originalName || '').match(/\.([a-z0-9]{1,12})$/i)?.[1]?.toLowerCase();
       if (!book || !expected || expected[2].toLowerCase() !== ext || metadataExt !== ext || !BookFormat.importExtensions().includes(ext) || referenced.has(item.entry)) throw new Error('Portable backup book entry does not match its metadata.');
       const file = zip.file(item.entry);
-      const size = Number(file?._data?.uncompressedSize) || 0;
+      const size = Number(entrySizes?.get(item.entry)) || 0;
       if (!file || !Number.isFinite(item.size) || item.size !== size || (book.fileSize && item.size !== book.fileSize) || (book.fingerprint && item.fingerprint !== book.fingerprint)) throw new Error(`Portable backup file failed metadata validation: ${item.originalName}`);
       bookIds.add(item.bookId);
       referenced.add(item.entry);
@@ -3243,7 +3248,7 @@ const RENDER_BATCH_SIZE = 50;
       const expected = /^fonts\/\d{2}\.(ttf|otf|woff2)$/i.exec(item.entry || '');
       const expectedExt = item.format === 'woff2' ? 'woff2' : item.format === 'opentype' ? 'otf' : 'ttf';
       const file = zip.file(item.entry);
-      const size = Number(file?._data?.uncompressedSize) || 0;
+      const size = Number(entrySizes?.get(item.entry)) || 0;
       if (!expected || expected[1].toLowerCase() !== expectedExt || !file || size > 8 * 1024 * 1024 || item.size !== size || referenced.has(item.entry)) throw new Error('Portable backup custom font failed validation.');
       fontIds.add(item.id);
       referenced.add(item.entry);
@@ -3256,14 +3261,27 @@ const RENDER_BATCH_SIZE = 50;
     try {
       if (!file || file.size > OFFLINE_BUNDLE_MAX_BYTES) throw new Error('Portable backup exceeds the 512 MB limit.');
       if (typeof JSZip === 'undefined') throw new Error('ZIP support is unavailable in this build.');
+      const safety = getZipSafetyHelper();
+      if (!safety) throw new Error('Archive safety helper is unavailable.');
       const zip = await JSZip.loadAsync(await file.arrayBuffer());
-      inspectOfflineBundleZip(zip, null);
+      const { entrySizes } = await safety.validateZipEntriesBounded(zip, {
+        maxEntries: 10002,
+        maxEntryBytes: OFFLINE_BUNDLE_MAX_BYTES,
+        maxAggregateBytes: OFFLINE_BUNDLE_MAX_BYTES + 16 * 1024 * 1024,
+        allowTraversalSkip: true,
+        entryCountMessage: 'Portable backup contains too many ZIP entries.',
+      });
+      inspectOfflineBundleZip(zip, null, entrySizes);
       const manifestFile = zip.file('manifest.json');
-      const manifestSize = Number(manifestFile?._data?.uncompressedSize);
-      const manifestCompressed = Number(manifestFile?._data?.compressedSize) || 0;
-      if (!manifestFile || !Number.isFinite(manifestSize) || manifestSize > 16 * 1024 * 1024 || (manifestCompressed > 0 && manifestSize / manifestCompressed > 100)) throw new Error('Portable backup manifest is missing or too large.');
-      const bundle = JSON.parse(await manifestFile.async('text'));
-      inspectOfflineBundleZip(zip, bundle);
+      const manifestSize = Number(entrySizes.get('manifest.json'));
+      if (!manifestFile || !Number.isFinite(manifestSize) || manifestSize > 16 * 1024 * 1024) throw new Error('Portable backup manifest is missing or too large.');
+      const manifestText = await safety.readZipEntryBounded(manifestFile, {
+        type: 'text',
+        maxEntryBytes: 16 * 1024 * 1024,
+        maxAggregateBytes: 16 * 1024 * 1024,
+      });
+      const bundle = JSON.parse(manifestText);
+      inspectOfflineBundleZip(zip, bundle, entrySizes);
       const json = JSON.stringify(bundle.metadata);
       const jsonFile = { name: 'manifest-metadata.json', size: new Blob([json]).size, text: async () => json };
       const inspection = await inspectBackupFile(jsonFile);
@@ -3288,10 +3306,14 @@ const RENDER_BATCH_SIZE = 50;
         book.storageId = null;
         book.availability = 'needs-file';
       }
+      const safety = getZipSafetyHelper();
       for (const item of bundle.bookFiles) {
         const book = inspection.document.books.find(value => value.id === item.bookId);
         if (!book || existingIds.has(book.id) || (book.fingerprint && existingFingerprints.has(String(book.fingerprint).toLowerCase()))) continue;
-        const data = await zip.file(item.entry).async('arraybuffer');
+        const entry = zip.file(item.entry);
+        const data = safety
+          ? await safety.readZipEntryBounded(entry, { type: 'arraybuffer', maxEntryBytes: OFFLINE_BUNDLE_MAX_BYTES, maxAggregateBytes: OFFLINE_BUNDLE_MAX_BYTES })
+          : await entry.async('arraybuffer');
         const fileName = String(item.originalName || '').split(/[\\/]/).pop() || 'restored-book';
         const saved = await desktop.saveBookToStorage(fileName, data);
         if (!saved?.success || !saved.storageId || (item.fingerprint && saved.fingerprint !== item.fingerprint)) {
@@ -3311,7 +3333,10 @@ const RENDER_BATCH_SIZE = 50;
 
       const importedFonts = [];
       for (const item of bundle.fontFiles) {
-        const base64 = await zip.file(item.entry).async('base64');
+        const entry = zip.file(item.entry);
+        const base64 = safety
+          ? await safety.readZipEntryBounded(entry, { type: 'base64', maxEntryBytes: 8 * 1024 * 1024, maxAggregateBytes: 16 * 1024 * 1024 })
+          : await entry.async('base64');
         const mime = item.format === 'woff2' ? 'font/woff2' : item.format === 'opentype' ? 'font/otf' : 'font/ttf';
         importedFonts.push({ id: item.id, name: item.name, family: item.family, format: item.format, dataUrl: `data:${mime};base64,${base64}` });
       }

@@ -305,7 +305,7 @@ const Fb2Adapter = (() => {
         if (typeof JSZip !== 'undefined') {
           const zip = await JSZip.loadAsync(bytes);
           if (typeof DocumentAdapter !== 'undefined' && DocumentAdapter.validateZipBudget) {
-            DocumentAdapter.validateZipBudget(zip);
+            await DocumentAdapter.validateZipBudget(zip);
           }
           const fb2Entry = Object.values(zip.files).find(f => !f.dir && f.name.toLowerCase().endsWith('.fb2'));
           if (fb2Entry) {

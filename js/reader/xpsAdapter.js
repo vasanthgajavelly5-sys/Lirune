@@ -40,7 +40,7 @@ const XpsAdapter = (() => {
       const bytes = await this.loadBytes();
       const zip = await JSZip.loadAsync(bytes);
       if (typeof DocumentAdapter !== 'undefined' && DocumentAdapter.validateZipBudget) {
-        DocumentAdapter.validateZipBudget(zip);
+        await DocumentAdapter.validateZipBudget(zip);
       }
       const pages = Object.keys(zip.files).filter(name => /\.fpage$/i.test(name)).sort((a, b) => {
         const na = parseInt(a.match(/\d+/)?.[0] || '0', 10);

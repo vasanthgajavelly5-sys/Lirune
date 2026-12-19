@@ -25,6 +25,8 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const { fingerprintBuffer, storageIdForFingerprint, isStorageId } = require('./scripts/storage-contract');
 const ArchiveIndex = require('./shared/archiveIndex');
+const ZipSafety = require('./shared/zipSafety');
+const { ZipLimitError } = ZipSafety;
 
 if (process.platform === 'win32' && app?.setAppUserModelId) {
   app.setAppUserModelId('com.novera.reader');
@@ -729,27 +731,16 @@ registerHandle('dialog:open-folder', async (event) => {
   return { canceled: false, files: descriptors, errors };
 });
 
-function validateZipSafety(zip) {
-  const entries = Object.values(zip.files);
-  if (entries.length > MAX_ZIP_ENTRIES) {
-    throw new Error(`Archive exceeds maximum entry count limit (${MAX_ZIP_ENTRIES})`);
-  }
-  let totalBytes = 0;
-  for (const entry of entries) {
-    const name = entry.name;
-    // Zip Slip / path traversal check (per-segment so 'Title....epub' or 'ch..1.xhtml' stays allowed)
-    if (ArchiveIndex.hasTraversalSegment(name)) {
-      throw new Error('Archive contains potentially dangerous file path');
-    }
-    const uncompressedSize = entry._data ? (entry._data.uncompressedSize || 0) : 0;
-    if (uncompressedSize > MAX_ZIP_SINGLE_ENTRY_SIZE) {
-      throw new Error(`Archive contains an entry that exceeds the maximum allowed size (${MAX_ZIP_SINGLE_ENTRY_SIZE / 1024 / 1024}MB)`);
-    }
-    totalBytes += uncompressedSize;
-    if (totalBytes > MAX_ZIP_AGGREGATE_BYTES) {
-      throw new Error(`Archive aggregate expanded content exceeds maximum size limit (${MAX_ZIP_AGGREGATE_BYTES / 1024 / 1024}MB)`);
-    }
-  }
+async function validateZipSafety(zip, options = {}) {
+  return ZipSafety.validateZipEntriesBounded(zip, {
+    maxEntries: options.maxEntries ?? MAX_ZIP_ENTRIES,
+    maxEntryBytes: options.maxEntryBytes ?? MAX_ZIP_SINGLE_ENTRY_SIZE,
+    maxAggregateBytes: options.maxAggregateBytes ?? MAX_ZIP_AGGREGATE_BYTES,
+    traversalCheck: ArchiveIndex.hasTraversalSegment,
+    allowTraversalSkip: Boolean(options.allowTraversalSkip),
+    entryCountMessage: `Archive exceeds maximum entry count limit (${options.maxEntries ?? MAX_ZIP_ENTRIES})`,
+    traversalMessage: 'Archive contains potentially dangerous file path',
+  });
 }
 
 /**
@@ -771,7 +762,7 @@ async function validateBookBuffer(buffer, extension = '') {
   if (ext === 'cbz') {
     if (!isZip) throw new Error('Not a readable ZIP archive');
     const zip = await JSZip.loadAsync(buffer);
-    validateZipSafety(zip);
+    await validateZipSafety(zip);
     const nonDirEntries = Object.values(zip.files).filter(name => !name.dir);
     if (nonDirEntries.length === 0) {
       throw new Error('The comic archive is empty');
@@ -786,7 +777,7 @@ async function validateBookBuffer(buffer, extension = '') {
   if (ext === 'docx') {
     if (!isZip) throw new Error('Not a readable Word (.docx) document');
     const zip = await JSZip.loadAsync(buffer);
-    validateZipSafety(zip);
+    await validateZipSafety(zip);
     if (!zip.file('word/document.xml')) {
       throw new Error('Not a valid Word (.docx) document');
     }
@@ -795,7 +786,7 @@ async function validateBookBuffer(buffer, extension = '') {
   if (ext === 'odt') {
     if (!isZip) throw new Error('Not a readable OpenDocument (.odt) document');
     const zip = await JSZip.loadAsync(buffer);
-    validateZipSafety(zip);
+    await validateZipSafety(zip);
     if (!zip.file('content.xml')) {
       throw new Error('Not a valid OpenDocument (.odt) document');
     }
@@ -825,7 +816,7 @@ async function validateBookBuffer(buffer, extension = '') {
   if (ext === 'fbz') {
     if (!isZip) throw new Error('Not a readable ZIP archive');
     const zip = await JSZip.loadAsync(buffer);
-    validateZipSafety(zip);
+    await validateZipSafety(zip);
     const hasFb2 = Object.keys(zip.files).some(name => name.toLowerCase().endsWith('.fb2'));
     if (!hasFb2) {
       throw new Error('Not a valid FictionBook archive: no .fb2 file found inside');
@@ -885,12 +876,16 @@ async function validateEpubBuffer(buffer) {
     throw new Error('Not a readable ZIP archive');
   }
   const zip = await JSZip.loadAsync(buffer);
-  validateZipSafety(zip);
+  await validateZipSafety(zip);
   if (zip.file('META-INF/rights.xml')) throw new Error('DRM-protected EPUBs are not supported');
   if (zip.file('META-INF/encryption.xml')) throw new Error('Encrypted EPUB resources are not supported');
   const container = zip.file('META-INF/container.xml');
   if (!container) throw new Error('Missing META-INF/container.xml');
-  const containerXml = await container.async('text');
+  const containerXml = await ZipSafety.readZipEntryBounded(container, {
+    type: 'text',
+    maxEntryBytes: MAX_ZIP_SINGLE_ENTRY_SIZE,
+    maxAggregateBytes: MAX_ZIP_AGGREGATE_BYTES,
+  });
   const rootfile = containerXml.match(/full-path\s*=\s*["']([^"']+)["']/i);
   if (!rootfile || !zip.file(rootfile[1])) throw new Error('Missing EPUB package document (OPF)');
   return true;
@@ -1070,16 +1065,21 @@ registerHandle('heif:decode', async (event, arrayBuffer) => {
  * Inspect an archive buffer (ZIP, 7z, RAR) and return a list of contained book files.
  * Validates against path traversal and only returns files matching SUPPORTED_EXTENSIONS.
  */
-async function inspectArchiveBuffer(buffer, archiveName = '') {
+async function inspectArchiveBuffer(buffer, archiveName = '', limits = {}) {
   if (!buffer || buffer.length === 0) {
     throw new Error('Archive buffer is empty');
   }
   const ext = (path.extname(archiveName) || '').slice(1).toLowerCase();
   const isZip = ext === 'zip' || (buffer[0] === 0x50 && buffer[1] === 0x4b);
+  const maxEntries = limits.maxEntries ?? MAX_ZIP_ENTRIES;
+  const maxEntryBytes = limits.maxEntryBytes ?? MAX_ZIP_SINGLE_ENTRY_SIZE;
+  const maxAggregateBytes = limits.maxAggregateBytes ?? MAX_ZIP_AGGREGATE_BYTES;
 
   if (isZip) {
     try {
       const zip = await JSZip.loadAsync(buffer);
+      ZipSafety.validateZipStructure(zip, { maxEntries, allowTraversalSkip: true });
+      const aggregate = { totalBytes: 0 };
       const books = [];
       for (const [relPath, entry] of Object.entries(zip.files)) {
         if (entry.dir) continue;
@@ -1088,16 +1088,25 @@ async function inspectArchiveBuffer(buffer, archiveName = '') {
         if (normalized.startsWith('__MACOSX/') || normalized.includes('/.') || normalized.startsWith('.')) continue;
         const entryExt = (path.extname(normalized) || '').slice(1).toLowerCase();
         if (SUPPORTED_EXTENSIONS.includes(entryExt)) {
+          const { byteLength } = await ZipSafety.readZipEntryBounded(entry, {
+            discardData: true,
+            maxEntryBytes,
+            maxAggregateBytes,
+            aggregate,
+          });
           books.push({
             path: relPath,
             name: path.basename(relPath),
-            size: entry._data ? (entry._data.uncompressedSize || 0) : 0,
+            size: byteLength,
             ext: entryExt
           });
         }
       }
       return books;
     } catch (zipErr) {
+      if (zipErr instanceof ZipLimitError || zipErr?.name === 'ZipLimitError') {
+        throw zipErr;
+      }
       console.warn('JSZip inspect failed, trying libarchive-wasm fallback:', zipErr?.message);
     }
   }
@@ -1154,19 +1163,23 @@ async function inspectArchiveBuffer(buffer, archiveName = '') {
  * Extract selected book files from an archive buffer (ZIP, 7z, RAR).
  * Validates each entry against path traversal, maximum size, and aggregate size limits.
  */
-async function extractArchiveBuffer(buffer, selectedPaths = null, archiveName = '') {
+async function extractArchiveBuffer(buffer, selectedPaths = null, archiveName = '', limits = {}) {
   if (!buffer || buffer.length === 0) {
     throw new Error('Archive buffer is empty');
   }
   const ext = (path.extname(archiveName) || '').slice(1).toLowerCase();
   const isZip = ext === 'zip' || (buffer[0] === 0x50 && buffer[1] === 0x4b);
   const filterSet = Array.isArray(selectedPaths) && selectedPaths.length > 0 ? new Set(selectedPaths) : null;
+  const maxEntries = limits.maxEntries ?? MAX_ZIP_ENTRIES;
+  const maxEntryBytes = limits.maxEntryBytes ?? MAX_BOOK_FILE_SIZE;
+  const maxAggregateBytes = limits.maxAggregateBytes ?? MAX_ZIP_AGGREGATE_BYTES;
 
   if (isZip) {
     try {
       const zip = await JSZip.loadAsync(buffer);
+      ZipSafety.validateZipStructure(zip, { maxEntries, allowTraversalSkip: true });
       const extracted = [];
-      let totalExtractedBytes = 0;
+      const aggregate = { totalBytes: 0 };
 
       for (const [relPath, entry] of Object.entries(zip.files)) {
         if (filterSet && !filterSet.has(relPath)) continue;
@@ -1177,24 +1190,26 @@ async function extractArchiveBuffer(buffer, selectedPaths = null, archiveName = 
         const entryExt = (path.extname(normalized) || '').slice(1).toLowerCase();
         if (!SUPPORTED_EXTENSIONS.includes(entryExt)) continue;
 
-        const arrayBuf = await entry.async('arraybuffer');
-        if (arrayBuf.byteLength > MAX_BOOK_FILE_SIZE) {
-          throw new Error(`File "${path.basename(relPath)}" exceeds maximum allowed size`);
-        }
-        totalExtractedBytes += arrayBuf.byteLength;
-        if (totalExtractedBytes > MAX_ZIP_AGGREGATE_BYTES) {
-          throw new Error('Archive total extracted size exceeds safety limit');
-        }
+        const view = await ZipSafety.readZipEntryBounded(entry, {
+          type: 'uint8array',
+          maxEntryBytes,
+          maxAggregateBytes,
+          aggregate,
+        });
+        const buf = Buffer.from(view.buffer, view.byteOffset, view.byteLength);
 
         extracted.push({
           path: relPath,
           name: path.basename(relPath),
-          size: arrayBuf.byteLength,
-          data: Buffer.from(arrayBuf)
+          size: buf.length,
+          data: buf
         });
       }
       return extracted;
     } catch (zipErr) {
+      if (zipErr instanceof ZipLimitError || zipErr?.name === 'ZipLimitError') {
+        throw zipErr;
+      }
       console.warn('JSZip extract failed, trying libarchive-wasm fallback:', zipErr?.message);
     }
   }
@@ -1730,12 +1745,18 @@ async function parseDesktopDictionaryPack(fileName, bytes) {
   }
   const MAX_DICT_UNZIP_BYTES = 128 * 1024 * 1024;
   const zip = await JSZip.loadAsync(bytes);
+  ZipSafety.validateZipStructure(zip, { maxEntries: MAX_ZIP_ENTRIES, traversalCheck: ArchiveIndex.hasTraversalSegment });
+  const dictAggregate = { totalBytes: 0 };
   const files = Object.values(zip.files).filter((f) => !f.dir);
   const jsonEntry = files.find((f) => /\.json$/i.test(f.name));
   if (jsonEntry) {
-    const jsonBytes = await jsonEntry.async('nodebuffer');
-    if (jsonBytes.length > MAX_DICT_UNZIP_BYTES) throw new Error('Extracted dictionary JSON exceeds 128 MB limit.');
-    const entries = normalizePackMap(JSON.parse(jsonBytes.toString('utf8')));
+    const jsonText = await ZipSafety.readZipEntryBounded(jsonEntry, {
+      type: 'text',
+      maxEntryBytes: MAX_DICT_UNZIP_BYTES,
+      maxAggregateBytes: MAX_DICT_UNZIP_BYTES,
+      aggregate: dictAggregate,
+    });
+    const entries = normalizePackMap(JSON.parse(jsonText));
     const count = Object.keys(entries).length;
     if (!count) throw new Error('Dictionary ZIP contained no valid JSON definitions.');
     return { id: `dict_${Date.now()}`, name: fileName.replace(/\.zip$/i, ''), entryCount: count, entries };
@@ -1744,14 +1765,28 @@ async function parseDesktopDictionaryPack(fileName, bytes) {
   const idxEntry = files.find((f) => /\.idx$/i.test(f.name));
   const dictEntry = files.find((f) => /\.(dict|dict\.dz)$/i.test(f.name));
   if (!ifoEntry || !idxEntry || !dictEntry) throw new Error('Select a .json file or a StarDict .zip (.ifo, .idx, .dict/.dict.dz).');
-  const ifo = await ifoEntry.async('text');
+  const ifo = await ZipSafety.readZipEntryBounded(ifoEntry, {
+    type: 'text',
+    maxEntryBytes: 1024 * 1024,
+    maxAggregateBytes: MAX_DICT_UNZIP_BYTES,
+    aggregate: dictAggregate,
+  });
   const bookName = ifo.match(/^bookname\s*=\s*(.+)$/im)?.[1]?.trim() || fileName.replace(/\.zip$/i, '');
   const offsetBytes = ifo.match(/^idxoffsetbits\s*=\s*64$/im) ? 8 : 4;
-  const idxBytes = await idxEntry.async('nodebuffer');
-  let dictBytes = await dictEntry.async('nodebuffer');
-  if (idxBytes.length > MAX_DICT_UNZIP_BYTES || dictBytes.length > MAX_DICT_UNZIP_BYTES) {
-    throw new Error('Extracted StarDict payload exceeds 128 MB limit.');
-  }
+  const idxView = await ZipSafety.readZipEntryBounded(idxEntry, {
+    type: 'uint8array',
+    maxEntryBytes: MAX_DICT_UNZIP_BYTES,
+    maxAggregateBytes: MAX_DICT_UNZIP_BYTES,
+    aggregate: dictAggregate,
+  });
+  const dictView = await ZipSafety.readZipEntryBounded(dictEntry, {
+    type: 'uint8array',
+    maxEntryBytes: MAX_DICT_UNZIP_BYTES,
+    maxAggregateBytes: MAX_DICT_UNZIP_BYTES,
+    aggregate: dictAggregate,
+  });
+  const idxBytes = Buffer.from(idxView.buffer, idxView.byteOffset, idxView.byteLength);
+  let dictBytes = Buffer.from(dictView.buffer, dictView.byteOffset, dictView.byteLength);
   if (dictBytes.length >= 2 && dictBytes[0] === 0x1f && dictBytes[1] === 0x8b) {
     dictBytes = zlib.gunzipSync(dictBytes, { maxOutputLength: MAX_DICT_UNZIP_BYTES });
   }
@@ -2271,6 +2306,9 @@ if (typeof module !== 'undefined' && module.exports) {
     inspectArchiveBuffer,
     extractArchiveBuffer,
     ArchiveIndex,
+    ZipSafety,
+    ZipLimitError,
+    parseDesktopDictionaryPack,
     inspectManagedArchiveFile,
     PENDING_PATH_TTL_MS,
     MAX_BOOK_FILE_SIZE,

@@ -42,7 +42,7 @@ const CbzAdapter = (() => {
       const bytes = await this.loadBytes();
       const zip = await JSZip.loadAsync(bytes);
       if (typeof DocumentAdapter !== 'undefined' && DocumentAdapter.validateZipBudget) {
-        DocumentAdapter.validateZipBudget(zip);
+        await DocumentAdapter.validateZipBudget(zip);
       }
       const infoFile = Object.values(zip.files).find(entry => !entry.dir && /(?:^|\/)ComicInfo\.xml$/i.test(entry.name));
       if (infoFile) {

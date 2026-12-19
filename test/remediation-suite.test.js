@@ -187,15 +187,13 @@ test('P1: validateZipSafety rejects synthetic archive bombs with excessive entry
 });
 
 test('P1: validateZipSafety rejects oversized entries exceeding 64MB limit', async () => {
-  const zipOversized = new JSZip();
-  zipOversized.files['huge.dat'] = {
-    name: 'huge.dat',
-    dir: false,
-    _data: { uncompressedSize: 70 * 1024 * 1024 } // 70MB > 64MB
-  };
+  const srcZip = new JSZip();
+  srcZip.file('huge.dat', Buffer.alloc(65 * 1024 * 1024));
+  const zipBuf = await srcZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 9 } });
+  const zipOversized = await JSZip.loadAsync(zipBuf);
   await assert.rejects(
     async () => mainModule.validateZipSafety(zipOversized),
-    /Archive contains an entry that exceeds the maximum allowed size/,
+    /exceeds the maximum allowed size/,
     'Entry over 64MB must be rejected'
   );
 });

@@ -133,6 +133,7 @@ export default [
         Worker: 'readonly',
         XMLSerializer: 'readonly',
         XPathResult: 'readonly',
+        ZipSafety: 'readonly',
       },
     },
     rules: {

@@ -149,31 +149,22 @@ function revokeAuthorizedBookPath(p) {
   if (canonical) pendingBookReadPaths.delete(canonical);
 }
 
-// Single instance lock
+// Single instance lock — checked at startup, side effects run only when lock is acquired.
 const gotTheLock = app?.requestSingleInstanceLock ? app.requestSingleInstanceLock() : true;
+const ipcRegistrations = [];
 
-if (!gotTheLock && app?.quit) {
-  app.quit();
-} else if (app?.on) {
-  app.on('second-instance', (event, argv, workingDirectory) => {
-    // Focus existing window or recreate if window was closed
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
+function registerHandle(channel, fn) {
+  ipcRegistrations.push(['handle', channel, fn]);
+}
 
-      const filePaths = extractBookArgs(argv);
-      if (filePaths.length > 0) {
-        dispatchOpenFiles(filePaths);
-      }
-    } else {
-      createWindow();
-      const filePaths = extractBookArgs(argv);
-      if (filePaths.length > 0) {
-        dispatchOpenFiles(filePaths);
-      }
-    }
-  });
+function registerOn(channel, fn) {
+  ipcRegistrations.push(['on', channel, fn]);
+}
+
+function registerIpcHandlers() {
+  for (const [kind, channel, fn] of ipcRegistrations) {
+    ipcMain[kind](channel, fn);
+  }
 }
 
 let pendingOpenFiles = [];
@@ -207,14 +198,16 @@ function extractBookArg(args) {
   return files.length > 0 ? files[0] : null;
 }
 
-// Extract initial book argument at cold launch as early as possible
-const coldLaunchFiles = extractBookArgs(process.argv);
-if (coldLaunchFiles.length > 0) {
-  for (const f of coldLaunchFiles) {
-    authorizeBookPath(f);
+// Extract initial book argument only when this instance owns the lock (done in registerPrimaryLifecycle).
+function captureColdLaunchFiles(argv = process.argv) {
+  const coldLaunchFiles = extractBookArgs(argv);
+  if (coldLaunchFiles.length > 0) {
+    for (const f of coldLaunchFiles) {
+      authorizeBookPath(f);
+    }
+    pendingOpenFile = coldLaunchFiles[0];
+    pendingOpenFiles = [...coldLaunchFiles];
   }
-  pendingOpenFile = coldLaunchFiles[0];
-  pendingOpenFiles = [...coldLaunchFiles];
 }
 
 function dispatchOpenFiles(filePaths) {
@@ -558,7 +551,7 @@ function createWindow() {
 // -------------------------------------------------------------
 
 // Native Windows File Dialog
-ipcMain.handle('dialog:open-files', async (event) => {
+registerHandle('dialog:open-files', async (event) => {
   requireTrustedSender(event);
   if (!mainWindow) return { canceled: true, files: [] };
 
@@ -606,7 +599,7 @@ ipcMain.handle('dialog:open-files', async (event) => {
   return { canceled: false, files: descriptors, errors };
 });
 
-ipcMain.handle('dialog:save-signed-pdf', async (event, defaultName) => {
+registerHandle('dialog:save-signed-pdf', async (event, defaultName) => {
   requireTrustedSender(event);
   if (!mainWindow) return { canceled: true, filePath: null };
   const safeName = typeof defaultName === 'string' && /^[^<>:"/\\|?*\x00-\x1F]+\.pdf$/i.test(defaultName)
@@ -621,7 +614,7 @@ ipcMain.handle('dialog:save-signed-pdf', async (event, defaultName) => {
   return { canceled: false, filePath: path.resolve(result.filePath) };
 });
 
-ipcMain.handle('dialog:open-direct-file', async (event) => {
+registerHandle('dialog:open-direct-file', async (event) => {
   requireTrustedSender(event);
   if (!mainWindow) return { canceled: true, file: null };
   const result = await dialog.showOpenDialog(mainWindow, {
@@ -649,7 +642,7 @@ ipcMain.handle('dialog:open-direct-file', async (event) => {
   };
 });
 
-ipcMain.handle('fs:write-signed-pdf', async (event, payload) => {
+registerHandle('fs:write-signed-pdf', async (event, payload) => {
   requireTrustedSender(event);
   const { filePath, buffer, sourcePath } = payload || {};
   if (typeof filePath !== 'string' || !buffer || !Buffer.isBuffer(Buffer.from(buffer))) {
@@ -671,7 +664,7 @@ ipcMain.handle('fs:write-signed-pdf', async (event, payload) => {
 });
 
 // Native Windows Folder Dialog (batch import with controlled streaming memory)
-ipcMain.handle('dialog:open-folder', async (event) => {
+registerHandle('dialog:open-folder', async (event) => {
   requireTrustedSender(event);
   if (!mainWindow) return { canceled: true, files: [] };
 
@@ -904,7 +897,7 @@ async function validateEpubBuffer(buffer) {
 }
 
 // Reveal in Windows File Explorer
-ipcMain.handle('shell:show-in-folder', (event, targetPath) => {
+registerHandle('shell:show-in-folder', (event, targetPath) => {
   requireTrustedSender(event);
   let managedPath = targetPath;
   try {
@@ -920,7 +913,7 @@ ipcMain.handle('shell:show-in-folder', (event, targetPath) => {
 });
 
 // Save copy of book in AppData storage
-ipcMain.handle('fs:save-book', async (event, { fileName, storageId, buffer }) => {
+registerHandle('fs:save-book', async (event, { fileName, storageId, buffer }) => {
   requireTrustedSender(event);
   try {
     const extension = typeof fileName === 'string' ? path.extname(fileName).slice(1).toLowerCase() : '';
@@ -941,7 +934,7 @@ ipcMain.handle('fs:save-book', async (event, { fileName, storageId, buffer }) =>
 });
 
 // Delete book from disk
-ipcMain.handle('fs:delete-book', (event, storageId) => {
+registerHandle('fs:delete-book', (event, storageId) => {
   requireTrustedSender(event);
   try {
     const managedPath = getStoragePath(storageId);
@@ -956,7 +949,7 @@ ipcMain.handle('fs:delete-book', (event, storageId) => {
 });
 
 // Extract image files from RAR (.cbr) archive
-ipcMain.handle('archive:extract-rar', async (event, arrayBuffer) => {
+registerHandle('archive:extract-rar', async (event, arrayBuffer) => {
   requireTrustedSender(event);
   try {
     const { ArchiveReader, libarchiveWasm } = require('libarchive-wasm');
@@ -1038,7 +1031,7 @@ ipcMain.handle('archive:extract-rar', async (event, arrayBuffer) => {
 });
 
 // Parse binary Excel (.xlsb) workbook
-ipcMain.handle('xlsb:parse', async (event, arrayBuffer) => {
+registerHandle('xlsb:parse', async (event, arrayBuffer) => {
   requireTrustedSender(event);
   try {
     const { parseXlsb } = await import('xlsb-parser');
@@ -1052,7 +1045,7 @@ ipcMain.handle('xlsb:parse', async (event, arrayBuffer) => {
 });
 
 // Decode HEIF / HEIC raster image
-ipcMain.handle('heif:decode', async (event, arrayBuffer) => {
+registerHandle('heif:decode', async (event, arrayBuffer) => {
   requireTrustedSender(event);
   try {
     const libheif = require('libheif-js');
@@ -1272,7 +1265,7 @@ async function extractArchiveBuffer(buffer, selectedPaths = null, archiveName = 
 }
 
 // Inspect archive contents for supported books (.zip, .7z, .rar)
-ipcMain.handle('archive:inspect', async (event, filePathOrDescriptor) => {
+registerHandle('archive:inspect', async (event, filePathOrDescriptor) => {
   requireTrustedSender(event);
   try {
     let filePath = typeof filePathOrDescriptor === 'string' ? filePathOrDescriptor : filePathOrDescriptor?.path;
@@ -1326,7 +1319,7 @@ ipcMain.handle('archive:inspect', async (event, filePathOrDescriptor) => {
 });
 
 // Extract selected book files from an archive (.zip, .7z, .rar)
-ipcMain.handle('archive:extract', async (event, { filePath, buffer, selectedPaths, archiveName } = {}) => {
+registerHandle('archive:extract', async (event, { filePath, buffer, selectedPaths, archiveName } = {}) => {
   requireTrustedSender(event);
   try {
     let fileBuffer = buffer;
@@ -1370,7 +1363,7 @@ ipcMain.handle('archive:extract', async (event, { filePath, buffer, selectedPath
 });
 
 // Dedicated archive file picker dialog
-ipcMain.handle('dialog:open-archive', async (event) => {
+registerHandle('dialog:open-archive', async (event) => {
   requireTrustedSender(event);
   if (!mainWindow) return { canceled: true, file: null };
   const result = await dialog.showOpenDialog(mainWindow, {
@@ -1480,7 +1473,7 @@ async function inspectManagedArchiveFile(managedPath, ext) {
   };
 }
 
-ipcMain.handle('archive:import-managed', async (event, { filePath, fileName, buffer } = {}) => {
+registerHandle('archive:import-managed', async (event, { filePath, fileName, buffer } = {}) => {
   requireTrustedSender(event);
   let tempStaging = null;
   try {
@@ -1565,7 +1558,7 @@ ipcMain.handle('archive:import-managed', async (event, { filePath, fileName, buf
   }
 });
 
-ipcMain.handle('archive:list-entries', async (event, { storageId, folderPath = '', offset = 0, limit = 100 } = {}) => {
+registerHandle('archive:list-entries', async (event, { storageId, folderPath = '', offset = 0, limit = 100 } = {}) => {
   requireTrustedSender(event);
   try {
     const managedPath = getManagedArchivePath(storageId);
@@ -1586,7 +1579,7 @@ ipcMain.handle('archive:list-entries', async (event, { storageId, folderPath = '
   }
 });
 
-ipcMain.handle('archive:extract-entry-temp', async (event, { storageId, entryPath } = {}) => {
+registerHandle('archive:extract-entry-temp', async (event, { storageId, entryPath } = {}) => {
   requireTrustedSender(event);
   try {
     const managedPath = getManagedArchivePath(storageId);
@@ -1650,7 +1643,7 @@ ipcMain.handle('archive:extract-entry-temp', async (event, { storageId, entryPat
   }
 });
 
-ipcMain.handle('archive:read-temp-file', (event, tempPath) => {
+registerHandle('archive:read-temp-file', (event, tempPath) => {
   requireTrustedSender(event);
   const root = path.resolve(getArchiveTempDir());
   const resolved = path.resolve(String(tempPath || ''));
@@ -1661,12 +1654,12 @@ ipcMain.handle('archive:read-temp-file', (event, tempPath) => {
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
 });
 
-ipcMain.handle('archive:cleanup-temp', (event, tempPath) => {
+registerHandle('archive:cleanup-temp', (event, tempPath) => {
   requireTrustedSender(event);
   return cleanupArchiveTempPath(tempPath);
 });
 
-ipcMain.handle('archive:delete-managed', (event, storageId) => {
+registerHandle('archive:delete-managed', (event, storageId) => {
   requireTrustedSender(event);
   try {
     const managedPath = getManagedArchivePath(storageId);
@@ -1677,11 +1670,11 @@ ipcMain.handle('archive:delete-managed', (event, storageId) => {
   }
 });
 
-ipcMain.handle('fs:get-storage-path', (event) => {
+registerHandle('fs:get-storage-path', (event) => {
   requireTrustedSender(event);
   return getBooksStorageDir();
 });
-ipcMain.handle('app:get-version', (event) => {
+registerHandle('app:get-version', (event) => {
   requireTrustedSender(event);
   return app.getVersion();
 });
@@ -1782,7 +1775,7 @@ async function parseDesktopDictionaryPack(fileName, bytes) {
   return { id: `dict_${Date.now()}`, name: bookName.slice(0, 80), entryCount: count, entries };
 }
 
-ipcMain.handle('dictionary:lookup', async (event, rawWord) => {
+registerHandle('dictionary:lookup', async (event, rawWord) => {
   requireTrustedSender(event);
   if (typeof rawWord !== 'string' || rawWord.length > 120) return null;
   const word = normalizeDictKey(rawWord);
@@ -1810,13 +1803,13 @@ ipcMain.handle('dictionary:lookup', async (event, rawWord) => {
   };
 });
 
-ipcMain.handle('dictionary:list-packs', async (event) => {
+registerHandle('dictionary:list-packs', async (event) => {
   requireTrustedSender(event);
   const packs = await loadUserDictionaries();
   return packs.map(({ id, name, entryCount }) => ({ id, name, entryCount }));
 });
 
-ipcMain.handle('dictionary:import-pack', async (event) => {
+registerHandle('dictionary:import-pack', async (event) => {
   requireTrustedSender(event);
   const picked = await dialog.showOpenDialog(mainWindow, {
     title: 'Import Offline Dictionary Pack (.json or StarDict .zip)',
@@ -1833,7 +1826,7 @@ ipcMain.handle('dictionary:import-pack', async (event) => {
   return { id: pack.id, name: pack.name, entryCount: pack.entryCount };
 });
 
-ipcMain.handle('dictionary:remove-pack', async (event, id) => {
+registerHandle('dictionary:remove-pack', async (event, id) => {
   requireTrustedSender(event);
   const existing = await loadUserDictionaries();
   userDictionariesCache = existing.filter((p) => p.id !== id);
@@ -1841,12 +1834,12 @@ ipcMain.handle('dictionary:remove-pack', async (event, id) => {
   return userDictionariesCache.map(({ id: packId, name, entryCount }) => ({ id: packId, name, entryCount }));
 });
 
-ipcMain.handle('app:has-pending-file', (event) => {
+registerHandle('app:has-pending-file', (event) => {
   requireTrustedSender(event);
   return Boolean(pendingOpenFile);
 });
 
-ipcMain.handle('app:signal-renderer-ready', (event) => {
+registerHandle('app:signal-renderer-ready', (event) => {
   requireTrustedSender(event);
   isRendererReady = true;
   if (pendingOpenFiles.length > 0 && mainWindow) {
@@ -1866,7 +1859,7 @@ ipcMain.handle('app:signal-renderer-ready', (event) => {
   return true;
 });
 
-ipcMain.handle('app:get-pending-file', (event) => {
+registerHandle('app:get-pending-file', (event) => {
   requireTrustedSender(event);
   const file = pendingOpenFile || (pendingOpenFiles.length > 0 ? pendingOpenFiles[0] : null);
   pendingOpenFile = null;
@@ -1877,7 +1870,7 @@ ipcMain.handle('app:get-pending-file', (event) => {
   return null;
 });
 
-ipcMain.handle('app:get-pending-files', (event) => {
+registerHandle('app:get-pending-files', (event) => {
   requireTrustedSender(event);
   const files = [...pendingOpenFiles];
   pendingOpenFiles = [];
@@ -1886,13 +1879,13 @@ ipcMain.handle('app:get-pending-files', (event) => {
   return files;
 });
 
-ipcMain.handle('fs:revoke-pending-book', (event, filePath) => {
+registerHandle('fs:revoke-pending-book', (event, filePath) => {
   requireTrustedSender(event);
   if (filePath) revokeAuthorizedBookPath(filePath);
   return true;
 });
 
-ipcMain.handle('fs:read-book', (event, filePath) => {
+registerHandle('fs:read-book', (event, filePath) => {
   requireTrustedSender(event);
   const extension = typeof filePath === 'string' ? path.extname(filePath).slice(1).toLowerCase() : '';
   if (!OPENABLE_EXTENSIONS.includes(extension)) {
@@ -1936,7 +1929,7 @@ ipcMain.handle('fs:read-book', (event, filePath) => {
   };
 });
 
-ipcMain.handle('shell:open-external', async (event, rawUrl) => {
+registerHandle('shell:open-external', async (event, rawUrl) => {
   requireTrustedSender(event);
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
     return { success: false, error: 'Invalid URL' };
@@ -1953,7 +1946,7 @@ ipcMain.handle('shell:open-external', async (event, rawUrl) => {
   }
 });
 
-ipcMain.handle('system:open-default-apps', async (event) => {
+registerHandle('system:open-default-apps', async (event) => {
   requireTrustedSender(event);
   try {
     if (process.platform === 'win32') {
@@ -1967,7 +1960,7 @@ ipcMain.handle('system:open-default-apps', async (event) => {
   }
 });
 
-ipcMain.handle('fs:read-managed-book', (event, { storageId, fingerprint, fileSize } = {}) => {
+registerHandle('fs:read-managed-book', (event, { storageId, fingerprint, fileSize } = {}) => {
   requireTrustedSender(event);
   const managedPath = getStoragePath(storageId);
   if (!fs.existsSync(managedPath)) throw new Error('Managed book file is unavailable');
@@ -1977,7 +1970,7 @@ ipcMain.handle('fs:read-managed-book', (event, { storageId, fingerprint, fileSiz
   return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
 });
 
-ipcMain.handle('fs:list-managed-books', (event) => {
+registerHandle('fs:list-managed-books', (event) => {
   requireTrustedSender(event);
   return fs.readdirSync(getBooksStorageDir(), { withFileTypes: true })
     .filter(entry => entry.isFile() && isStorageId(entry.name))
@@ -2003,7 +1996,7 @@ function streamFileFingerprint(filePath) {
   });
 }
 
-ipcMain.handle('fs:inspect-managed-book', async (event, { storageId } = {}) => {
+registerHandle('fs:inspect-managed-book', async (event, { storageId } = {}) => {
   requireTrustedSender(event);
   const managedPath = getStoragePath(storageId);
   try {
@@ -2029,7 +2022,7 @@ ipcMain.handle('fs:inspect-managed-book', async (event, { storageId } = {}) => {
  * Re-checked authoritatively so a bug or stale renderer state can never
  * delete a live managed file.
  */
-ipcMain.handle('fs:delete-orphan-files', async (event, { storageIds, referencedIds } = {}) => {
+registerHandle('fs:delete-orphan-files', async (event, { storageIds, referencedIds } = {}) => {
   requireTrustedSender(event);
   const referenced = new Set((Array.isArray(referencedIds) ? referencedIds : []).filter(id => isStorageId(id)));
 
@@ -2093,7 +2086,7 @@ ipcMain.handle('fs:delete-orphan-files', async (event, { storageIds, referencedI
   return { removed, skipped };
 });
 
-ipcMain.handle('window:toggle-fullscreen', (event) => {
+registerHandle('window:toggle-fullscreen', (event) => {
   requireTrustedSender(event);
   if (!mainWindow) return false;
   const next = !mainWindow.isFullScreen();
@@ -2101,22 +2094,22 @@ ipcMain.handle('window:toggle-fullscreen', (event) => {
   return next;
 });
 
-ipcMain.handle('window:is-fullscreen', (event) => {
+registerHandle('window:is-fullscreen', (event) => {
   requireTrustedSender(event);
   return Boolean(mainWindow?.isFullScreen());
 });
 
-ipcMain.handle('window:is-maximized', (event) => {
+registerHandle('window:is-maximized', (event) => {
   requireTrustedSender(event);
   return Boolean(mainWindow?.isMaximized());
 });
 
 // Window controls
-ipcMain.on('window:minimize', (event) => {
+registerOn('window:minimize', (event) => {
   requireTrustedSender(event);
   mainWindow?.minimize();
 });
-ipcMain.on('window:maximize', (event) => {
+registerOn('window:maximize', (event) => {
   requireTrustedSender(event);
   if (!mainWindow) return;
   if (mainWindow.isMaximized()) {
@@ -2125,7 +2118,7 @@ ipcMain.on('window:maximize', (event) => {
     mainWindow.maximize();
   }
 });
-ipcMain.on('window:close', (event) => {
+registerOn('window:close', (event) => {
   requireTrustedSender(event);
   mainWindow?.close();
 });
@@ -2170,62 +2163,90 @@ function ensureWindowsRegistryAssociation() {
   }
 }
 
-// Application Lifecycle
-app.whenReady().then(() => {
-  if (session?.defaultSession) {
-    session.defaultSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
-      let protocol = '';
-      let hostname = '';
-      try {
-        const url = new URL(details.url);
-        protocol = url.protocol.toLowerCase();
-        hostname = url.hostname.toLowerCase();
-      } catch { }
-      const localWebOrigin = ['http:', 'https:'].includes(protocol) &&
-        ['localhost', '127.0.0.1', '[::1]', '::1'].includes(hostname);
-      callback({ cancel: !['file:', 'data:', 'blob:', 'about:'].includes(protocol) && !localWebOrigin });
-    });
-    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-      const responseHeaders = { ...(details.responseHeaders || {}) };
-      responseHeaders['Content-Security-Policy'] = [
-        "default-src 'self' data: blob:; script-src 'self' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; frame-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self' blob: data:; form-action 'none'"
-      ];
-      callback({ responseHeaders });
+// Application Lifecycle — must only be wired for the primary single-instance owner.
+function registerPrimaryLifecycle() {
+  captureColdLaunchFiles(process.argv);
+  registerIpcHandlers();
+
+  if (app?.on) {
+    app.on('second-instance', (event, argv) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      } else {
+        createWindow();
+      }
+      const filePaths = extractBookArgs(argv);
+      if (filePaths.length > 0) {
+        dispatchOpenFiles(filePaths);
+      }
     });
   }
 
-  if (session?.defaultSession) {
-    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
-      callback(false);
-    });
-    session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
-      return false;
-    });
-  }
+  app.whenReady().then(() => {
+    if (session?.defaultSession) {
+      session.defaultSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
+        let protocol = '';
+        let hostname = '';
+        try {
+          const url = new URL(details.url);
+          protocol = url.protocol.toLowerCase();
+          hostname = url.hostname.toLowerCase();
+        } catch { }
+        const localWebOrigin = ['http:', 'https:'].includes(protocol) &&
+          ['localhost', '127.0.0.1', '[::1]', '::1'].includes(hostname);
+        callback({ cancel: !['file:', 'data:', 'blob:', 'about:'].includes(protocol) && !localWebOrigin });
+      });
+      session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+        const responseHeaders = { ...(details.responseHeaders || {}) };
+        responseHeaders['Content-Security-Policy'] = [
+          "default-src 'self' data: blob:; script-src 'self' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; frame-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self' blob: data:; form-action 'none'"
+        ];
+        callback({ responseHeaders });
+      });
+    }
 
-  cleanupAllArchiveTemps();
-  createWindow();
-  ensureWindowsRegistryAssociation();
+    if (session?.defaultSession) {
+      session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+        callback(false);
+      });
+      session.defaultSession.setPermissionCheckHandler(() => false);
+    }
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+    cleanupAllArchiveTemps();
+    createWindow();
+    ensureWindowsRegistryAssociation();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      }
+    });
+  });
+
+  app.on('before-quit', () => {
+    cleanupAllArchiveTemps();
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
     }
   });
-});
+}
 
-app.on('before-quit', () => {
-  cleanupAllArchiveTemps();
-});
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
-});
+if (!gotTheLock) {
+  app?.quit?.();
+} else {
+  registerPrimaryLifecycle();
+}
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
+    gotTheLock,
+    registerIpcHandlers,
+    registerPrimaryLifecycle,
     EXPECTED_SHELL_PATH,
     EXPECTED_SHELL_URL,
     isExpectedShellUrl,

@@ -193,3 +193,36 @@ test('1.2: 2000-file folder session import remains readable past 5-minute TTL an
     mainModule._clearAuthorizedPaths();
   }
 });
+
+test('1.4: hasTraversalSegment & normalizeArchiveEntryPath allow dotted filenames and reject traversal/absolute/NUL', async () => {
+  const { hasTraversalSegment, normalizeArchiveEntryPath } = mainModule.ArchiveIndex;
+  const accepted = [
+    'Chapter 1... The Start.xhtml',
+    'a/Title....epub',
+    'OEBPS/ch..1.xhtml'
+  ];
+  for (const name of accepted) {
+    assert.equal(hasTraversalSegment(name), false, `${name} must be accepted`);
+    assert.equal(normalizeArchiveEntryPath(name), name, `normalizeArchiveEntryPath must agree on ${name}`);
+  }
+
+  const rejected = ['../x', 'a/../b', 'a\\..\\b', '/abs', 'C:\\x', 'bad\0file.epub'];
+  for (const name of rejected) {
+    assert.equal(hasTraversalSegment(name), true, `${name} must be rejected`);
+    assert.equal(normalizeArchiveEntryPath(name), null, `normalizeArchiveEntryPath must reject ${name}`);
+  }
+
+  // End-to-end ZIP inspect/extract/validateZipSafety accepts dotted names and rejects traversal
+  const zip = new JSZip();
+  zip.file('OEBPS/ch..1.xhtml', '<p>hi</p>');
+  zip.file('Chapter 1... The Start.xhtml', '<p>start</p>');
+  zip.file('a/Title....epub', 'fake epub');
+  await assert.doesNotReject(async () => mainModule.validateZipSafety(zip));
+
+  const buf = await zip.generateAsync({ type: 'nodebuffer' });
+  const books = await mainModule.inspectArchiveBuffer(buf, 'dots.zip');
+  assert.deepEqual(books.map((b) => b.path), ['a/Title....epub']);
+  const extracted = await mainModule.extractArchiveBuffer(buf, null, 'dots.zip');
+  assert.equal(extracted.length, 1);
+  assert.equal(extracted[0].path, 'a/Title....epub');
+});

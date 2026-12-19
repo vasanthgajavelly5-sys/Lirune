@@ -19,16 +19,23 @@ const EOCD_SIG = 0x06054b50;
 const CD_SIG = 0x02014b50;
 const LFH_SIG = 0x04034b50;
 
+/** Return true if an archive entry path contains '..' segments, absolute prefixes, drive letters, or NUL bytes. */
+function hasTraversalSegment(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath) return true;
+  if (rawPath.includes('\0') || /^[a-zA-Z]:/.test(rawPath)) return true;
+  const slashNorm = rawPath.replace(/\\/g, '/').trim();
+  if (!slashNorm || slashNorm.startsWith('/')) return true;
+  const parts = slashNorm.split('/');
+  return parts.some(seg => seg === '..');
+}
+
 /** Normalize an internal archive path and return null when path traversal or absolute paths are present. */
 function normalizeArchiveEntryPath(rawPath) {
-  if (typeof rawPath !== 'string' || !rawPath) return null;
-  if (rawPath.includes('\0') || /^[a-zA-Z]:/.test(rawPath)) return null;
+  if (hasTraversalSegment(rawPath)) return null;
   const slashNorm = rawPath.replace(/\\/g, '/').trim();
-  if (!slashNorm || slashNorm.startsWith('/')) return null;
   const parts = slashNorm.replace(/\/+$/, '').split('/');
-  if (parts.some(seg => seg === '..' || seg === '.' || seg === '')) {
-    if (parts.length === 1 && parts[0] === '') return null;
-    if (parts.some(seg => seg === '..' || seg === '.')) return null;
+  if (parts.some(seg => seg === '..' || seg === '.')) {
+    return null;
   }
   const clean = parts.filter(Boolean).join('/');
   return clean || null;
@@ -355,6 +362,7 @@ module.exports = {
   ARCHIVE_CONTAINER_EXTS,
   BOOK_CONTAINER_EXTS,
   BLOCKED_PACKAGE_EXTS,
+  hasTraversalSegment,
   normalizeArchiveEntryPath,
   isNoiseArchivePath,
   assertNotDisguisedPackage,

@@ -737,8 +737,8 @@ function validateZipSafety(zip) {
   let totalBytes = 0;
   for (const entry of entries) {
     const name = entry.name;
-    // Zip Slip / path traversal check
-    if (name.includes('..') || name.startsWith('/') || name.startsWith('\\') || name.includes('\0')) {
+    // Zip Slip / path traversal check (per-segment so 'Title....epub' or 'ch..1.xhtml' stays allowed)
+    if (ArchiveIndex.hasTraversalSegment(name)) {
       throw new Error('Archive contains potentially dangerous file path');
     }
     const uncompressedSize = entry._data ? (entry._data.uncompressedSize || 0) : 0;
@@ -980,7 +980,7 @@ registerHandle('archive:extract-rar', async (event, arrayBuffer) => {
 
         const rawName = entry.getPathname?.() || '';
         // Validate against path traversal
-        if (rawName.includes('..') || path.isAbsolute(rawName) || /^[a-zA-Z]:/.test(rawName)) {
+        if (ArchiveIndex.hasTraversalSegment(rawName)) {
           entry.skipData?.();
           continue;
         }
@@ -1083,9 +1083,9 @@ async function inspectArchiveBuffer(buffer, archiveName = '') {
       const books = [];
       for (const [relPath, entry] of Object.entries(zip.files)) {
         if (entry.dir) continue;
+        if (ArchiveIndex.hasTraversalSegment(relPath)) continue;
         const normalized = relPath.replace(/\\/g, '/');
         if (normalized.startsWith('__MACOSX/') || normalized.includes('/.') || normalized.startsWith('.')) continue;
-        if (normalized.includes('..') || path.isAbsolute(normalized) || /^[a-zA-Z]:/.test(normalized)) continue;
         const entryExt = (path.extname(normalized) || '').slice(1).toLowerCase();
         if (SUPPORTED_EXTENSIONS.includes(entryExt)) {
           books.push({
@@ -1123,12 +1123,12 @@ async function inspectArchiveBuffer(buffer, archiveName = '') {
         continue;
       }
       const relPath = entry.getPathname?.() || '';
-      const normalized = relPath.replace(/\\/g, '/');
-      if (!normalized || normalized.startsWith('__MACOSX/') || normalized.includes('/.') || normalized.startsWith('.')) {
+      if (ArchiveIndex.hasTraversalSegment(relPath)) {
         entry.skipData?.();
         continue;
       }
-      if (normalized.includes('..') || path.isAbsolute(normalized) || /^[a-zA-Z]:/.test(normalized)) {
+      const normalized = relPath.replace(/\\/g, '/');
+      if (!normalized || normalized.startsWith('__MACOSX/') || normalized.includes('/.') || normalized.startsWith('.')) {
         entry.skipData?.();
         continue;
       }
@@ -1171,9 +1171,9 @@ async function extractArchiveBuffer(buffer, selectedPaths = null, archiveName = 
       for (const [relPath, entry] of Object.entries(zip.files)) {
         if (filterSet && !filterSet.has(relPath)) continue;
         if (entry.dir) continue;
+        if (ArchiveIndex.hasTraversalSegment(relPath)) continue;
         const normalized = relPath.replace(/\\/g, '/');
         if (normalized.startsWith('__MACOSX/') || normalized.includes('/.') || normalized.startsWith('.')) continue;
-        if (normalized.includes('..') || path.isAbsolute(normalized) || /^[a-zA-Z]:/.test(normalized)) continue;
         const entryExt = (path.extname(normalized) || '').slice(1).toLowerCase();
         if (!SUPPORTED_EXTENSIONS.includes(entryExt)) continue;
 
@@ -1225,12 +1225,12 @@ async function extractArchiveBuffer(buffer, selectedPaths = null, archiveName = 
         entry.skipData?.();
         continue;
       }
-      const normalized = relPath.replace(/\\/g, '/');
-      if (!normalized || normalized.startsWith('__MACOSX/') || normalized.includes('/.') || normalized.startsWith('.')) {
+      if (ArchiveIndex.hasTraversalSegment(relPath)) {
         entry.skipData?.();
         continue;
       }
-      if (normalized.includes('..') || path.isAbsolute(normalized) || /^[a-zA-Z]:/.test(normalized)) {
+      const normalized = relPath.replace(/\\/g, '/');
+      if (!normalized || normalized.startsWith('__MACOSX/') || normalized.includes('/.') || normalized.startsWith('.')) {
         entry.skipData?.();
         continue;
       }

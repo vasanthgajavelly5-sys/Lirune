@@ -55,30 +55,80 @@ let dictionaryPromise = null;
 let userDictionariesCache = null;
 let pendingOpenFile = null;
 let isRendererReady = false;
+let nowFn = () => Date.now();
 const pendingBookReadPaths = new Map();
 const PENDING_PATH_TTL_MS = 5 * 60 * 1000;
+const MAX_AUTHORIZED_PATHS = 4096;
 
 function normalizePath(p) {
   if (typeof p !== 'string' || !p) return '';
   return path.resolve(p).toLowerCase();
 }
 
-function authorizeBookPath(p) {
+function getAuthEntryTimestamp(entry) {
+  if (typeof entry === 'number') return entry;
+  return entry && typeof entry.timestamp === 'number' ? entry.timestamp : 0;
+}
+
+function pruneExpiredAuthorizations(now = nowFn()) {
+  for (const [k, entry] of pendingBookReadPaths) {
+    if (entry && entry.session) continue;
+    if (now - getAuthEntryTimestamp(entry) > PENDING_PATH_TTL_MS) {
+      pendingBookReadPaths.delete(k);
+    }
+  }
+}
+
+function authorizeBookPath(p, options = {}) {
   const canonical = normalizePath(p);
   if (!canonical) return;
-  const now = Date.now();
-  for (const [k, time] of pendingBookReadPaths) {
-    if (now - time > PENDING_PATH_TTL_MS) pendingBookReadPaths.delete(k);
+  const now = nowFn();
+  pruneExpiredAuthorizations(now);
+  const existing = pendingBookReadPaths.get(canonical);
+  const sessionScoped = Boolean(options?.session ?? (existing && typeof existing === 'object' && existing.session));
+  if (pendingBookReadPaths.has(canonical)) {
+    pendingBookReadPaths.delete(canonical);
   }
-  pendingBookReadPaths.set(canonical, now);
+  while (pendingBookReadPaths.size >= MAX_AUTHORIZED_PATHS) {
+    const oldestKey = pendingBookReadPaths.keys().next().value;
+    if (oldestKey === undefined) break;
+    pendingBookReadPaths.delete(oldestKey);
+  }
+  pendingBookReadPaths.set(canonical, { timestamp: now, session: sessionScoped });
+}
+
+function isBookPathAuthorized(p) {
+  const canonical = normalizePath(p);
+  if (!canonical || !pendingBookReadPaths.has(canonical)) return false;
+  const entry = pendingBookReadPaths.get(canonical);
+  const now = nowFn();
+  if (!entry?.session && now - getAuthEntryTimestamp(entry) > PENDING_PATH_TTL_MS) {
+    pendingBookReadPaths.delete(canonical);
+    return false;
+  }
+  return true;
+}
+
+function touchAuthorizedBookPath(p) {
+  const canonical = normalizePath(p);
+  if (!canonical || !pendingBookReadPaths.has(canonical)) return false;
+  const entry = pendingBookReadPaths.get(canonical);
+  const now = nowFn();
+  if (!entry?.session && now - getAuthEntryTimestamp(entry) > PENDING_PATH_TTL_MS) {
+    pendingBookReadPaths.delete(canonical);
+    return false;
+  }
+  pendingBookReadPaths.delete(canonical);
+  pendingBookReadPaths.set(canonical, { timestamp: now, session: Boolean(entry?.session) });
+  return true;
 }
 
 function consumeAuthorizedBookPath(p) {
   const canonical = normalizePath(p);
   if (!canonical || !pendingBookReadPaths.has(canonical)) return false;
-  const timestamp = pendingBookReadPaths.get(canonical);
+  const entry = pendingBookReadPaths.get(canonical);
   pendingBookReadPaths.delete(canonical);
-  if (Date.now() - timestamp > PENDING_PATH_TTL_MS) {
+  if (!entry?.session && nowFn() - getAuthEntryTimestamp(entry) > PENDING_PATH_TTL_MS) {
     return false;
   }
   return true;
@@ -1221,6 +1271,9 @@ ipcMain.handle('archive:inspect', async (event, filePathOrDescriptor) => {
 
     if (filePath) {
       const resolved = path.resolve(filePath);
+      if (!isBookPathAuthorized(resolved)) {
+        return { success: false, error: 'Archive file was not authorized for access' };
+      }
       let fd;
       try {
         fd = fs.openSync(resolved, 'r');
@@ -1231,7 +1284,6 @@ ipcMain.handle('archive:inspect', async (event, filePathOrDescriptor) => {
         if (stats.size > MAX_BOOK_FILE_SIZE) {
           return { success: false, error: `Archive exceeds maximum supported size (${MAX_BOOK_FILE_SIZE / 1024 / 1024}MB)` };
         }
-        authorizeBookPath(resolved);
         fileBuffer = fs.readFileSync(fd);
       } catch (err) {
         return { success: false, error: err.code === 'ENOENT' ? 'Archive file does not exist' : (err.message || 'Failed to read archive') };
@@ -1270,6 +1322,9 @@ ipcMain.handle('archive:extract', async (event, { filePath, buffer, selectedPath
     let resolvedName = archiveName;
     if (filePath) {
       const resolved = path.resolve(filePath);
+      if (!isBookPathAuthorized(resolved)) {
+        return { success: false, error: 'Archive file was not authorized for access' };
+      }
       let fd;
       try {
         fd = fs.openSync(resolved, 'r');
@@ -1280,7 +1335,6 @@ ipcMain.handle('archive:extract', async (event, { filePath, buffer, selectedPath
         if (stats.size > MAX_BOOK_FILE_SIZE) {
           return { success: false, error: 'Archive exceeds maximum supported size' };
         }
-        authorizeBookPath(resolved);
         fileBuffer = fs.readFileSync(fd);
         if (!resolvedName) resolvedName = path.basename(resolved);
       } catch (err) {
@@ -1430,11 +1484,8 @@ ipcMain.handle('archive:import-managed', async (event, { filePath, fileName, buf
     let sourceForCopy = null;
 
     if (resolvedInput) {
-      if (!consumeAuthorizedBookPath(resolvedInput)) {
-        // Re-check existence cleanly only if path was authorized or dropped via dialog
-        if (!fs.existsSync(resolvedInput) || !fs.statSync(resolvedInput).isFile()) {
-          throw new Error('Archive file does not exist.');
-        }
+      if (!isBookPathAuthorized(resolvedInput)) {
+        throw new Error('Archive file was not authorized for access.');
       }
       const stat = fs.statSync(resolvedInput);
       size = stat.size;
@@ -2171,8 +2222,13 @@ if (typeof module !== 'undefined' && module.exports) {
     validateEpubBuffer,
     validateZipSafety,
     authorizeBookPath,
+    isBookPathAuthorized,
+    touchAuthorizedBookPath,
     consumeAuthorizedBookPath,
     revokeAuthorizedBookPath,
+    _setClock: (fn) => { nowFn = typeof fn === 'function' ? fn : () => Date.now(); },
+    _clearAuthorizedPaths: () => { pendingBookReadPaths.clear(); },
+    MAX_AUTHORIZED_PATHS,
     isTrustedSender,
     SUPPORTED_EXTENSIONS,
     OPENABLE_EXTENSIONS,

@@ -123,6 +123,16 @@ function touchAuthorizedBookPath(p) {
   return true;
 }
 
+function finalizeAuthorizedBookRead(p) {
+  const canonical = normalizePath(p);
+  if (!canonical || !pendingBookReadPaths.has(canonical)) return false;
+  const entry = pendingBookReadPaths.get(canonical);
+  if (entry?.session) {
+    return touchAuthorizedBookPath(canonical);
+  }
+  return consumeAuthorizedBookPath(canonical);
+}
+
 function consumeAuthorizedBookPath(p) {
   const canonical = normalizePath(p);
   if (!canonical || !pendingBookReadPaths.has(canonical)) return false;
@@ -580,7 +590,7 @@ ipcMain.handle('dialog:open-files', async (event) => {
     try {
       const resolved = path.resolve(filePath);
       if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
-        authorizeBookPath(resolved);
+        authorizeBookPath(resolved, { session: true });
         descriptors.push({
           name: path.basename(resolved),
           path: resolved,
@@ -632,7 +642,7 @@ ipcMain.handle('dialog:open-direct-file', async (event) => {
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
     return { canceled: true, file: null };
   }
-  authorizeBookPath(resolved);
+  authorizeBookPath(resolved, { session: true });
   return {
     canceled: false,
     file: { name: path.basename(resolved), path: resolved, size: fs.statSync(resolved).size }
@@ -705,7 +715,7 @@ ipcMain.handle('dialog:open-folder', async (event) => {
           if (SUPPORTED_EXTENSIONS.includes(ext) || ARCHIVE_EXTENSIONS.includes(ext)) {
             try {
               const resolved = path.resolve(full);
-              authorizeBookPath(resolved);
+              authorizeBookPath(resolved, { session: true });
               const stats = await fs.promises.stat(resolved);
               descriptors.push({
                 name: entry.name,
@@ -1285,6 +1295,7 @@ ipcMain.handle('archive:inspect', async (event, filePathOrDescriptor) => {
           return { success: false, error: `Archive exceeds maximum supported size (${MAX_BOOK_FILE_SIZE / 1024 / 1024}MB)` };
         }
         fileBuffer = fs.readFileSync(fd);
+        touchAuthorizedBookPath(resolved);
       } catch (err) {
         return { success: false, error: err.code === 'ENOENT' ? 'Archive file does not exist' : (err.message || 'Failed to read archive') };
       } finally {
@@ -1336,6 +1347,7 @@ ipcMain.handle('archive:extract', async (event, { filePath, buffer, selectedPath
           return { success: false, error: 'Archive exceeds maximum supported size' };
         }
         fileBuffer = fs.readFileSync(fd);
+        touchAuthorizedBookPath(resolved);
         if (!resolvedName) resolvedName = path.basename(resolved);
       } catch (err) {
         return { success: false, error: err.code === 'ENOENT' ? 'Archive file does not exist' : (err.message || 'Failed to read archive') };
@@ -1377,7 +1389,7 @@ ipcMain.handle('dialog:open-archive', async (event) => {
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
     return { canceled: true, file: null };
   }
-  authorizeBookPath(resolved);
+  authorizeBookPath(resolved, { session: true });
   return {
     canceled: false,
     file: {
@@ -1888,7 +1900,7 @@ ipcMain.handle('fs:read-book', (event, filePath) => {
   }
 
   const resolvedPath = path.resolve(filePath);
-  if (!consumeAuthorizedBookPath(resolvedPath)) {
+  if (!isBookPathAuthorized(resolvedPath)) {
     throw new Error('This file was not opened by the operating system');
   }
   let fd;
@@ -1913,6 +1925,8 @@ ipcMain.handle('fs:read-book', (event, filePath) => {
       try { fs.closeSync(fd); } catch { }
     }
   }
+
+  finalizeAuthorizedBookRead(resolvedPath);
 
   return {
     name: path.basename(resolvedPath),

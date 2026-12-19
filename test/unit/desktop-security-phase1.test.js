@@ -143,3 +143,53 @@ test('1.1: Dialog-authorized paths succeed across archive:inspect, archive:extra
   assert.equal(readRes.name, 'chosen.txt');
   assert.equal(Buffer.from(readRes.data).toString('utf8'), 'Chosen book text');
 });
+
+test('1.2: Failed fs:read-book does not consume authorization so retry succeeds', () => {
+  mainModule._clearAuthorizedPaths();
+  const retryBook = path.join(tempRoot, 'retry-later.txt');
+  if (fs.existsSync(retryBook)) fs.unlinkSync(retryBook);
+
+  mainModule.authorizeBookPath(retryBook);
+  assert.throws(
+    () => registeredHandlers.get('fs:read-book')(trustedEvent, retryBook),
+    /file does not exist/i
+  );
+  assert.equal(mainModule.isBookPathAuthorized(retryBook), true, 'Failed read must not consume authorization');
+
+  fs.writeFileSync(retryBook, 'recovered content');
+  const ok = registeredHandlers.get('fs:read-book')(trustedEvent, retryBook);
+  assert.equal(Buffer.from(ok.data).toString('utf8'), 'recovered content');
+});
+
+test('1.2: 2000-file folder session import remains readable past 5-minute TTL and map evicts oldest above cap', () => {
+  let fakeNow = 1_000_000;
+  mainModule._setClock(() => fakeNow);
+  mainModule._clearAuthorizedPaths();
+  try {
+    const firstFile = path.join(tempRoot, 'folder-book-0.txt');
+    const lastFile = path.join(tempRoot, 'folder-book-1999.txt');
+    fs.writeFileSync(lastFile, '2000th book body');
+
+    for (let i = 0; i < 2000; i++) {
+      mainModule.authorizeBookPath(path.join(tempRoot, `folder-book-${i}.txt`), { session: true });
+    }
+    assert.equal(mainModule.isBookPathAuthorized(firstFile), true);
+    assert.equal(mainModule.isBookPathAuthorized(lastFile), true);
+
+    // Advance fake clock well beyond 5-minute TTL (15 minutes)
+    fakeNow += 15 * 60 * 1000;
+    const readLast = registeredHandlers.get('fs:read-book')(trustedEvent, lastFile);
+    assert.equal(Buffer.from(readLast.data).toString('utf8'), '2000th book body');
+
+    // Fill beyond MAX_AUTHORIZED_PATHS to confirm oldest entries are evicted
+    const cap = mainModule.MAX_AUTHORIZED_PATHS;
+    for (let i = 0; i < cap; i++) {
+      mainModule.authorizeBookPath(path.join(tempRoot, `cap-book-${i}.txt`), { session: true });
+    }
+    assert.equal(mainModule.isBookPathAuthorized(firstFile), false, 'Oldest entries must be evicted past cap');
+    assert.equal(mainModule.isBookPathAuthorized(path.join(tempRoot, `cap-book-${cap - 1}.txt`)), true);
+  } finally {
+    mainModule._setClock(null);
+    mainModule._clearAuthorizedPaths();
+  }
+});

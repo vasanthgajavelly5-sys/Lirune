@@ -60,7 +60,9 @@ let pendingOpenFile = null;
 let isRendererReady = false;
 let nowFn = () => Date.now();
 const pendingBookReadPaths = new Map();
+const pendingSignedPdfSaves = new Map();
 const PENDING_PATH_TTL_MS = 5 * 60 * 1000;
+const SIGNED_PDF_SAVE_TTL_MS = 5 * 60 * 1000;
 const MAX_AUTHORIZED_PATHS = 4096;
 
 function normalizePath(p) {
@@ -150,6 +152,39 @@ function consumeAuthorizedBookPath(p) {
 function revokeAuthorizedBookPath(p) {
   const canonical = normalizePath(p);
   if (canonical) pendingBookReadPaths.delete(canonical);
+}
+
+function authorizeSignedPdfSave(senderId, filePath) {
+  const key = senderId ?? 0;
+  const resolved = path.resolve(filePath);
+  const now = nowFn();
+  for (const [k, entry] of pendingSignedPdfSaves) {
+    if (now - entry.timestamp > SIGNED_PDF_SAVE_TTL_MS) pendingSignedPdfSaves.delete(k);
+  }
+  while (pendingSignedPdfSaves.size >= 64) {
+    const oldest = pendingSignedPdfSaves.keys().next().value;
+    if (oldest === undefined) break;
+    pendingSignedPdfSaves.delete(oldest);
+  }
+  pendingSignedPdfSaves.set(key, { filePath: resolved, timestamp: now });
+  return resolved;
+}
+
+function consumeSignedPdfSave(senderId, targetPath) {
+  const key = senderId ?? 0;
+  const entry = pendingSignedPdfSaves.get(key);
+  pendingSignedPdfSaves.delete(key);
+  if (!entry) return false;
+  if (nowFn() - entry.timestamp > SIGNED_PDF_SAVE_TTL_MS) return false;
+  return normalizePath(targetPath) === normalizePath(entry.filePath);
+}
+
+function toValidPdfBuffer(input) {
+  if (!input) return null;
+  if (Buffer.isBuffer(input)) return input;
+  if (input instanceof ArrayBuffer) return Buffer.from(input);
+  if (ArrayBuffer.isView(input)) return Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+  return null;
 }
 
 // Single instance lock — checked at startup, side effects run only when lock is acquired.
@@ -604,7 +639,11 @@ registerHandle('dialog:open-files', async (event) => {
 
 registerHandle('dialog:save-signed-pdf', async (event, defaultName) => {
   requireTrustedSender(event);
-  if (!mainWindow) return { canceled: true, filePath: null };
+  const senderId = event.sender?.id ?? 0;
+  if (!mainWindow) {
+    pendingSignedPdfSaves.delete(senderId);
+    return { canceled: true, filePath: null };
+  }
   const safeName = typeof defaultName === 'string' && /^[^<>:"/\\|?*\x00-\x1F]+\.pdf$/i.test(defaultName)
     ? defaultName
     : 'document-signed.pdf';
@@ -613,8 +652,12 @@ registerHandle('dialog:save-signed-pdf', async (event, defaultName) => {
     defaultPath: path.join(app.getPath('documents'), safeName),
     filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
   });
-  if (result.canceled || !result.filePath) return { canceled: true, filePath: null };
-  return { canceled: false, filePath: path.resolve(result.filePath) };
+  if (result.canceled || !result.filePath) {
+    pendingSignedPdfSaves.delete(senderId);
+    return { canceled: true, filePath: null };
+  }
+  const resolved = authorizeSignedPdfSave(senderId, result.filePath);
+  return { canceled: false, filePath: resolved };
 });
 
 registerHandle('dialog:open-direct-file', async (event) => {
@@ -648,10 +691,16 @@ registerHandle('dialog:open-direct-file', async (event) => {
 registerHandle('fs:write-signed-pdf', async (event, payload) => {
   requireTrustedSender(event);
   const { filePath, buffer, sourcePath } = payload || {};
-  if (typeof filePath !== 'string' || !buffer || !Buffer.isBuffer(Buffer.from(buffer))) {
+  const senderId = event.sender?.id ?? 0;
+  const pdfBuf = toValidPdfBuffer(buffer);
+  if (typeof filePath !== 'string' || !filePath || !pdfBuf || pdfBuf.length === 0 || pdfBuf.length > MAX_BOOK_FILE_SIZE) {
+    pendingSignedPdfSaves.delete(senderId);
     return { success: false, error: 'Invalid signed PDF data' };
   }
   const resolved = path.resolve(filePath);
+  if (!consumeSignedPdfSave(senderId, resolved)) {
+    return { success: false, error: 'Destination path was not chosen in the save dialog' };
+  }
   if (path.extname(resolved).toLowerCase() !== '.pdf') {
     return { success: false, error: 'The destination must be a PDF file' };
   }
@@ -659,7 +708,7 @@ registerHandle('fs:write-signed-pdf', async (event, payload) => {
     return { success: false, error: 'Choose a new filename so the original PDF stays intact' };
   }
   try {
-    await fs.promises.writeFile(resolved, Buffer.from(buffer));
+    await fs.promises.writeFile(resolved, pdfBuf);
     return { success: true, filePath: resolved };
   } catch (err) {
     return { success: false, error: err.message || 'Could not save the signed PDF' };
@@ -2301,7 +2350,11 @@ if (typeof module !== 'undefined' && module.exports) {
     consumeAuthorizedBookPath,
     revokeAuthorizedBookPath,
     _setClock: (fn) => { nowFn = typeof fn === 'function' ? fn : () => Date.now(); },
-    _clearAuthorizedPaths: () => { pendingBookReadPaths.clear(); },
+    _clearAuthorizedPaths: () => {
+      pendingBookReadPaths.clear();
+      pendingSignedPdfSaves.clear();
+    },
+    authorizeSignedPdfSave,
     MAX_AUTHORIZED_PATHS,
     isTrustedSender,
     SUPPORTED_EXTENSIONS,

@@ -8,6 +8,7 @@ const JSZip = require('jszip');
 const registeredHandlers = new Map();
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lirune-phase1-sec-'));
 let fakeDialogPaths = [];
+let fakeSavePath = null;
 
 const mockElectron = {
   app: {
@@ -16,9 +17,10 @@ const mockElectron = {
     on: () => {},
     quit: () => {},
     getPath: (name) => path.join(tempRoot, name),
-    whenReady: () => new Promise(() => {})
+    whenReady: () => Promise.resolve()
   },
   BrowserWindow: class {
+    static getAllWindows() { return []; }
     constructor() {
       this.webContents = { on: () => {}, setWindowOpenHandler: () => {}, send: () => {} };
     }
@@ -36,7 +38,9 @@ const mockElectron = {
       canceled: fakeDialogPaths.length === 0,
       filePaths: fakeDialogPaths
     }),
-    showSaveDialog: async () => ({ canceled: true, filePath: null })
+    showSaveDialog: async () => (fakeSavePath
+      ? { canceled: false, filePath: fakeSavePath }
+      : { canceled: true, filePath: null })
   },
   shell: { openExternal: () => {} },
   ipcMain: {
@@ -302,4 +306,69 @@ test('1.6: heif:decode rejects huge dimensions above 100MP before allocating RGB
     if (origLibheif) require.cache[libheifPath] = origLibheif;
     else delete require.cache[libheifPath];
   }
+});
+
+test('1.7: fs:write-signed-pdf enforces single-use sender-bound save dialog path, type, size, and source-preservation', async () => {
+  await new Promise((r) => setTimeout(r, 20));
+  const outPdf = path.join(tempRoot, 'doc-signed.pdf');
+  const otherPdf = path.join(tempRoot, 'arbitrary.pdf');
+  const pdfBytes = new Uint8Array(Buffer.from('%PDF-1.4\n%%EOF\n'));
+
+  // Reject arbitrary path without dialog
+  const noDialogRes = await registeredHandlers.get('fs:write-signed-pdf')(trustedEvent, {
+    filePath: otherPdf,
+    buffer: pdfBytes,
+    sourcePath: ''
+  });
+  assert.equal(noDialogRes.success, false);
+  assert.equal(fs.existsSync(otherPdf), false);
+
+  // Dialog returns outPdf for sender 1
+  fakeSavePath = outPdf;
+  const dlgRes = await registeredHandlers.get('dialog:save-signed-pdf')(trustedEvent, 'doc-signed.pdf');
+  assert.equal(dlgRes.canceled, false);
+  assert.equal(dlgRes.filePath, outPdf);
+
+  // Wrong sender is rejected
+  const wrongSender = { senderFrame: { url: mainModule.EXPECTED_SHELL_URL }, sender: { id: 99 } };
+  const wrongSenderRes = await registeredHandlers.get('fs:write-signed-pdf')(wrongSender, {
+    filePath: outPdf,
+    buffer: pdfBytes,
+  });
+  assert.equal(wrongSenderRes.success, false);
+
+  // Non-ArrayBuffer/TypedArray rejected
+  const badTypeRes = await registeredHandlers.get('fs:write-signed-pdf')(trustedEvent, {
+    filePath: outPdf,
+    buffer: 'not-a-buffer',
+  });
+  assert.equal(badTypeRes.success, false);
+
+  // Overwriting source rejected
+  fakeSavePath = outPdf;
+  await registeredHandlers.get('dialog:save-signed-pdf')(trustedEvent, 'doc-signed.pdf');
+  const overwriteRes = await registeredHandlers.get('fs:write-signed-pdf')(trustedEvent, {
+    filePath: outPdf,
+    buffer: pdfBytes,
+    sourcePath: outPdf
+  });
+  assert.equal(overwriteRes.success, false);
+
+  // Valid save succeeds once and consumes token
+  fakeSavePath = outPdf;
+  await registeredHandlers.get('dialog:save-signed-pdf')(trustedEvent, 'doc-signed.pdf');
+  const okRes = await registeredHandlers.get('fs:write-signed-pdf')(trustedEvent, {
+    filePath: outPdf,
+    buffer: pdfBytes,
+    sourcePath: path.join(tempRoot, 'doc.pdf')
+  });
+  assert.equal(okRes.success, true);
+  assert.equal(fs.existsSync(outPdf), true);
+
+  // Replay fails
+  const replayRes = await registeredHandlers.get('fs:write-signed-pdf')(trustedEvent, {
+    filePath: outPdf,
+    buffer: pdfBytes,
+  });
+  assert.equal(replayRes.success, false);
 });

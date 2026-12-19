@@ -51,6 +51,7 @@ const MAX_ZIP_ENTRIES = 10000;
 const MAX_ZIP_SINGLE_ENTRY_SIZE = 64 * 1024 * 1024; // 64MB
 const MAX_ZIP_AGGREGATE_BYTES = 512 * 1024 * 1024; // 512MB
 const MAX_FOLDER_IMPORT_FILES = 2000;
+const MAX_HEIF_PIXELS = 100_000_000; // 100 megapixels
 
 let mainWindow = null;
 let dictionaryPromise = null;
@@ -1052,6 +1053,9 @@ registerHandle('heif:decode', async (event, arrayBuffer) => {
     const image = images[0];
     const width = image.get_width();
     const height = image.get_height();
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 || width * height > MAX_HEIF_PIXELS) {
+      throw new Error('This image is too large to decode safely (exceeds 100 megapixel limit).');
+    }
     const imageData = { data: new Uint8ClampedArray(width * height * 4) };
     await new Promise((resolve, reject) => image.display(imageData, r => r ? resolve(r) : reject(new Error('Could not decode HEIF image.'))));
     return { width, height, rgba: imageData.data.buffer };
@@ -2315,6 +2319,7 @@ if (typeof module !== 'undefined' && module.exports) {
     MAX_ZIP_ENTRIES,
     MAX_ZIP_SINGLE_ENTRY_SIZE,
     MAX_ZIP_AGGREGATE_BYTES,
-    MAX_FOLDER_IMPORT_FILES
+    MAX_FOLDER_IMPORT_FILES,
+    MAX_HEIF_PIXELS
   };
 }

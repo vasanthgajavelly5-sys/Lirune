@@ -271,3 +271,35 @@ test('1.5: Forged ZIP header sizes are rejected at real streamed cap and ZipLimi
     (err) => err instanceof mainModule.ZipLimitError
   );
 });
+
+test('1.6: heif:decode rejects huge dimensions above 100MP before allocating RGBA buffer', async () => {
+  const libheifPath = require.resolve('libheif-js');
+  const origLibheif = require.cache[libheifPath];
+  let displayCalled = false;
+  require.cache[libheifPath] = {
+    id: libheifPath,
+    filename: libheifPath,
+    loaded: true,
+    exports: {
+      HeifDecoder: class {
+        decode() {
+          return [{
+            get_width: () => 25000,
+            get_height: () => 20000,
+            display: () => { displayCalled = true; }
+          }];
+        }
+      }
+    }
+  };
+  try {
+    await assert.rejects(
+      async () => registeredHandlers.get('heif:decode')(trustedEvent, new Uint8Array([1, 2, 3]).buffer),
+      /100 megapixel limit/i
+    );
+    assert.equal(displayCalled, false, 'display must not be invoked when pixel budget is exceeded');
+  } finally {
+    if (origLibheif) require.cache[libheifPath] = origLibheif;
+    else delete require.cache[libheifPath];
+  }
+});

@@ -957,11 +957,6 @@ const RENDER_BATCH_SIZE = 50;
       updateImportProgress(0, '', false);
       importModal?.classList.remove('hidden');
     };
-    const showImportErrors = (errors) => {
-      if (!errors || errors.length === 0) return;
-      const first = errors.slice(0, 3).map(item => `${item.name}: ${item.error}`).join(' | ');
-      Utils.toast(`${errors.length} file${errors.length === 1 ? '' : 's'} skipped. ${first}`, 'error');
-    };
     const updateImportProgress = (percent, label = '', visible = true) => {
       const value = Math.max(0, Math.min(100, Math.round(percent)));
       if (importProgress) importProgress.hidden = !visible;
@@ -1248,6 +1243,12 @@ const RENDER_BATCH_SIZE = 50;
       h = Math.imul(h, 16777619);
     }
     return `archbook_${(h >>> 0).toString(16)}`;
+  }
+
+  function showImportErrors(errors) {
+    if (!errors || errors.length === 0) return;
+    const first = errors.slice(0, 3).map(item => `${item.name}: ${item.error}`).join(' | ');
+    Utils.toast(`${errors.length} file${errors.length === 1 ? '' : 's'} skipped. ${first}`, 'error');
   }
 
   async function importArchiveContainers(fileItems) {

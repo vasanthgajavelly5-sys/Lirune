@@ -1,5 +1,7 @@
 package com.lirune.reader
 import expo.modules.splashscreen.SplashScreenManager
+import com.lirune.reader.volume.LiruneVolumeKeysModule
+import android.view.KeyEvent
 
 import android.os.Build
 import android.content.Intent
@@ -56,11 +58,25 @@ class MainActivity : ReactActivity() {
    * Returns the instance of the [ReactActivityDelegate]. We use [DefaultReactActivityDelegate]
    * which allows you to enable New Architecture with a single boolean flags [fabricEnabled]
    */
+  override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+    if (LiruneVolumeKeysModule.handleKeyDown(keyCode, event)) {
+      return true
+    }
+    return super.onKeyDown(keyCode, event)
+  }
+
+  override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+    if (LiruneVolumeKeysModule.handleKeyUp(keyCode, event)) {
+      return true
+    }
+    return super.onKeyUp(keyCode, event)
+  }
   override fun onNewIntent(intent: Intent?) {
     normalizeIntent(intent)
     setIntent(intent)
     super.onNewIntent(intent)
   }
+
 
   override fun createReactActivityDelegate(): ReactActivityDelegate {
     return ReactActivityDelegateWrapper(

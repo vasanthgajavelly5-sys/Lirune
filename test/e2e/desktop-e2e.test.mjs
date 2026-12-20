@@ -258,7 +258,7 @@ try {
   assert.equal(libraryGreetingUi.approvedFirstLaunch, true, 'First launch must use the centrally approved greeting');
   assert.equal(libraryGreetingUi.singleHeading, true, 'Greeting section must contain only one heading');
   assert.equal(libraryGreetingUi.isInOrder, true, 'Greeting, search, controls, Continue Reading, and collection must retain order');
-  assert.deepEqual(libraryGreetingUi.filterValues, ['all', 'reading', 'favorites']);
+  assert.deepEqual(libraryGreetingUi.filterValues, ['all', 'reading', 'favorites', 'finished']);
 
   // STEP 2: Theme Switching & Reader Theme
   console.log('[3/9] Testing Theme Management (App & Reader Themes)...');
@@ -540,6 +540,8 @@ try {
   const vaZipPath = path.join(os.tmpdir(), `lirune-e2e-va-${Date.now()}.zip`);
   fs.writeFileSync(vaZipPath, await vaZip.generateAsync({ type: 'nodebuffer' }));
 
+  const vaZipBytes = Array.from(fs.readFileSync(vaZipPath));
+
   const vaRes = await cdp.eval(`
     const hasOldDirect = Boolean(document.getElementById('direct-open-file-btn'));
     const hasOldArchiveTile = Boolean(document.getElementById('import-archive-btn'));
@@ -547,7 +549,8 @@ try {
     const hasFolderTile = Boolean(document.getElementById('import-folder-btn'));
 
     const booksBefore = (await NoveraDB.getAllBooks()).length;
-    const imported = await Library.importArchiveContainers([{ path: ${JSON.stringify(vaZipPath)}, name: 'e2e-shelf.zip' }]);
+    const blockedUnauthorized = await Library.importArchiveContainers([{ path: ${JSON.stringify(vaZipPath)}, name: 'e2e-unauthorized.zip' }]);
+    const imported = await Library.importArchiveContainers([{ data: new Uint8Array(${JSON.stringify(vaZipBytes)}), name: 'e2e-shelf.zip' }]);
     const archivesAfter = await NoveraDB.getAllArchives();
     const booksAfterImport = (await NoveraDB.getAllBooks()).length;
     const folderCardPresent = Boolean(document.querySelector('.archive-folder-card'));
@@ -602,6 +605,7 @@ try {
       hasFilesTile,
       hasFolderTile,
       booksBefore,
+      blockedUnauthorizedCount: blockedUnauthorized.length,
       booksAfterImport,
       booksAfterEntryOpen,
       archivesCount: archivesAfter.length,
@@ -617,6 +621,7 @@ try {
   assert.equal(vaRes.hasOldArchiveTile, false, 'Archive tile must be removed');
   assert.equal(vaRes.hasFilesTile, true);
   assert.equal(vaRes.hasFolderTile, true);
+  assert.equal(vaRes.blockedUnauthorizedCount, 0, 'Unauthorized archive filePath must be rejected by IPC allowlist');
   assert.equal(vaRes.archivesCount, 1);
   assert.equal(vaRes.folderCardPresent, true, 'Library must render archive folder card');
   assert.equal(vaRes.booksAfterImport, vaRes.booksBefore, 'Importing archive must not create fake Book rows');

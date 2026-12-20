@@ -412,14 +412,35 @@
   align-items: center;
   gap: 6px;
   height: 36px;
-  padding: 0 12px;
-  border-radius: var(--r-full);
-  font-weight: 600;
-  font-size: 0.85rem;
+  padding: 0 14px;
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-xs);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition: all var(--dur-fast) var(--ease-out);
+}
+
+.sort-pill-btn:hover {
+  background-color: var(--bg-elevated);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.sort-pill-btn:focus-visible,
+.sort-pill-btn[aria-expanded="true"] {
+  border-color: var(--border-accent);
+  box-shadow: 0 0 0 3px var(--accent-subtle), var(--shadow-xs);
 }
 
 .sort-pill-btn.active {
-  border-color: var(--accent);
+  border-color: var(--border-accent);
   color: var(--accent);
 }
 

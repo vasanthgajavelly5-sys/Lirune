@@ -136,7 +136,7 @@ export const en: TranslationDictionary = {
     title: 'Settings',
     sectionGeneral: 'General',
     sectionAppearance: 'Appearance',
-    sectionReaderDefaults: 'Reading Defaults',
+    sectionReaderDefaults: 'Reader Defaults',
     sectionAccessibility: 'Accessibility',
     languageLabel: 'Language',
     languageSubtitle: 'Choose interface language and text direction',

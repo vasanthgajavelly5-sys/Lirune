@@ -682,7 +682,7 @@ export function SettingsSheet({
                       <View
                         style={[
                           styles.brightnessFill,
-                          { width: `${warmIntensity}%`, backgroundColor: '#FFA84C' },
+                          { width: `${warmIntensity}%`, backgroundColor: activeAccent },
                         ]}
                       />
                     </View>

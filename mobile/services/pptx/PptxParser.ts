@@ -175,11 +175,14 @@ export class PptxParser {
                 gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp',
                 svg: 'image/svg+xml', avif: 'image/avif',
               };
-              try {
-                const b64 = await mediaFile.async('base64');
-                slideImageMap[rm[1]] = `data:${mimeMap[ext] ?? 'image/png'};base64,${b64}`;
-              } catch {
-                // skip
+              const mime = mimeMap[ext];
+              if (mime) {
+                try {
+                  const b64 = (await mediaFile.async('base64')).replace(/\s+/g, '');
+                  slideImageMap[rm[1]] = `data:${mime};base64,${b64}`;
+                } catch {
+                  // skip
+                }
               }
             }
           }

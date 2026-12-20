@@ -8,9 +8,17 @@ const PresentationAdapter = (() => {
   const escape = value => Utils.escapeHTML(String(value ?? ''));
   const decode = value => Utils.decodeXmlEntities(value);
 
-  function imageMime(path) {
-    const ext = path.split('.').pop()?.toLowerCase();
-    return { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml' }[ext] || 'image/png';
+  function safeRasterMime(path) {
+    const ext = String(path || '').split('.').pop()?.toLowerCase();
+    return { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' }[ext] || null;
+  }
+
+  function extractPptxParagraphs(xml) {
+    const paragraphs = [...xml.matchAll(/<a:p\b[^>]*>([\s\S]*?)<\/a:p>/gi)]
+      .map(p => [...p[1].matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/gi)].map(t => decode(t[1])).join('').trim())
+      .filter(Boolean);
+    if (paragraphs.length) return paragraphs;
+    return [...xml.matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/gi)].map(m => decode(m[1]).trim()).filter(Boolean);
   }
 
   function normalizeZipPath(targetPath) {
@@ -59,7 +67,7 @@ const PresentationAdapter = (() => {
       const xml = await file.async('text');
       const tablesHtml = renderTablesHtml(xml, 'a:tr', 'a:tc', 'a:t');
       const xmlWithoutTables = xml.replace(/<a:tbl\b[\s\S]*?<\/a:tbl>/gi, '');
-      const text = [...xmlWithoutTables.matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/gi)].map(match => decode(match[1])).filter(Boolean);
+      const text = extractPptxParagraphs(xmlWithoutTables);
       const images = [];
       let notesText = [];
       const slideDir = path.replace(/[^/]+$/, '');
@@ -79,7 +87,8 @@ const PresentationAdapter = (() => {
             continue;
           }
           const media = zip.file(resolved) || zip.file(`ppt/media/${target.split('/').pop()}`);
-          if (media) images.push(`data:${imageMime(media.name)};base64,${await media.async('base64')}`);
+          const mime = media && safeRasterMime(media.name);
+          if (mime) images.push(`data:${mime};base64,${(await media.async('base64')).replace(/\s+/g, '')}`);
         }
       }
       const notesHtml = notesText.length ? `<aside class="slide-notes"><strong>Speaker Notes:</strong> ${escape(notesText.join(' '))}</aside>` : '';
@@ -98,7 +107,8 @@ const PresentationAdapter = (() => {
     if (!file) throw new Error('Invalid ODP: missing content.xml.');
     const pictureMap = new Map();
     for (const picPath of Object.keys(zip.files).filter(name => /^Pictures\//i.test(name) && !zip.files[name].dir)) {
-      pictureMap.set(picPath, `data:${imageMime(picPath)};base64,${await zip.files[picPath].async('base64')}`);
+      const mime = safeRasterMime(picPath);
+      if (mime) pictureMap.set(picPath, `data:${mime};base64,${(await zip.files[picPath].async('base64')).replace(/\s+/g, '')}`);
     }
     const xml = await file.async('text');
     const slides = [];

@@ -1279,6 +1279,25 @@ body.focus-mode .focus-toc-btn {
   color: var(--text-primary);
   font-size: 12px;
 }
+.presentation-slide {
+  margin-bottom: 24px;
+  padding: 24px 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.presentation-slide h3 {
+  margin-top: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.presentation-slide img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 16px auto;
+  border-radius: 8px;
+}
 .slide-notes, .email-attachments {
   margin-top: 12px;
   padding: 10px 12px;

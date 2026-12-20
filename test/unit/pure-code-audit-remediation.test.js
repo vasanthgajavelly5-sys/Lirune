@@ -285,6 +285,39 @@ test('PresentationAdapter renders PPTX speaker notes and structured tables', asy
   assert.ok(sections[0].html.includes('Remind audience about offline safety.'));
 });
 
+test('PresentationAdapter ignores layout/unsupported relationships, renders valid PNG, and joins runs per paragraph', async () => {
+  const Utils = createMockUtils();
+  const presSrc = fs.readFileSync(path.join(__dirname, '../../js/reader/presentationAdapter.js'), 'utf8');
+  const PresentationAdapter = new Function(`
+    const Utils = arguments[0];
+    const DocumentAdapter = arguments[1];
+    const JSZip = arguments[2];
+    ${presSrc}
+    return PresentationAdapter;
+  `)(Utils, DocumentAdapter, JSZip);
+
+  const zip = new JSZip();
+  zip.file('ppt/presentation.xml', '<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>');
+  zip.file('ppt/_rels/presentation.xml.rels', '<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/></Relationships>');
+  zip.file('ppt/slides/slide1.xml', '<p:sld><p:cSld><p:spTree><a:p><a:r><a:t>Hello </a:t></a:r><a:r><a:t>World</a:t></a:r></a:p></p:spTree></p:cSld></p:sld>');
+  zip.file(
+    'ppt/slides/_rels/slide1.xml.rels',
+    '<Relationships><Relationship Id="rId1" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Target="../media/vector.emf"/><Relationship Id="rId3" Target="../media/pic.png"/></Relationships>'
+  );
+  zip.file('ppt/slideLayouts/slideLayout1.xml', '<p:sldLayout/>');
+  zip.file('ppt/media/vector.emf', 'not-a-raster-image');
+  zip.file('ppt/media/pic.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
+
+  const adapter = new PresentationAdapter.Adapter({}, { format: 'pptx', title: 'Deck' });
+  adapter.loadBytes = async () => zip.generateAsync({ type: 'uint8array' });
+  const sections = await adapter.buildSections();
+  assert.equal(sections.length, 1);
+  assert.ok(sections[0].html.includes('<p>Hello World</p>'));
+  const imgMatches = sections[0].html.match(/<img\b/g) || [];
+  assert.equal(imgMatches.length, 1);
+  assert.ok(sections[0].html.includes('data:image/png;base64,iVBORw0KGgo'));
+});
+
 test('EmailAdapter decodes multipart Quoted-Printable UTF-8, cid images, and MBOX messages', async () => {
   const Utils = createMockUtils();
   const expSrc = fs.readFileSync(path.join(__dirname, '../../js/reader/expansionAdapters.js'), 'utf8');

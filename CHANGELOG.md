@@ -12,6 +12,7 @@
 - **Reading Goals, DST-Safe Streaks & 30-Day Activity Chart:** Configurable daily reading goal (`5–360m`), once-per-day goal completion toast, current/best streak calculation across DST transitions, and 30-day statistics chart.
 - **Offline Multi-Language (i18n) & RTL Layout:** Offline `expo-localization` + `LiruneI18n` language selector (`System`, `en`, starter preview `xx`, starter RTL `yy`), pluralization fixes, `I18nManager` / `dir="rtl"` handling, and automated locale parity check (`scripts/check-i18n.js`).
 - **Reader Comfort Enhancements (Mobile):** Hardware volume-key page turns (`withVolumeKeys`), warm blue-light overlay & night schedule (`warmFilter`), TTS sleep timer presets & End-of-Chapter mode, and consistent configurable edge tap zones across EPUB, PDF, CBZ, CBR, and DjVu.
+- **OOXML Presentation Slide Canvas & Desktop Sort UI:** Added shared cross-platform `shared/pptxCanvas.js` OOXML slide-canvas renderer (preserving slide aspect ratio, backgrounds, theme colors, positioned shapes/tables/pictures, line breaks, and `cqw` typography scaling across Windows and Android), and unified Desktop Library Sort pill/popover controls with streamlined reader actions.
 
 ---
 

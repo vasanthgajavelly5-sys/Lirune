@@ -1,22 +1,28 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
 import type { Book } from '@/models/Book';
 import { useLibraryStore } from '@/state/libraryStore';
 import { getBookRepository } from '@/repositories';
+import {
+  DEFAULT_DAILY_GOAL_MINUTES,
+  MAX_DAILY_GOAL_MINUTES,
+  MIN_DAILY_GOAL_MINUTES,
+  type ReadingDaySummary,
+  buildRecentDaysSeries,
+  clampDailyGoalMinutes,
+  computeStreaksAndGoal,
+  mergeReadingDays,
+} from '@/services/reading/readingStats';
 import { useThemeContext } from '@/theme/ThemeContext';
 
 type DailyTotals = Record<string, number>;
 type DailyProgress = Record<string, { pages: number; words: number }>;
 
-function localDayKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-function formatDuration(ms: number): string {
-  const minutes = Math.floor(Math.max(0, ms) / 60000);
+function formatDurationSeconds(seconds: number): string {
+  const minutes = Math.floor(Math.max(0, seconds) / 60);
   const hours = Math.floor(minutes / 60);
   return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
 }
@@ -24,57 +30,65 @@ function formatDuration(ms: number): string {
 export default function StatisticsScreen() {
   const { colors } = useThemeContext();
   const { books } = useLibraryStore();
+  const [dailyRows, setDailyRows] = useState<ReadingDaySummary[]>([]);
   const [dailyTotals, setDailyTotals] = useState<DailyTotals>({});
   const [dailyProgress, setDailyProgress] = useState<DailyProgress>({});
+  const [dailyGoalMinutes, setDailyGoalMinutes] = useState<number>(DEFAULT_DAILY_GOAL_MINUTES);
   const [totalTime, setTotalTime] = useState(0);
 
   const loadStats = useCallback(async () => {
     const repo = getBookRepository();
-    const [daily, activity, progress] = await Promise.all([
+    const [rows, daily, activity, savedGoal, progress] = await Promise.all([
+      repo.getReadingDays ? repo.getReadingDays() : Promise.resolve([]),
       repo.getPreference<DailyTotals>('readingDailyTotals', {}),
       repo.getPreference<DailyProgress>('readingDailyProgress', {}),
+      repo.getPreference<number>('dailyGoalMinutes', DEFAULT_DAILY_GOAL_MINUTES),
       Promise.all(books.map((book) => repo.getReadingProgress(book.id))),
     ]);
+    setDailyRows(rows || []);
     setDailyTotals(daily || {});
     setDailyProgress(activity || {});
+    setDailyGoalMinutes(clampDailyGoalMinutes(savedGoal));
     setTotalTime(progress.reduce((sum, item) => sum + (item?.timeSpent || 0), 0));
   }, [books]);
   useFocusEffect(useCallback(() => { void loadStats(); }, [loadStats]));
 
-  const recentDays = useMemo(() => Array.from({ length: 7 }, (_, offset) => {
-    const date = new Date();
-    date.setDate(date.getDate() - (6 - offset));
-    const key = localDayKey(date);
-    return { key, label: date.toLocaleDateString(undefined, { weekday: 'short' }), ms: dailyTotals[key] || 0 };
-  }), [dailyTotals]);
+  const updateGoalMinutes = useCallback(async (delta: number) => {
+    const next = clampDailyGoalMinutes(dailyGoalMinutes + delta);
+    setDailyGoalMinutes(next);
+    await getBookRepository().setPreference('dailyGoalMinutes', next);
+  }, [dailyGoalMinutes]);
 
-  const streak = useMemo(() => {
-    let count = 0;
-    const date = new Date();
-    if (!(dailyTotals[localDayKey(date)] > 0)) date.setDate(date.getDate() - 1);
-    while (dailyTotals[localDayKey(date)] > 0 && count < 366) {
-      count++;
-      date.setDate(date.getDate() - 1);
-    }
-    return count;
-  }, [dailyTotals]);
-  const maxDay = Math.max(1, ...recentDays.map((day) => day.ms));
-  const todayKey = localDayKey(new Date());
-  const todayTime = dailyTotals[todayKey] || 0;
-  const todayPages = dailyProgress[todayKey]?.pages || 0;
-  const todayWords = dailyProgress[todayKey]?.words || 0;
-  const weeklyPages = recentDays.reduce((sum, day) => sum + (dailyProgress[day.key]?.pages || 0), 0);
+  const mergedDays = useMemo(
+    () => mergeReadingDays(dailyRows, dailyTotals, dailyProgress),
+    [dailyRows, dailyTotals, dailyProgress]
+  );
+
+  const recent30Days = useMemo(
+    () => buildRecentDaysSeries(mergedDays, 30),
+    [mergedDays]
+  );
+
+  const statsSummary = useMemo(
+    () => computeStreaksAndGoal(mergedDays, dailyGoalMinutes),
+    [mergedDays, dailyGoalMinutes]
+  );
+
+  const maxDaySeconds = Math.max(60, ...recent30Days.map((day) => day.seconds));
+  const todayEntry = recent30Days[recent30Days.length - 1];
+  const todayPages = todayEntry?.pages ?? 0;
+  const todayWords = todayEntry?.words ?? 0;
+  const thirtyDayPages = recent30Days.reduce((sum, day) => sum + day.pages, 0);
   const currentYear = new Date().getFullYear();
   const isFinished = (book: Book) => Boolean(book.finishedAt) || book.progress >= 100;
   const finishTs = (book: Book) => book.finishedAt || book.lastReadDate;
   const finishedBooks = books.filter(isFinished).length;
-  const finishedThisYear = books.filter(
-    (book) => {
-      if (!isFinished(book)) return false;
-      const ts = finishTs(book);
-      return Boolean(ts && new Date(ts).getFullYear() === currentYear);
-    }
-  ).length;
+  const finishedThisYear = books.filter((book) => {
+    if (!isFinished(book)) return false;
+    const ts = finishTs(book);
+    return Boolean(ts && new Date(ts).getFullYear() === currentYear);
+  }).length;
+  const todayMinutes = Math.floor(statsSummary.todaySeconds / 60);
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -86,13 +100,69 @@ export default function StatisticsScreen() {
         </View>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
+        <View style={[styles.goalCard, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
+          <View
+            style={[
+              styles.goalRingOuter,
+              {
+                borderColor:
+                  statsSummary.goalPercent >= 100 ? colors.success : colors.accent,
+              },
+            ]}
+          >
+            <View style={[styles.goalRingInner, { backgroundColor: colors.background }]}>
+              <Text style={[styles.goalPercentText, { color: colors.text }]}>
+                {statsSummary.goalPercent}%
+              </Text>
+            </View>
+          </View>
+          <View style={styles.goalInfo}>
+            <Text style={[styles.goalTitle, { color: colors.text }]}>Daily reading goal</Text>
+            <Text style={[styles.goalSubtitle, { color: colors.textSecondary }]}>
+              {todayMinutes} / {dailyGoalMinutes} min today
+            </Text>
+            <View style={[styles.goalBarTrack, { backgroundColor: colors.borderSubtle }]}>
+              <View
+                style={[
+                  styles.goalBarFill,
+                  {
+                    width: `${statsSummary.goalPercent}%`,
+                    backgroundColor:
+                      statsSummary.goalPercent >= 100 ? colors.success : colors.accent,
+                  },
+                ]}
+              />
+            </View>
+          </View>
+          <View style={styles.stepperRow}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Decrease daily reading goal"
+              disabled={dailyGoalMinutes <= MIN_DAILY_GOAL_MINUTES}
+              onPress={() => void updateGoalMinutes(-5)}
+              style={[styles.stepBtn, { borderColor: colors.borderSubtle, opacity: dailyGoalMinutes <= MIN_DAILY_GOAL_MINUTES ? 0.45 : 1 }]}
+            >
+              <Text style={[styles.stepBtnText, { color: colors.text }]}>-5m</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Increase daily reading goal"
+              disabled={dailyGoalMinutes >= MAX_DAILY_GOAL_MINUTES}
+              onPress={() => void updateGoalMinutes(5)}
+              style={[styles.stepBtn, { borderColor: colors.borderSubtle, opacity: dailyGoalMinutes >= MAX_DAILY_GOAL_MINUTES ? 0.45 : 1 }]}
+            >
+              <Text style={[styles.stepBtnText, { color: colors.text }]}>+5m</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
         <View style={styles.metricGrid}>
           {[
-            ['Reading time', formatDuration(totalTime)],
-            ['Today', formatDuration(todayTime)],
-            ['Day streak', `${streak} ${streak === 1 ? 'day' : 'days'}`],
+            ['Reading time', formatDurationSeconds(Math.floor(totalTime / 1000))],
+            ['Current streak', `${statsSummary.currentStreak} ${statsSummary.currentStreak === 1 ? 'day' : 'days'}`],
+            ['Best streak', `${statsSummary.bestStreak} ${statsSummary.bestStreak === 1 ? 'day' : 'days'}`],
             ['Finished (year / all)', `${finishedThisYear} / ${finishedBooks}`],
-            ['Pages today / 7d', `${todayPages} / ${weeklyPages}`],
+            ['Pages today / 30d', `${todayPages} / ${thirtyDayPages}`],
             ['Words today', todayWords.toLocaleString()],
           ].map(([label, value]) => (
             <View key={label} style={[styles.metric, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
@@ -101,18 +171,42 @@ export default function StatisticsScreen() {
             </View>
           ))}
         </View>
+
         <View style={[styles.chartCard, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
-          <Text style={[styles.chartTitle, { color: colors.text }]}>Last 7 days</Text>
+          <View style={styles.chartHeaderRow}>
+            <Text style={[styles.chartTitle, { color: colors.text }]}>Last 30 days</Text>
+            <Text style={[styles.chartHint, { color: colors.textSecondary }]}>
+              Today: {formatDurationSeconds(statsSummary.todaySeconds)}
+            </Text>
+          </View>
           <View style={styles.chart}>
-            {recentDays.map((day) => (
-              <View key={day.key} style={styles.barColumn}>
-                <Text style={[styles.barValue, { color: colors.textMuted }]}>{day.ms ? formatDuration(day.ms) : ''}</Text>
-                <View style={styles.barTrack}>
-                  <View style={[styles.bar, { height: `${Math.max(day.ms ? 6 : 0, (day.ms / maxDay) * 100)}%`, backgroundColor: colors.accent }]} />
+            {recent30Days.map((day, idx) => {
+              const heightPct = day.seconds > 0
+                ? Math.max(6, Math.min(100, (day.seconds / maxDaySeconds) * 100))
+                : 0;
+              const isToday = idx === recent30Days.length - 1;
+              return (
+                <View key={day.date} style={styles.barColumn}>
+                  <View style={styles.barTrack}>
+                    <View
+                      style={[
+                        styles.bar,
+                        {
+                          height: `${heightPct}%`,
+                          backgroundColor: isToday ? colors.accent : colors.accent,
+                          opacity: isToday ? 1 : 0.72,
+                        },
+                      ]}
+                    />
+                  </View>
                 </View>
-                <Text style={[styles.barLabel, { color: colors.textSecondary }]}>{day.label}</Text>
-              </View>
-            ))}
+              );
+            })}
+          </View>
+          <View style={styles.axisRow}>
+            <Text style={[styles.axisLabel, { color: colors.textSecondary }]}>30d ago</Text>
+            <Text style={[styles.axisLabel, { color: colors.textSecondary }]}>15d ago</Text>
+            <Text style={[styles.axisLabel, { color: colors.textSecondary }]}>Today</Text>
           </View>
         </View>
       </ScrollView>
@@ -127,16 +221,30 @@ const styles = StyleSheet.create({
   title: { fontSize: 19, fontWeight: '700' },
   subtitle: { fontSize: 12, marginTop: 2 },
   content: { padding: 16, gap: 14 },
+  goalCard: { padding: 14, borderWidth: 1, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  goalRingOuter: { width: 58, height: 58, borderRadius: 29, borderWidth: 4, alignItems: 'center', justifyContent: 'center' },
+  goalRingInner: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  goalPercentText: { fontSize: 13, fontWeight: '700' },
+  goalInfo: { flex: 1, gap: 4 },
+  goalTitle: { fontSize: 15, fontWeight: '700' },
+  goalSubtitle: { fontSize: 12 },
+  goalBarTrack: { height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 2 },
+  goalBarFill: { height: '100%', borderRadius: 3 },
+  stepperRow: { flexDirection: 'row', gap: 6 },
+  stepBtn: { minWidth: 42, minHeight: 36, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  stepBtnText: { fontSize: 12, fontWeight: '600' },
   metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  metric: { width: '45%', minHeight: 100, padding: 14, borderWidth: 1, borderRadius: 15, justifyContent: 'center' },
-  metricValue: { fontSize: 22, fontWeight: '700' },
+  metric: { width: '48%', minHeight: 96, padding: 14, borderWidth: 1, borderRadius: 15, justifyContent: 'center' },
+  metricValue: { fontSize: 21, fontWeight: '700' },
   metricLabel: { marginTop: 5, fontSize: 12 },
   chartCard: { padding: 16, borderWidth: 1, borderRadius: 16 },
+  chartHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   chartTitle: { fontSize: 15, fontWeight: '700' },
-  chart: { height: 190, marginTop: 18, flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-between', gap: 8 },
-  barColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 5 },
-  barValue: { height: 14, fontSize: 9 },
-  barTrack: { flex: 1, width: '65%', justifyContent: 'flex-end', overflow: 'hidden', borderRadius: 7, backgroundColor: 'rgba(128,128,128,0.12)' },
-  bar: { width: '100%', borderRadius: 7 },
-  barLabel: { fontSize: 10 },
+  chartHint: { fontSize: 12 },
+  chart: { height: 150, marginTop: 16, flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-between', gap: 3 },
+  barColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
+  barTrack: { flex: 1, width: '100%', justifyContent: 'flex-end', overflow: 'hidden', borderRadius: 4, backgroundColor: 'rgba(128,128,128,0.12)' },
+  bar: { width: '100%', borderRadius: 4 },
+  axisRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  axisLabel: { fontSize: 11 },
 });

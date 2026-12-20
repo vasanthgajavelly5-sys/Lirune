@@ -19,7 +19,7 @@ const MAX_FONT_BYTES = 20 * 1024 * 1024;
 const BACKUP_PREFERENCE_KEYS = new Set([
   'appTheme', 'readerTheme', 'accentColor', 'readerSettings', 'libraryView',
   'appPrefs', 'readingProfiles', 'accessibility', 'bookOverrides', 'savedVocabulary',
-  'readingDailyTotals', 'readingDailyProgress', 'userDictionaries',
+  'readingDailyTotals', 'readingDailyProgress', 'dailyGoalMinutes', 'dailyGoalCelebratedDate', 'userDictionaries',
 ]);
 
 // Minimal RFC 6234 SHA-256 so backup fingerprints match Desktop offline without Node crypto.
@@ -131,6 +131,7 @@ export interface LiruneBackup {
   collections: unknown[];
   settings: Record<string, unknown>;
   annotations: unknown[];
+  readingDays?: { date: string; seconds: number; pages: number; words?: number }[];
 }
 
 function isRecord(value: unknown): value is Record<string, any> {
@@ -287,13 +288,14 @@ export const BackupService = {
       repo = getBookRepository();
     }
     try {
-      const [books, collections, bookmarks, highlights, notes, legacyAnnotations] = await Promise.all([
+      const [books, collections, bookmarks, highlights, notes, legacyAnnotations, readingDays] = await Promise.all([
         repo.getBooks?.() ?? [],
         repo.getCollections?.() ?? [],
         repo.getAllBookmarks?.() ?? [],
         repo.getAllHighlights?.() ?? [],
         repo.getAllNotes?.() ?? [],
         repo.getAnnotations?.() ?? [],
+        repo.getReadingDays?.() ?? [],
       ]);
       const annotations = [
         ...bookmarks.map((item: any) => ({ ...item, type: 'bookmark', cfi: item.cfi, text: item.previewText })),
@@ -358,6 +360,7 @@ export const BackupService = {
         collections: safeCollections,
         settings,
         preferences: settings,
+        readingDays: Array.isArray(readingDays) ? readingDays : [],
         annotations: uniqueAnnotations.map((item: any) => ({
           id: item.id,
           bookId: item.bookId,
@@ -511,6 +514,20 @@ export const BackupService = {
         for (const bookId of memberIds) {
           if (typeof bookId !== 'string' || (!existingBooks.has(bookId) && !restoredBookIds.has(bookId))) continue;
           try { await repo.addBookToCollection(bookId, collection.id); } catch { /* stale or duplicate membership */ }
+        }
+      }
+    }
+
+    // Restore reading days if present
+    if (Array.isArray(backup.readingDays) && repo.setReadingDaysBulk) {
+      const validDays = backup.readingDays.filter(
+        (d: any) => isRecord(d) && typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date)
+      );
+      if (validDays.length > 0) {
+        try {
+          await repo.setReadingDaysBulk(validDays);
+        } catch (err) {
+          logger.warn(TAG, 'Failed restoring reading_days rows', err);
         }
       }
     }

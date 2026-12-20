@@ -1365,6 +1365,102 @@ export class SQLiteBookRepository implements BookRepository {
     }
   }
 
+  // ================= READING DAYS (v5) =================
+
+  async recordReadingDayDelta(
+    date: string,
+    deltaSeconds: number,
+    deltaPages: number,
+    deltaWords = 0
+  ): Promise<void> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const sec = Math.max(0, Math.round(deltaSeconds));
+    const pages = Math.max(0, Math.round(deltaPages));
+    const words = Math.max(0, Math.round(deltaWords));
+    if (sec === 0 && pages === 0 && words === 0) return;
+
+    if (Platform.OS === 'web') {
+      const existing = JSON.parse(WebStorage.getItem('lirune_reading_days') || '[]') as {
+        date: string; seconds: number; pages: number; words: number;
+      }[];
+      const byDate = new Map(existing.map((d) => [d.date, d]));
+      const cur = byDate.get(date) || { date, seconds: 0, pages: 0, words: 0 };
+      cur.seconds += sec;
+      cur.pages += pages;
+      cur.words += words;
+      byDate.set(date, cur);
+      WebStorage.setItem('lirune_reading_days', JSON.stringify([...byDate.values()]));
+      return;
+    }
+
+    const db = await getDatabase();
+    if (!db) return;
+    try {
+      await db.runAsync(
+        `INSERT INTO reading_days (date, seconds, pages, words, updatedAt)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(date) DO UPDATE SET
+           seconds = seconds + excluded.seconds,
+           pages = pages + excluded.pages,
+           words = words + excluded.words,
+           updatedAt = excluded.updatedAt`,
+        [date, sec, pages, words, Date.now()]
+      );
+    } catch (err) {
+      logger.warn(TAG, `Failed updating reading_days for ${date}`, err);
+    }
+  }
+
+  async getReadingDays(): Promise<{ date: string; seconds: number; pages: number; words: number }[]> {
+    if (Platform.OS === 'web') {
+      return JSON.parse(WebStorage.getItem('lirune_reading_days') || '[]');
+    }
+    const db = await getDatabase();
+    if (!db) return [];
+    try {
+      return await db.getAllAsync<{ date: string; seconds: number; pages: number; words: number }>(
+        'SELECT date, seconds, pages, words FROM reading_days ORDER BY date ASC'
+      );
+    } catch (err) {
+      logger.warn(TAG, 'Failed reading reading_days table', err);
+      return [];
+    }
+  }
+
+  async setReadingDaysBulk(
+    days: { date: string; seconds: number; pages: number; words?: number }[]
+  ): Promise<void> {
+    if (!Array.isArray(days) || days.length === 0) return;
+    if (Platform.OS === 'web') {
+      WebStorage.setItem(
+        'lirune_reading_days',
+        JSON.stringify(days.map((d) => ({ date: d.date, seconds: d.seconds, pages: d.pages, words: d.words ?? 0 })))
+      );
+      return;
+    }
+    const db = await getDatabase();
+    if (!db) return;
+    for (const day of days) {
+      if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day.date)) continue;
+      await db.runAsync(
+        `INSERT INTO reading_days (date, seconds, pages, words, updatedAt)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(date) DO UPDATE SET
+           seconds = MAX(seconds, excluded.seconds),
+           pages = MAX(pages, excluded.pages),
+           words = MAX(words, excluded.words),
+           updatedAt = excluded.updatedAt`,
+        [
+          day.date,
+          Math.max(0, Math.round(Number(day.seconds) || 0)),
+          Math.max(0, Math.round(Number(day.pages) || 0)),
+          Math.max(0, Math.round(Number(day.words) || 0)),
+          Date.now(),
+        ]
+      );
+    }
+  }
+
   // ================= ARCHIVE CONTAINERS =================
 
   async getArchives(): Promise<ArchiveContainer[]> {

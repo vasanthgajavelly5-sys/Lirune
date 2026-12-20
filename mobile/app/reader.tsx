@@ -54,6 +54,7 @@ import { ReaderControls } from '@/components/reader/ReaderControls';
 import { AutoScrollBar } from '@/components/reader/AutoScrollBar';
 import { BrightnessEdgeOverlay } from '@/components/reader/BrightnessEdgeOverlay';
 import { WarmFilterOverlay } from '@/components/reader/WarmFilterOverlay';
+import { LiruneToast } from '@/components/LiruneToast';
 import { ChapterSheet } from '@/components/reader/ChapterSheet';
 import { SearchSheet } from '@/components/reader/SearchSheet';
 import { SettingsSheet } from '@/components/reader/SettingsSheet';
@@ -113,6 +114,8 @@ export default function ReaderScreen() {
     isSearchVisible,
     isSettingsVisible,
     isAnnotationsVisible,
+    dailyGoalReachedToday,
+    consumeGoalToast,
     searchResults,
     searchQuery,
     isSearching,
@@ -1579,6 +1582,14 @@ export default function ReaderScreen() {
         onSelectBook={handleSwitchBook}
         onExitToLibrary={handleExitReader}
         themeName={effectiveSettings.theme}
+      />
+
+      <LiruneToast
+        visible={dailyGoalReachedToday}
+        message="Daily reading goal reached"
+        variant="success"
+        icon="trophy-outline"
+        onDismiss={consumeGoalToast}
       />
     </View>
   );

@@ -15,6 +15,12 @@ import { getBookRepository } from '@/repositories';
 import { logger } from '@/utils/logger';
 import { ProgressPersistenceQueue } from './progressPersistenceQueue';
 import { useSettingsStore } from './settingsStore';
+import {
+  DEFAULT_DAILY_GOAL_MINUTES,
+  clampDailyGoalMinutes,
+  shouldTriggerDailyGoalToast,
+  toLocalDayKey,
+} from '@/services/reading/readingStats';
 
 const TAG = 'ReaderStore';
 const progressQueue = new ProgressPersistenceQueue((progress) =>
@@ -46,8 +52,10 @@ interface ReaderState {
   isSearchVisible: boolean;
   isSettingsVisible: boolean;
   isAnnotationsVisible: boolean;
+  dailyGoalReachedToday: boolean;
 
   // Actions
+  consumeGoalToast: () => void;
   openBook: (book: Book) => Promise<void>;
   closeBook: () => Promise<void>;
   /** Writes every queued progress update, for when the app is leaving the foreground. */
@@ -78,6 +86,7 @@ let sessionStartedAt = 0;
 let sessionBaseTimeSpent = 0;
 let sessionInitialTimeSpent = 0;
 let sessionRecordedMs = 0;
+let sessionSubsecondMs = 0;
 let lastTrackedProgress = 0;
 let lastTrackedCfi = '';
 
@@ -85,36 +94,60 @@ function getSessionTimeSpent(): number {
   return sessionBaseTimeSpent + (sessionStartedAt ? Math.max(0, Date.now() - sessionStartedAt) : 0);
 }
 
-function localDayKey(timestamp: number): string {
-  const date = new Date(timestamp);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 async function recordSessionTime(): Promise<void> {
   const elapsed = Math.floor(getSessionTimeSpent() - sessionInitialTimeSpent - sessionRecordedMs);
   if (elapsed <= 0) return;
   const repo = getBookRepository();
   const dailyTotals = await repo.getPreference<Record<string, number>>('readingDailyTotals', {});
-  const today = localDayKey(Date.now());
-    const updated = { ...(dailyTotals || {}), [today]: Math.max(0, Number(dailyTotals?.[today]) || 0) + elapsed };
-    const cutoff = localDayKey(Date.now() - 366 * 24 * 60 * 60 * 1000);
-    for (const day of Object.keys(updated)) if (day < cutoff) delete updated[day];
-    await repo.setPreference('readingDailyTotals', updated);
-    sessionRecordedMs += elapsed;
+  const now = Date.now();
+  const today = toLocalDayKey(now);
+  const updatedTodayMs = Math.max(0, Number(dailyTotals?.[today]) || 0) + elapsed;
+  const updated = { ...(dailyTotals || {}), [today]: updatedTodayMs };
+  const cutoff = toLocalDayKey(now - 366 * 24 * 60 * 60 * 1000);
+  for (const day of Object.keys(updated)) if (day < cutoff) delete updated[day];
+  await repo.setPreference('readingDailyTotals', updated);
+
+  const wholeSeconds = Math.floor((sessionSubsecondMs + elapsed) / 1000);
+  sessionSubsecondMs = (sessionSubsecondMs + elapsed) % 1000;
+  if (wholeSeconds > 0 && repo.recordReadingDayDelta) {
+    await repo.recordReadingDayDelta(today, wholeSeconds, 0, 0);
   }
+  sessionRecordedMs += elapsed;
+
+  const [rawGoal, celebratedDay, rows] = await Promise.all([
+    repo.getPreference<number>('dailyGoalMinutes', DEFAULT_DAILY_GOAL_MINUTES),
+    repo.getPreference<string>('dailyGoalCelebratedDate', ''),
+    repo.getReadingDays ? repo.getReadingDays() : Promise.resolve([]),
+  ]);
+  const goalMinutes = clampDailyGoalMinutes(rawGoal);
+  const todayRow = rows.find((row) => row.date === today);
+  const todaySeconds = Math.max(
+    todayRow?.seconds ?? 0,
+    Math.floor(updatedTodayMs / 1000)
+  );
+  if (shouldTriggerDailyGoalToast(celebratedDay, today, todaySeconds, goalMinutes)) {
+    await repo.setPreference('dailyGoalCelebratedDate', today);
+    useReaderStore.setState({ dailyGoalReachedToday: true });
+  }
+}
 
 async function recordReadingActivity(pagesDelta: number): Promise<void> {
   if (pagesDelta <= 0) return;
   const repo = getBookRepository();
   const existing = await repo.getPreference<Record<string, { pages: number; words: number }>>('readingDailyProgress', {});
-  const today = localDayKey(Date.now());
+  const now = Date.now();
+  const today = toLocalDayKey(now);
   const current = existing?.[today] || { pages: 0, words: 0 };
+  const wordsDelta = pagesDelta * 250;
   const pages = Math.max(0, Number(current.pages) || 0) + pagesDelta;
-  const words = Math.max(0, Number(current.words) || 0) + pagesDelta * 250;
+  const words = Math.max(0, Number(current.words) || 0) + wordsDelta;
   const updated = { ...(existing || {}), [today]: { pages, words } };
-  const cutoff = localDayKey(Date.now() - 366 * 24 * 60 * 60 * 1000);
+  const cutoff = toLocalDayKey(now - 366 * 24 * 60 * 60 * 1000);
   for (const day of Object.keys(updated)) if (day < cutoff) delete updated[day];
   await repo.setPreference('readingDailyProgress', updated);
+  if (repo.recordReadingDayDelta) {
+    await repo.recordReadingDayDelta(today, 0, pagesDelta, wordsDelta);
+  }
 }
 
 export function getActiveOpenSession(): number {
@@ -143,6 +176,9 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
   isSearchVisible: false,
   isSettingsVisible: false,
   isAnnotationsVisible: false,
+  dailyGoalReachedToday: false,
+
+  consumeGoalToast: () => set({ dailyGoalReachedToday: false }),
 
   openBook: async (book: Book) => {
     const sessionId = ++activeOpenSession;
@@ -243,6 +279,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
     sessionBaseTimeSpent = 0;
     sessionInitialTimeSpent = 0;
     sessionRecordedMs = 0;
+    sessionSubsecondMs = 0;
     if (closingTempCache) {
       try {
         const { nativeStorage } = await import('@/services/storage/NativeStorageBridge');

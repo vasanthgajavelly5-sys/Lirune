@@ -43,6 +43,12 @@ import { LiruneToast } from '@/components/LiruneToast';
 import { WelcomeGuideModal } from '@/components/WelcomeGuideModal';
 import { fontService, type CustomFont } from '@/services/fonts/FontService';
 import { DictionaryService, resetUserDictionariesCache } from '@/services/dictionary/DictionaryService';
+import {
+  DEFAULT_DAILY_GOAL_MINUTES,
+  MAX_DAILY_GOAL_MINUTES,
+  MIN_DAILY_GOAL_MINUTES,
+  clampDailyGoalMinutes,
+} from '@/services/reading/readingStats';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -83,6 +89,19 @@ export default function SettingsScreen() {
     message: '',
   });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [dailyGoalMinutes, setDailyGoalMinutes] = useState<number>(DEFAULT_DAILY_GOAL_MINUTES);
+
+  useEffect(() => {
+    void getBookRepository()
+      .getPreference<number>('dailyGoalMinutes', DEFAULT_DAILY_GOAL_MINUTES)
+      .then((value) => setDailyGoalMinutes(clampDailyGoalMinutes(value)));
+  }, []);
+
+  const handleAdjustDailyGoal = async (delta: number) => {
+    const next = clampDailyGoalMinutes(dailyGoalMinutes + delta);
+    setDailyGoalMinutes(next);
+    await getBookRepository().setPreference('dailyGoalMinutes', next);
+  };
   const [accentDraft, setAccentDraft] = useState(accentColor);
   const [customFonts, setCustomFonts] = useState<CustomFont[]>([]);
   const [userDictionaries, setUserDictionaries] = useState<{ id: string; name: string; entryCount: number }[]>([]);
@@ -823,6 +842,37 @@ export default function SettingsScreen() {
               </View>
             </>
           ) : null}
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
+          <View style={styles.toggleRow}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>Daily Reading Goal</Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {dailyGoalMinutes} min/day
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Decrease daily reading goal"
+                disabled={dailyGoalMinutes <= MIN_DAILY_GOAL_MINUTES}
+                onPress={() => void handleAdjustDailyGoal(-5)}
+                style={[styles.segmentOptionSmall, { borderWidth: 1, borderColor: colors.borderSubtle, opacity: dailyGoalMinutes <= MIN_DAILY_GOAL_MINUTES ? 0.45 : 1 }]}
+              >
+                <Text style={{ color: colors.text, fontWeight: '600' }}>- 5m</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Increase daily reading goal"
+                disabled={dailyGoalMinutes >= MAX_DAILY_GOAL_MINUTES}
+                onPress={() => void handleAdjustDailyGoal(5)}
+                style={[styles.segmentOptionSmall, { borderWidth: 1, borderColor: colors.borderSubtle, opacity: dailyGoalMinutes >= MAX_DAILY_GOAL_MINUTES ? 0.45 : 1 }]}
+              >
+                <Text style={{ color: colors.text, fontWeight: '600' }}>+ 5m</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 

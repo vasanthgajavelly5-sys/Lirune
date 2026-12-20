@@ -59,4 +59,14 @@ export interface BookRepository {
   // Preferences
   getPreference<T = any>(key: string, defaultValue: T): Promise<T>;
   setPreference(key: string, value: any): Promise<void>;
+
+  // Daily reading activity (SQLite v5 reading_days table)
+  recordReadingDayDelta?: (
+    date: string,
+    deltaSeconds: number,
+    deltaPages: number,
+    deltaWords?: number
+  ) => Promise<void>;
+  getReadingDays?: () => Promise<{ date: string; seconds: number; pages: number; words: number }[]>;
+  setReadingDaysBulk?: (days: { date: string; seconds: number; pages: number; words?: number }[]) => Promise<void>;
 }

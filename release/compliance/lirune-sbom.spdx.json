@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "Lirune Reader Combined Cross-Platform SBOM",
-  "documentNamespace": "https://github.com/vasanthgajavelly5-sys/Lirune/spdx/combined-6.1.3+android-5.1.4",
+  "documentNamespace": "https://github.com/vasanthgajavelly5-sys/Lirune/spdx/combined-6.2.0+android-5.2.0",
   "creationInfo": {
     "created": "2026-12-06T12:00:00Z",
     "creators": [
@@ -19,7 +19,7 @@
     {
       "SPDXID": "SPDXRef-Root-lirune-cross-platform",
       "name": "lirune-cross-platform",
-      "versionInfo": "6.1.3+android-5.1.4",
+      "versionInfo": "6.2.0+android-5.2.0",
       "downloadLocation": "https://github.com/vasanthgajavelly5-sys/Lirune",
       "filesAnalyzed": false,
       "licenseConcluded": "GPL-3.0-only",
@@ -15472,6 +15472,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-mobile-npm-expo-localization-58.0.5",
+      "name": "expo-localization",
+      "versionInfo": "58.0.5",
+      "downloadLocation": "https://registry.npmjs.org/expo-localization/-/expo-localization-58.0.5.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) expo-localization contributors",
+      "comment": "mobile-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/expo-localization@58.0.5"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-mobile-npm-expo-modules-autolinking-58.1.0",
       "name": "expo-modules-autolinking",
       "versionInfo": "58.1.0",
@@ -20544,6 +20562,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/restore-cursor@2.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-mobile-npm-rtl-detect-1.1.2",
+      "name": "rtl-detect",
+      "versionInfo": "1.1.2",
+      "downloadLocation": "https://registry.npmjs.org/rtl-detect/-/rtl-detect-1.1.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "copyrightText": "Copyright (c) rtl-detect contributors",
+      "comment": "mobile-npm; scope=runtime-distributed",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/rtl-detect@1.1.2"
         }
       ]
     },
@@ -29090,6 +29126,11 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
       "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-mobile-npm-expo-localization-58.0.5"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
+      "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-mobile-npm-expo-modules-autolinking-58.1.0"
     },
     {
@@ -30496,6 +30537,11 @@
       "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-mobile-npm-restore-cursor-2.0.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root-lirune-cross-platform",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-mobile-npm-rtl-detect-1.1.2"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-cross-platform",

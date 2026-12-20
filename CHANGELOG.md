@@ -1,3 +1,21 @@
+## Desktop v6.2.0 & Android v5.2.0 (versionCode 20) — Security, Reliability & Reader Feature Upgrade (2026-12-20)
+
+### Security, Offline Guarantees & Resilience
+- **Desktop IPC Allowlist & Path Hardening:** Added non-consuming `isBookPathAuthorized(p)` so `archive:inspect`, `archive:extract`, and `archive:import-managed` enforce prior user file-dialog/OS-open authorization; normalized Windows `file://` URI handling on `.xlsx`/`.ods`/`.pptx`/`.odp` readers (`filePathToUrl`).
+- **Streamed Offline Backup & Zip Bomb Protection:** Replaced unbounded `Buffer` reads with `shared/zipSafety.js` true-byte streaming inspection (`inspectOfflineBundleZip`) and chunked restore writing (`createRestoredBookWriter`) with rollback on mid-import failure.
+- **Mobile SQLite v5 & Transactional Migrations:** Upgraded `lirune.db` cleanly through v5 (`books` series/tags/finished/overrides columns, `book_tags`, `reading_days`) inside explicit transactions with single-quoted SQL literals and full `CLEAR_USER_DATA_TABLES` atomic wipe.
+- **WebView Per-Document Nonce CSP:** Replaced regex meta stripping with strict nonce-bound `<script>` helpers across all mobile readers, plus AppState background progress flushing before deactivation.
+
+### Features & Cross-Platform Parity
+- **Series Grouping, Tags & Metadata Override Lock:** Desktop (`NoveraDB` v5) and Mobile (`SQLite` v5) support comic/EPUB series sorting/grouping, custom tags, and explicit `metadataOverrides` preservation across background cover backfills.
+- **Mark as Finished / Unread & Undo Toast:** Filterable `Finished` state and instant Undo toast action across Desktop and Android.
+- **Reading Goals, DST-Safe Streaks & 30-Day Activity Chart:** Configurable daily reading goal (`5–360m`), once-per-day goal completion toast, current/best streak calculation across DST transitions, and 30-day statistics chart.
+- **Offline Multi-Language (i18n) & RTL Layout:** Offline `expo-localization` + `LiruneI18n` language selector (`System`, `en`, starter preview `xx`, starter RTL `yy`), pluralization fixes, `I18nManager` / `dir="rtl"` handling, and automated locale parity check (`scripts/check-i18n.js`).
+- **Reader Comfort Enhancements (Mobile):** Hardware volume-key page turns (`withVolumeKeys`), warm blue-light overlay & night schedule (`warmFilter`), TTS sleep timer presets & End-of-Chapter mode, and consistent configurable edge tap zones across EPUB, PDF, CBZ, CBR, and DjVu.
+- **Desktop Print:** Added `Ctrl+P`, reader toolbar Print button, trusted `reader:print` IPC (`webContents.print`), and chrome-hiding `@media print` CSS.
+
+---
+
 ## 4.9.3 — Scroll Engine v2 Exclusivity & Permanent v1 Retirement (2026-10-27)
 
 Scroll Engine v2 is now the exclusive, unified continuous-scroll engine across Lirune Android. Scroll Engine v1 and its experimental feature toggle have been permanently retired, shedding legacy code while preserving backwards-compatible reading positions and low-memory device stability.

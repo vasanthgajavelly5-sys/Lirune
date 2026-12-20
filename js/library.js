@@ -10,6 +10,7 @@ const Library = (() => {
   let currentSort = 'recent';
   let currentFilter = 'all';
   let currentCollection = 'all';
+  let currentTag = null;
   let collections = [];
   let searchQuery = '';
   let isListView = false;
@@ -29,7 +30,8 @@ const Library = (() => {
     sortBy: 'recent',
     sortOrder: 'desc',
     density: 'comfortable',
-    showMetadata: true
+    showMetadata: true,
+    groupBySeries: false
   };
 
   let viewPrefs = { ...DEFAULT_VIEW };
@@ -47,7 +49,8 @@ const Library = (() => {
       sortBy: ['recent', 'added', 'title', 'author', 'type', 'series', 'progress'].includes(source.sortBy) ? source.sortBy : DEFAULT_VIEW.sortBy,
       sortOrder: source.sortOrder === 'asc' ? 'asc' : 'desc',
       density: source.density === 'compact' ? 'compact' : 'comfortable',
-      showMetadata: source.showMetadata !== false
+      showMetadata: source.showMetadata !== false,
+      groupBySeries: Boolean(source.groupBySeries)
     };
   }
 
@@ -78,7 +81,7 @@ const Library = (() => {
     syncViewControls();
     persistViewPrefs();
 
-    if (next.view !== previous.view || next.sortBy !== previous.sortBy || next.sortOrder !== previous.sortOrder) {
+    if (next.view !== previous.view || next.sortBy !== previous.sortBy || next.sortOrder !== previous.sortOrder || next.groupBySeries !== previous.groupBySeries) {
       renderLibraryUI();
     }
     return getViewState();
@@ -109,6 +112,11 @@ const Library = (() => {
     if (searchInput && searchInput.value !== searchQuery) searchInput.value = searchQuery;
     const viewToggle = document.getElementById('view-toggle-btn');
     if (viewToggle) viewToggle.classList.toggle('active', isListView);
+    const groupSeriesBtn = document.getElementById('group-series-btn');
+    if (groupSeriesBtn) {
+      groupSeriesBtn.classList.toggle('active', Boolean(viewPrefs.groupBySeries));
+      groupSeriesBtn.setAttribute('aria-pressed', viewPrefs.groupBySeries ? 'true' : 'false');
+    }
   }
 
   async function resetView() {
@@ -332,10 +340,12 @@ const Library = (() => {
     let filtered = allBooks.filter(book => {
       const progress = Number(book.progressPercent) || 0;
       const finished = isBookFinished(book);
+      const bookTags = Array.isArray(book.metadata?.tags) ? book.metadata.tags : [];
       if (currentCollection !== 'all' && !book.collectionIds?.includes(currentCollection)) return false;
       if (currentFilter === 'reading' && (finished || progress <= 0 || progress >= 100)) return false;
       if (currentFilter === 'finished' && !finished) return false;
       if (currentFilter === 'favorites' && !book.favorite) return false;
+      if (currentTag && !bookTags.includes(currentTag)) return false;
       if (!searchQuery) return true;
       const q = searchQuery.toLowerCase();
       return (book.title && book.title.toLowerCase().includes(q)) ||
@@ -344,6 +354,8 @@ const Library = (() => {
              String(book.series || book.metadata?.series || '').toLowerCase().includes(q) ||
              (Array.isArray(book.metadata?.tags) && book.metadata.tags.join(' ').toLowerCase().includes(q));
     });
+
+    renderTagFilterBar();
 
     // Sort books
     sortBooks(filtered, currentSort, viewPrefs.sortOrder);
@@ -759,6 +771,52 @@ const RENDER_BATCH_SIZE = 50;
     return card;
   }
 
+  function renderTagFilterBar() {
+    const bar = document.getElementById('tag-filter-bar');
+    if (!bar) return;
+    const tagSet = new Set();
+    for (const book of allBooks) {
+      const tags = Array.isArray(book.metadata?.tags) ? book.metadata.tags : [];
+      for (const tag of tags) {
+        if (typeof tag === 'string' && tag.trim()) tagSet.add(tag.trim());
+      }
+    }
+    const allTags = Array.from(tagSet).sort((a, b) => a.localeCompare(b));
+    if (allTags.length === 0) {
+      currentTag = null;
+      bar.innerHTML = '';
+      bar.classList.add('hidden');
+      return;
+    }
+    if (currentTag && !tagSet.has(currentTag)) {
+      currentTag = null;
+    }
+    bar.classList.remove('hidden');
+    bar.innerHTML = '';
+
+    const allChip = document.createElement('button');
+    allChip.type = 'button';
+    allChip.className = `tag-chip${currentTag === null ? ' active' : ''}`;
+    allChip.textContent = 'All tags';
+    allChip.addEventListener('click', () => {
+      currentTag = null;
+      renderLibraryUI();
+    });
+    bar.appendChild(allChip);
+
+    for (const tag of allTags) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `tag-chip${currentTag === tag ? ' active' : ''}`;
+      chip.textContent = tag;
+      chip.addEventListener('click', () => {
+        currentTag = currentTag === tag ? null : tag;
+        renderLibraryUI();
+      });
+      bar.appendChild(chip);
+    }
+  }
+
   function renderBookCards(books, archives = []) {
     const grid = document.getElementById('books-grid');
     if (!grid) return;
@@ -770,6 +828,43 @@ const RENDER_BATCH_SIZE = 50;
       const archFrag = document.createDocumentFragment();
       archives.forEach(arch => archFrag.appendChild(createArchiveCard(arch)));
       grid.appendChild(archFrag);
+    }
+
+    if (viewPrefs.groupBySeries) {
+      const groups = new Map();
+      const standalone = [];
+      for (const book of books) {
+        const seriesName = String(book.series || book.metadata?.series || '').trim();
+        if (!seriesName) {
+          standalone.push(book);
+        } else {
+          if (!groups.has(seriesName)) groups.set(seriesName, []);
+          groups.get(seriesName).push(book);
+        }
+      }
+      const frag = document.createDocumentFragment();
+      const sortedNames = Array.from(groups.keys()).sort((a, b) => a.localeCompare(b));
+      for (const seriesName of sortedNames) {
+        const members = groups.get(seriesName).slice().sort((a, b) => {
+          const idxA = Number(a.seriesIndex ?? a.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
+          const idxB = Number(b.seriesIndex ?? b.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
+          return idxA - idxB || String(a.title || '').localeCompare(String(b.title || ''));
+        });
+        const header = document.createElement('div');
+        header.className = 'series-group-header';
+        header.innerHTML = `<span>${Utils.escapeHTML(seriesName)}</span><span class="series-group-count">${members.length} ${members.length === 1 ? 'book' : 'books'}</span>`;
+        frag.appendChild(header);
+        for (const item of members) frag.appendChild(createBookCard(item));
+      }
+      if (standalone.length > 0) {
+        const header = document.createElement('div');
+        header.className = 'series-group-header';
+        header.innerHTML = `<span>Standalone</span><span class="series-group-count">${standalone.length} ${standalone.length === 1 ? 'book' : 'books'}</span>`;
+        frag.appendChild(header);
+        for (const item of standalone) frag.appendChild(createBookCard(item));
+      }
+      grid.appendChild(frag);
+      return;
     }
 
     // For large libraries in grid view, render in batches to avoid blocking the main thread
@@ -819,8 +914,10 @@ const RENDER_BATCH_SIZE = 50;
         return diff !== 0 ? diff : (a.title || '').localeCompare(b.title || '');
       },
       series: (a, b) => {
-        const seriesA = String(a.series || a.metadata?.series || '').toLocaleLowerCase();
-        const seriesB = String(b.series || b.metadata?.series || '').toLocaleLowerCase();
+        const seriesA = String(a.series || a.metadata?.series || '').trim().toLocaleLowerCase();
+        const seriesB = String(b.series || b.metadata?.series || '').trim().toLocaleLowerCase();
+        if (!seriesA && seriesB) return 1;
+        if (seriesA && !seriesB) return -1;
         const seriesOrder = seriesA.localeCompare(seriesB);
         const numberA = Number(a.seriesIndex ?? a.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
         const numberB = Number(b.seriesIndex ?? b.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
@@ -1904,6 +2001,42 @@ const RENDER_BATCH_SIZE = 50;
   async function parseCbzMetadata(arrayBuffer, record) {
     if (typeof JSZip === 'undefined') return record;
     const zip = await JSZip.loadAsync(arrayBuffer);
+    const comicInfoEntry = Object.values(zip.files).find(entry => !entry.dir && /(^|\/)ComicInfo\.xml$/i.test(entry.name));
+    if (comicInfoEntry) {
+      try {
+        const xmlText = await comicInfoEntry.async('text');
+        const readTag = (tag) => {
+          const match = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i').exec(xmlText);
+          return match ? match[1].trim() : '';
+        };
+        const ciTitle = readTag('Title');
+        const ciWriter = readTag('Writer') || readTag('Author');
+        const ciSeries = readTag('Series');
+        const ciNumber = readTag('Number');
+        const ciPublisher = readTag('Publisher');
+        const ciSummary = readTag('Summary');
+        const ciTags = [readTag('Tags'), readTag('Genre')]
+          .filter(Boolean)
+          .flatMap(val => val.split(/[,;]+/))
+          .map(s => s.trim())
+          .filter(Boolean);
+        if (ciTitle) record.title = ciTitle;
+        if (ciWriter) record.author = ciWriter;
+        if (ciSummary) record.description = ciSummary.slice(0, 5000);
+        if (ciSeries) record.series = ciSeries;
+        if (ciNumber && Number.isFinite(Number(ciNumber))) record.seriesIndex = Number(ciNumber);
+        if (ciPublisher) record.publisher = ciPublisher;
+        record.metadata = {
+          ...(record.metadata || {}),
+          ...(ciSeries ? { series: ciSeries } : {}),
+          ...(ciNumber && Number.isFinite(Number(ciNumber)) ? { seriesIndex: Number(ciNumber) } : {}),
+          ...(ciPublisher ? { publisher: ciPublisher } : {}),
+          ...(ciTags.length > 0 ? { tags: [...new Set(ciTags)].slice(0, 50) } : {}),
+        };
+      } catch (ciErr) {
+        console.warn('ComicInfo.xml parsing failed:', ciErr);
+      }
+    }
     const images = Object.values(zip.files)
       .filter(entry => !entry.dir && BookFormat.IMAGE_EXT.includes(BookFormat.extensionOf(entry.name)))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
@@ -2103,6 +2236,7 @@ const RENDER_BATCH_SIZE = 50;
     let coverDataUrl = null;
     let series = '';
     let seriesIndex;
+    let opfSubjects = [];
 
     try {
       const meta = await tempBook.loaded.metadata;
@@ -2112,7 +2246,7 @@ const RENDER_BATCH_SIZE = 50;
         if (meta.description) description = meta.description;
       }
 
-      // Read Calibre and EPUB 3 series metadata from the already-open archive.
+      // Read Calibre and EPUB 3 series & subject tags metadata from the already-open archive.
       try {
         const packageXml = await tempBook.load(tempBook.path.filename);
         const packageMetas = Array.from(packageXml.querySelectorAll('meta'));
@@ -2123,6 +2257,9 @@ const RENDER_BATCH_SIZE = 50;
         const groupPosition = packageMetas.find(item => item.getAttribute('property') === 'group-position')?.textContent?.trim();
         const rawIndex = calibreIndex ?? groupPosition;
         if (rawIndex != null && Number.isFinite(Number(rawIndex))) seriesIndex = Number(rawIndex);
+        opfSubjects = Array.from(packageXml.querySelectorAll('subject'))
+          .map(node => node.textContent?.trim() || '')
+          .filter(Boolean);
       } catch (seriesError) {
         console.warn('EPUB series metadata unavailable:', seriesError);
       }
@@ -2166,6 +2303,12 @@ const RENDER_BATCH_SIZE = 50;
       chapterCount,
       series,
       seriesIndex,
+      metadata: {
+        ...(record.metadata || {}),
+        ...(series ? { series } : {}),
+        ...(seriesIndex !== undefined ? { seriesIndex } : {}),
+        ...(opfSubjects.length > 0 ? { tags: [...new Set(opfSubjects)].slice(0, 50) } : {}),
+      },
       coverDataUrl
     };
   }
@@ -2265,6 +2408,11 @@ const RENDER_BATCH_SIZE = 50;
         setView({ view: isListView ? 'grid' : 'list' });
       });
     }
+
+    const groupSeriesBtn = document.getElementById('group-series-btn');
+    groupSeriesBtn?.addEventListener('click', () => {
+      setView({ groupBySeries: !viewPrefs.groupBySeries });
+    });
 
     collectionSelect?.addEventListener('change', event => {
       const value = event.target.value;
@@ -3742,12 +3890,87 @@ const RENDER_BATCH_SIZE = 50;
     if (sizeEl) sizeEl.textContent = Utils.formatBytes(book.fileSize);
     if (addedEl) addedEl.textContent = Utils.formatDate(book.dateAdded);
     if (extrasEl) {
-      const tags = Array.isArray(metadata.tags) ? metadata.tags : [];
-      extrasEl.textContent = [
+      extrasEl.innerHTML = '';
+      const infoParts = [
         metadata.publisher && ('Publisher: ' + metadata.publisher),
-        (book.series || metadata.series) && ('Series: ' + (book.series || metadata.series)),
-        tags.length && ('Tags: ' + tags.join(', '))
-      ].filter(Boolean).join(' · ');
+        (book.series || metadata.series) && (
+          'Series: ' + (book.series || metadata.series) +
+          ((book.seriesIndex ?? metadata.seriesIndex) != null ? ` #${book.seriesIndex ?? metadata.seriesIndex}` : '')
+        ),
+      ].filter(Boolean);
+      if (infoParts.length > 0) {
+        const line = document.createElement('div');
+        line.textContent = infoParts.join(' · ');
+        extrasEl.appendChild(line);
+      }
+      const tags = Array.isArray(metadata.tags) ? metadata.tags : [];
+      const chipsWrap = document.createElement('div');
+      chipsWrap.className = 'details-tag-chips';
+      const applyTagsChange = async (nextTags) => {
+        const overridesHelper = typeof MetadataOverrides !== 'undefined' ? MetadataOverrides : (typeof require === 'function' ? require('../shared/metadataOverrides.js') : null);
+        const patch = overridesHelper
+          ? overridesHelper.applyMetadataEdits(book, { tags: nextTags })
+          : {
+            isMetadataEdited: true,
+            metadataOverrides: { ...(book.metadataOverrides || {}), tags: true },
+            metadata: { ...(book.metadata || {}), tags: nextTags },
+          };
+        const updated = await NoveraDB.updateBookMetadata(book.id, {
+          isMetadataEdited: patch.isMetadataEdited,
+          metadataOverrides: patch.metadataOverrides,
+          metadata: patch.metadata,
+        });
+        if (updated) {
+          activeContextBook = updated;
+          await loadAndRenderBooks();
+          openBookDetails(updated);
+        }
+      };
+      for (const tag of tags) {
+        const chip = document.createElement('span');
+        chip.className = 'tag-chip';
+        chip.textContent = tag;
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'tag-chip-remove';
+        removeBtn.setAttribute('aria-label', `Remove tag ${tag}`);
+        removeBtn.textContent = '×';
+        removeBtn.addEventListener('click', () => {
+          void applyTagsChange(tags.filter(t => t !== tag));
+        });
+        chip.appendChild(removeBtn);
+        chipsWrap.appendChild(chip);
+      }
+      extrasEl.appendChild(chipsWrap);
+
+      const quickRow = document.createElement('div');
+      quickRow.className = 'details-quick-tag-row';
+      const tagInput = document.createElement('input');
+      tagInput.type = 'text';
+      tagInput.id = 'details-quick-tag-input';
+      tagInput.placeholder = 'Add tag…';
+      tagInput.setAttribute('aria-label', 'Add tag');
+      const addTagBtn = document.createElement('button');
+      addTagBtn.type = 'button';
+      addTagBtn.className = 'btn btn-secondary btn-sm';
+      addTagBtn.id = 'details-quick-tag-btn';
+      addTagBtn.textContent = '+ Add tag';
+      const submitQuickTag = () => {
+        const cleaned = tagInput.value.trim();
+        if (!cleaned) return;
+        const nextTags = [...new Set([...tags, cleaned])].slice(0, 50);
+        void applyTagsChange(nextTags);
+      };
+      addTagBtn.addEventListener('click', submitQuickTag);
+      tagInput.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          submitQuickTag();
+        }
+      });
+      quickRow.appendChild(tagInput);
+      quickRow.appendChild(addTagBtn);
+      extrasEl.appendChild(quickRow);
     }
     setValue('details-edit-title', book.title);
     setValue('details-edit-author', book.author);

@@ -392,6 +392,95 @@ export async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       });
       logger.info(TAG, 'Database migration v4 applied successfully');
     }
+
+    if (!appliedVersions.has(5)) {
+      logger.info(TAG, 'Running database migration v5: Series, tags, finished state, metadata overrides, and reading days');
+      await runMigrationTransaction(db, async () => {
+        const tableInfo = await db.getAllAsync<{ name: string }>('PRAGMA table_info(books)');
+        const columns = new Set(tableInfo.map((col) => col.name));
+        if (!columns.has('series')) {
+          await db.execAsync('ALTER TABLE books ADD COLUMN series TEXT;');
+        }
+        if (!columns.has('seriesIndex')) {
+          await db.execAsync('ALTER TABLE books ADD COLUMN seriesIndex REAL;');
+        }
+        if (!columns.has('tagsJson')) {
+          await db.execAsync("ALTER TABLE books ADD COLUMN tagsJson TEXT DEFAULT '[]';");
+        }
+        if (!columns.has('finishedAt')) {
+          await db.execAsync('ALTER TABLE books ADD COLUMN finishedAt INTEGER;');
+        }
+        if (!columns.has('isMetadataEdited')) {
+          await db.execAsync('ALTER TABLE books ADD COLUMN isMetadataEdited INTEGER DEFAULT 0;');
+        }
+        if (!columns.has('metadataOverrides')) {
+          await db.execAsync("ALTER TABLE books ADD COLUMN metadataOverrides TEXT DEFAULT '{}';");
+        }
+
+        await db.execAsync(`
+          CREATE INDEX IF NOT EXISTS idx_books_series ON books(series);
+          CREATE TABLE IF NOT EXISTS book_tags (
+            bookId TEXT NOT NULL,
+            tag TEXT NOT NULL,
+            PRIMARY KEY (bookId, tag),
+            FOREIGN KEY (bookId) REFERENCES books(id) ON DELETE CASCADE
+          );
+          CREATE INDEX IF NOT EXISTS idx_book_tags_tag ON book_tags(tag);
+          CREATE TABLE IF NOT EXISTS reading_days (
+            date TEXT PRIMARY KEY,
+            seconds INTEGER NOT NULL DEFAULT 0,
+            pages INTEGER NOT NULL DEFAULT 0,
+            words INTEGER NOT NULL DEFAULT 0,
+            updatedAt INTEGER NOT NULL DEFAULT 0
+          );
+        `);
+
+        const existingRows = await db.getAllAsync<{ id: string; metadata: string | null }>(
+          'SELECT id, metadata FROM books;'
+        );
+        for (const row of existingRows) {
+          let meta: Record<string, unknown> = {};
+          try {
+            if (row.metadata) meta = JSON.parse(row.metadata);
+          } catch {
+            meta = {};
+          }
+          const series = typeof meta.series === 'string' && meta.series.trim() ? meta.series.trim() : null;
+          const rawIdx = meta.seriesIndex ?? meta.seriesNumber;
+          const seriesIndex = rawIdx !== null && rawIdx !== undefined && rawIdx !== '' && Number.isFinite(Number(rawIdx))
+            ? Number(rawIdx)
+            : null;
+          const tags = Array.isArray(meta.tags)
+            ? [...new Set(meta.tags.filter((t): t is string => typeof t === 'string' && Boolean(t.trim())).map((t) => t.trim()))]
+            : [];
+          const finishedAt = typeof meta.finishedAt === 'number' && Number.isFinite(meta.finishedAt)
+            ? Math.trunc(meta.finishedAt)
+            : null;
+          const isEdited = meta.isMetadataEdited === true ? 1 : 0;
+          const overrides = meta.metadataOverrides && typeof meta.metadataOverrides === 'object'
+            ? JSON.stringify(meta.metadataOverrides)
+            : '{}';
+
+          await db.runAsync(
+            `UPDATE books
+             SET series = COALESCE(series, ?),
+                 seriesIndex = COALESCE(seriesIndex, ?),
+                 tagsJson = ?,
+                 finishedAt = COALESCE(finishedAt, ?),
+                 isMetadataEdited = CASE WHEN isMetadataEdited = 1 THEN 1 ELSE ? END,
+                 metadataOverrides = ?
+             WHERE id = ?;`,
+            [series, seriesIndex, JSON.stringify(tags), finishedAt, isEdited, overrides, row.id]
+          );
+          for (const tag of tags) {
+            await db.runAsync('INSERT OR IGNORE INTO book_tags (bookId, tag) VALUES (?, ?);', [row.id, tag]);
+          }
+        }
+
+        await db.execAsync('INSERT INTO schema_versions (version, applied_at) VALUES (5, unixepoch());');
+      });
+      logger.info(TAG, 'Database migration v5 applied successfully');
+    }
   } catch (e) {
     logger.error(TAG, 'Database migration execution failed or partially complete', e);
   }
@@ -432,6 +521,8 @@ export const CLEAR_USER_DATA_TABLES = [
   'archives',
   'book_locations',
   'book_collections',
+  'book_tags',
+  'reading_days',
   'bookmarks',
   'highlights',
   'notes',

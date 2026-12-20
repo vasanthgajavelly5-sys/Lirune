@@ -392,6 +392,7 @@ export class MetadataExtractor {
           identifier: opfMetadata.identifier,
           series: opfMetadata.series,
           seriesIndex: opfMetadata.seriesIndex,
+          ...(opfMetadata.subjects?.length ? { tags: opfMetadata.subjects } : {}),
           authors: opfMetadata.authors,
         },
       };
@@ -487,6 +488,13 @@ export class MetadataExtractor {
       const publisher = readComicInfoTag(info, 'Publisher');
       const year = readComicInfoTag(info, 'Year');
       const genre = readComicInfoTag(info, 'Genre');
+      const rawTags = readComicInfoTag(info, 'Tags');
+      const combinedTags = [...new Set(
+        [...(rawTags ? rawTags.split(/[,;]+/) : []), ...(genre ? genre.split(/[,;]+/) : [])]
+          .map((t) => t.trim())
+          .filter(Boolean)
+      )].slice(0, 50);
+      const seriesIndex = seriesNumber && Number.isFinite(Number(seriesNumber)) ? Number(seriesNumber) : undefined;
 
       const imageExtensions = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
       const imageFiles = Object.keys(zip.files)
@@ -515,9 +523,11 @@ export class MetadataExtractor {
         metadata: {
           ...(series ? { series } : {}),
           ...(seriesNumber ? { seriesNumber } : {}),
+          ...(seriesIndex !== undefined ? { seriesIndex } : {}),
           ...(publisher ? { publisher } : {}),
           ...(year ? { year } : {}),
           ...(genre ? { genre } : {}),
+          ...(combinedTags.length > 0 ? { tags: combinedTags } : {}),
         },
       };
     } catch (err) {

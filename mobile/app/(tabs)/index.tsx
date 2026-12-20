@@ -77,6 +77,8 @@ export default function LibraryScreen() {
     sortDirection,
     filter,
     selectedCollectionId,
+    selectedTag,
+    groupBySeries,
     loadLibrary,
     importItem,
     deleteArchive,
@@ -90,6 +92,8 @@ export default function LibraryScreen() {
     setSortCriterion,
     setSortDirection,
     setSelectedCollectionId,
+    setSelectedTag,
+    setGroupBySeries,
     addBookToCollection,
     removeBookFromCollection,
     createCollection,
@@ -155,6 +159,11 @@ export default function LibraryScreen() {
       result = result.filter((b) => b.collectionIds.includes(selectedCollectionId));
     }
 
+    // 1b. Tag filter
+    if (selectedTag) {
+      result = result.filter((b) => Array.isArray(b.metadata?.tags) && b.metadata.tags.map(String).includes(selectedTag));
+    }
+
     // 2. Status filter — All, Reading, Favorites, Finished
     switch (filter) {
       case 'favorites':
@@ -199,8 +208,10 @@ export default function LibraryScreen() {
           cmp = a.format.localeCompare(b.format) || a.title.localeCompare(b.title);
           break;
         case 'series': {
-          const aSeries = String(a.metadata?.series || '').toLocaleLowerCase();
-          const bSeries = String(b.metadata?.series || '').toLocaleLowerCase();
+          const aSeries = String(a.metadata?.series || '').trim().toLocaleLowerCase();
+          const bSeries = String(b.metadata?.series || '').trim().toLocaleLowerCase();
+          if (!aSeries && bSeries) return 1;
+          if (aSeries && !bSeries) return -1;
           const seriesOrder = aSeries.localeCompare(bSeries);
           const aIndex = Number(a.metadata?.seriesIndex ?? a.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
           const bIndex = Number(b.metadata?.seriesIndex ?? b.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
@@ -216,7 +227,7 @@ export default function LibraryScreen() {
     });
 
     return result;
-  }, [books, selectedCollectionId, filter, sortCriterion, sortDirection, searchQuery]);
+  }, [books, selectedCollectionId, selectedTag, filter, sortCriterion, sortDirection, searchQuery]);
 
   // Background migration for legacy book covers to ~400px thumbnails
   const migrationTriggeredRef = useRef(false);
@@ -377,6 +388,28 @@ export default function LibraryScreen() {
       }
     }, [updateBook]);
 
+    const handleUpdateBookTags = useCallback(async (book: Book, nextTags: string[]) => {
+      try {
+        const meta = (book.metadata || {}) as Record<string, unknown>;
+        const existingOverrides = ((meta.metadataOverrides as Record<string, boolean>) || {});
+        const cleanTags = [...new Set(nextTags.map((t) => t.trim()).filter(Boolean))].slice(0, 50);
+        const updatedBook: Book = {
+          ...book,
+          metadata: {
+            ...meta,
+            tags: cleanTags,
+            isMetadataEdited: true,
+            metadataOverrides: { ...existingOverrides, tags: true },
+          },
+        };
+        await updateBook(updatedBook);
+        setSelectedBook(updatedBook);
+        setToastMessage('Tags updated');
+      } catch {
+        setToastMessage('Tags could not be updated');
+      }
+    }, [updateBook]);
+
     const handleRemoveBookCover = useCallback(async (book: Book) => {
       try {
         const prevMeta = (book.metadata || {}) as Record<string, unknown>;
@@ -479,6 +512,44 @@ export default function LibraryScreen() {
       () => books.filter((b) => b.isFavorite).length,
       [books]
     );
+    const availableTags = useMemo(() => {
+      const set = new Set<string>();
+      for (const b of books) {
+        if (Array.isArray(b.metadata?.tags)) {
+          for (const raw of b.metadata.tags) {
+            const cleaned = String(raw || '').trim();
+            if (cleaned) set.add(cleaned);
+          }
+        }
+      }
+      return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }, [books]);
+    const seriesGroups = useMemo(() => {
+      if (!groupBySeries) return [];
+      const groups = new Map<string, Book[]>();
+      const standalone: Book[] = [];
+      for (const b of filteredBooks) {
+        const s = typeof b.metadata?.series === 'string' ? b.metadata.series.trim() : '';
+        if (!s) standalone.push(b);
+        else {
+          const list = groups.get(s) || [];
+          list.push(b);
+          groups.set(s, list);
+        }
+      }
+      const ordered = Array.from(groups.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([title, items]) => ({
+          title,
+          items: items.slice().sort((a, b) => {
+            const ai = Number(a.metadata?.seriesIndex ?? a.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
+            const bi = Number(b.metadata?.seriesIndex ?? b.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
+            return ai - bi || a.title.localeCompare(b.title);
+          }),
+        }));
+      if (standalone.length > 0) ordered.push({ title: 'Standalone', items: standalone });
+      return ordered;
+    }, [groupBySeries, filteredBooks]);
 
     // Filter tabs with persisted status and favorite counts.
     const filterChips: { id: FilterType; label: string; count: number }[] = [
@@ -706,6 +777,64 @@ export default function LibraryScreen() {
           </View>
         )}
 
+        {availableTags.length > 0 && (
+          <View style={styles.collectionsRow}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipsScrollContent}
+            >
+              <TouchableOpacity
+                style={[
+                  styles.collectionPill,
+                  {
+                    backgroundColor: !selectedTag ? colors.accentSoft : colors.surfaceElevated,
+                    borderColor: !selectedTag ? colors.accent : colors.borderSubtle,
+                  },
+                ]}
+                onPress={() => setSelectedTag(null)}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.collectionPillText,
+                    { color: !selectedTag ? colors.text : colors.textSecondary, fontWeight: !selectedTag ? '700' : '500' },
+                  ]}
+                >
+                  All Tags
+                </Text>
+              </TouchableOpacity>
+              {availableTags.map((tag) => {
+                const isSelected = selectedTag === tag;
+                return (
+                  <TouchableOpacity
+                    key={tag}
+                    style={[
+                      styles.collectionPill,
+                      {
+                        backgroundColor: isSelected ? colors.accentSoft : colors.surfaceElevated,
+                        borderColor: isSelected ? colors.accent : colors.borderSubtle,
+                      },
+                    ]}
+                    onPress={() => setSelectedTag(isSelected ? null : tag)}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="pricetag-outline" size={12} color={isSelected ? colors.accent : colors.textMuted} style={{ marginRight: 4 }} />
+                    <Text
+                      style={[
+                        styles.collectionPillText,
+                        { color: isSelected ? colors.text : colors.textSecondary, fontWeight: isSelected ? '700' : '500' },
+                      ]}
+                    >
+                      {tag}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+
         {continueBooks.length > 0 && (
           <View style={styles.continueSection}>
             <View style={styles.continueHeadingWrap}>
@@ -805,6 +934,40 @@ export default function LibraryScreen() {
               </View>
               <LiruneHeadingDivider color={colors.accent} testID="divider-my-library" />
             </View>
+            {groupBySeries ? (
+              <FlatList
+                data={seriesGroups}
+                key="grouped_series"
+                numColumns={1}
+                keyExtractor={(group) => group.title}
+                contentContainerStyle={styles.listContent}
+                showsVerticalScrollIndicator={false}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={isLoading}
+                    onRefresh={loadLibrary}
+                    tintColor={colors.accent}
+                  />
+                }
+                renderItem={({ item: group }) => (
+                  <View style={styles.seriesGroupContainer}>
+                    <View style={[styles.seriesGroupHeader, { borderBottomColor: colors.borderSubtle }]}>
+                      <Text style={[styles.seriesGroupTitle, { color: colors.text }]}>{group.title}</Text>
+                      <Text style={[styles.seriesGroupCount, { color: colors.textSecondary }]}>
+                        {group.items.length} {group.items.length === 1 ? 'book' : 'books'}
+                      </Text>
+                    </View>
+                    <View style={viewMode === 'grid' ? styles.seriesGridRow : undefined}>
+                      {group.items.map((book) => (
+                        <React.Fragment key={book.id}>
+                          {renderBookItem({ item: book })}
+                        </React.Fragment>
+                      ))}
+                    </View>
+                  </View>
+                )}
+              />
+            ) : (
             <FlatList
               data={filteredBooks}
               key={viewMode === 'grid' ? `grid_${gridColumns}_cols` : `single_col_${viewMode}`}
@@ -865,6 +1028,7 @@ export default function LibraryScreen() {
                 ) : undefined
               }
             />
+            )}
           </>
         )}
 
@@ -898,6 +1062,25 @@ export default function LibraryScreen() {
                 </TouchableOpacity>
               </View>
               <ScrollView showsVerticalScrollIndicator={false}>
+                <TouchableOpacity
+                  style={[styles.sortOption, { borderBottomColor: colors.borderSubtle }]}
+                  onPress={() => {
+                    setGroupBySeries(!groupBySeries);
+                    setIsSortSheetVisible(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: groupBySeries }}
+                  accessibilityLabel={`Group by series${groupBySeries ? ', enabled' : ''}`}
+                >
+                  <Text style={[styles.libraryControlText, { color: groupBySeries ? colors.accent : colors.text }]}>
+                    Group by series
+                  </Text>
+                  <Ionicons
+                    name={groupBySeries ? 'checkbox' : 'square-outline'}
+                    size={19}
+                    color={groupBySeries ? colors.accent : colors.textSecondary}
+                  />
+                </TouchableOpacity>
                 {LIBRARY_SORT_OPTIONS.map((option) => {
                   const selected = sortCriterion === option.id;
                   return (
@@ -954,6 +1137,7 @@ export default function LibraryScreen() {
           onSaveMetadata={handleSaveBookMetadata}
           onChangeCover={handleChangeBookCover}
           onRemoveCover={handleRemoveBookCover}
+          onUpdateTags={handleUpdateBookTags}
         />
 
         {/* Collection Assignment Modal */}
@@ -1556,5 +1740,29 @@ const styles = StyleSheet.create({
       minHeight: 48,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    seriesGroupContainer: {
+      marginBottom: 14,
+    },
+    seriesGroupHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      paddingBottom: 6,
+      marginBottom: 10,
+      borderBottomWidth: 1,
+    },
+    seriesGroupTitle: {
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    seriesGroupCount: {
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    seriesGridRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 12,
     },
   });

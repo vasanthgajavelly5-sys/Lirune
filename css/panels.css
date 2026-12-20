@@ -1536,6 +1536,77 @@
   color: var(--text-tertiary);
   font-size: 0.8rem;
   line-height: 1.5;
+  display: grid;
+  gap: var(--sp-2);
+}
+.tag-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-7) var(--sp-3);
+  align-items: center;
+}
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.tag-chip.active {
+  background: var(--accent);
+  color: var(--accent-fg, #fff);
+  border-color: var(--accent);
+}
+.tag-chip-remove {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  font-weight: 700;
+}
+.details-tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.details-quick-tag-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.details-quick-tag-row input {
+  max-width: 180px;
+  padding: 4px 8px;
+  border-radius: var(--r-sm, 6px);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+}
+.series-group-header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  padding: 12px 0 6px;
+  border-bottom: 1px solid var(--border-subtle, var(--border-default));
+  margin-top: 8px;
+}
+.series-group-count {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
 }
 .book-details-edit {
   display: grid;

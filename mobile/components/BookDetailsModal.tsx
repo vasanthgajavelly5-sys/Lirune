@@ -33,6 +33,7 @@ export interface BookDetailsModalProps {
   onSaveMetadata: (book: Book) => Promise<void>;
   onChangeCover: (book: Book) => Promise<void>;
   onRemoveCover?: (book: Book) => Promise<void>;
+  onUpdateTags?: (book: Book, nextTags: string[]) => Promise<void>;
 }
 
 export function BookDetailsModal({
@@ -46,11 +47,13 @@ export function BookDetailsModal({
   onSaveMetadata,
   onChangeCover,
   onRemoveCover,
+  onUpdateTags,
 }: BookDetailsModalProps) {
   const { colors, scheme } = useThemeContext();
   const isDark = scheme === 'dark';
   const [editing, setEditing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [newTagInput, setNewTagInput] = useState('');
   const [draft, setDraft] = useState({
     title: '',
     author: '',
@@ -268,7 +271,68 @@ export function BookDetailsModal({
                   {saveError ? <Text style={[styles.saveError, { color: colors.error }]}>{saveError}</Text> : null}
                 </>
               ) : (
-                <Text style={[styles.description, { color: colors.text }]}>{book.description || 'No description available for this book.'}</Text>
+                <>
+                  <Text style={[styles.description, { color: colors.text }]}>{book.description || 'No description available for this book.'}</Text>
+                  {typeof book.metadata?.series === 'string' && book.metadata.series.trim() ? (
+                    <Text style={[styles.seriesLine, { color: colors.textSecondary }]}>
+                      Series: {book.metadata.series}
+                      {book.metadata.seriesIndex !== undefined && book.metadata.seriesIndex !== null ? ` #${String(book.metadata.seriesIndex)}` : ''}
+                    </Text>
+                  ) : null}
+                  {onUpdateTags ? (
+                    <View style={styles.tagsSection}>
+                      <View style={styles.tagsWrap}>
+                        {(Array.isArray(book.metadata?.tags) ? book.metadata.tags.map(String) : []).map((tag) => (
+                          <View key={tag} style={[styles.tagChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
+                            <Text style={[styles.tagChipText, { color: colors.text }]}>{tag}</Text>
+                            <TouchableOpacity
+                              onPress={() => {
+                                const currentTags = Array.isArray(book.metadata?.tags) ? book.metadata.tags.map(String) : [];
+                                void onUpdateTags(book, currentTags.filter((t) => t !== tag));
+                              }}
+                              accessibilityLabel={`Remove tag ${tag}`}
+                              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                            >
+                              <Ionicons name="close" size={13} color={colors.textMuted} />
+                            </TouchableOpacity>
+                          </View>
+                        ))}
+                      </View>
+                      <View style={styles.quickTagRow}>
+                        <TextInput
+                          value={newTagInput}
+                          onChangeText={setNewTagInput}
+                          placeholder="Add tag…"
+                          placeholderTextColor={colors.textMuted}
+                          style={[styles.quickTagInput, { color: colors.text, borderColor: colors.borderSubtle }]}
+                          accessibilityLabel="Add tag"
+                          returnKeyType="done"
+                          onSubmitEditing={() => {
+                            const cleaned = newTagInput.trim();
+                            if (!cleaned) return;
+                            const existing = Array.isArray(book.metadata?.tags) ? book.metadata.tags.map(String) : [];
+                            setNewTagInput('');
+                            void onUpdateTags(book, [...new Set([...existing, cleaned])]);
+                          }}
+                        />
+                        <TouchableOpacity
+                          style={[styles.quickTagAddBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}
+                          onPress={() => {
+                            const cleaned = newTagInput.trim();
+                            if (!cleaned) return;
+                            const existing = Array.isArray(book.metadata?.tags) ? book.metadata.tags.map(String) : [];
+                            setNewTagInput('');
+                            void onUpdateTags(book, [...new Set([...existing, cleaned])]);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel="Add tag button"
+                        >
+                          <Text style={[styles.quickTagAddText, { color: colors.accent }]}>Add</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ) : null}
+                </>
               )}
             </View>
 
@@ -545,5 +609,55 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  seriesLine: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  tagsSection: {
+    marginTop: 10,
+    gap: 8,
+  },
+  tagsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  tagChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  tagChipText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  quickTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  quickTagInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    fontSize: 13,
+  },
+  quickTagAddBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  quickTagAddText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });

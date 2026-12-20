@@ -165,6 +165,7 @@
             <option value="series">Series reading order</option>
             <option value="progress">Reading Progress</option>
           </select>
+          <button class="btn btn-glass btn-sm" id="group-series-btn" type="button" aria-pressed="false">Group by series</button>
         </div>
       </div>
 
@@ -249,6 +250,9 @@
           <span class="home-drop-copy"><strong>Prefer drag and drop?</strong><small>Drop book files anywhere in this window.</small></span>
         </div>
       </div>
+
+      <!-- Tag Filter Bar -->
+      <div id="tag-filter-bar" class="tag-filter-bar hidden" role="toolbar" aria-label="Filter by tag"></div>
 
       <!-- Books Grid / List -->
       <div id="books-grid" role="list" aria-label="Book collection"></div>

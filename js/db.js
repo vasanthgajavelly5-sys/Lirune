@@ -6,7 +6,7 @@
 const NoveraDB = (() => {
   // DB_NAME 'NoveraDB' is preserved permanently so existing Windows upgrades retain IndexedDB books.
   const DB_NAME = 'NoveraDB';
-  const DB_VERSION = 4;
+  const DB_VERSION = 5;
   let dbInstance = null;
   let dbPromise = null;
   let migrationPromise = null;
@@ -30,11 +30,15 @@ const NoveraDB = (() => {
           bookStore.createIndex('fingerprint', 'fingerprint', { unique: false });
           bookStore.createIndex('storageId', 'storageId', { unique: false });
           bookStore.createIndex('favorite', 'favorite', { unique: false });
+          bookStore.createIndex('series', 'series', { unique: false });
+          bookStore.createIndex('finishedAt', 'finishedAt', { unique: false });
         } else {
           const bookStore = event.target.transaction.objectStore('books');
           if (!bookStore.indexNames.contains('fingerprint')) bookStore.createIndex('fingerprint', 'fingerprint', { unique: false });
           if (!bookStore.indexNames.contains('storageId')) bookStore.createIndex('storageId', 'storageId', { unique: false });
           if (!bookStore.indexNames.contains('favorite')) bookStore.createIndex('favorite', 'favorite', { unique: false });
+          if (!bookStore.indexNames.contains('series')) bookStore.createIndex('series', 'series', { unique: false });
+          if (!bookStore.indexNames.contains('finishedAt')) bookStore.createIndex('finishedAt', 'finishedAt', { unique: false });
         }
 
         // Annotations store (highlights, notes, bookmarks)

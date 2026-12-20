@@ -41,8 +41,11 @@ function wrapSqlite(rawDb: DatabaseSync) {
     async execAsync(sql: string) {
       rawDb.exec(sql);
     },
-    async getAllAsync<T>(sql: string): Promise<T[]> {
-      return rawDb.prepare(sql).all() as T[];
+    async getAllAsync<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+      return rawDb.prepare(sql).all(...(params as (string | number | null | Uint8Array)[])) as T[];
+    },
+    async runAsync(sql: string, params: unknown[] = []) {
+      return rawDb.prepare(sql).run(...(params as (string | number | null | Uint8Array)[]));
     },
   } as unknown as Parameters<typeof initSchema>[0];
 }
@@ -84,7 +87,7 @@ test('2.2: migrates v1, v2-partial, and v3 SQLite fixtures safely and idempotent
   await initSchema(v1Db);
 
   const v1Versions = v1Raw.prepare('SELECT version FROM schema_versions ORDER BY version').all() as { version: number }[];
-  assert.deepEqual(v1Versions.map((v) => v.version), [2, 3, 4]);
+  assert.deepEqual(v1Versions.map((v) => v.version), [2, 3, 4, 5]);
 
   const v1Books = v1Raw.prepare('SELECT id, authors, meta_json FROM books ORDER BY id').all() as { id: string; authors: string; meta_json: string }[];
   assert.equal(v1Books[0].authors, 'Alice');
@@ -104,7 +107,7 @@ test('2.2: migrates v1, v2-partial, and v3 SQLite fixtures safely and idempotent
   // Running twice changes nothing
   await initSchema(v1Db);
   const v1VersionsAfter = v1Raw.prepare('SELECT version FROM schema_versions ORDER BY version').all() as { version: number }[];
-  assert.deepEqual(v1VersionsAfter.map((v) => v.version), [2, 3, 4]);
+  assert.deepEqual(v1VersionsAfter.map((v) => v.version), [2, 3, 4, 5]);
 
   // 2. v2-partial fixture (some v2 columns present, schema_versions lacks v2)
   const v2PartialRaw = new DatabaseSync(':memory:');
@@ -133,7 +136,7 @@ test('2.2: migrates v1, v2-partial, and v3 SQLite fixtures safely and idempotent
   const partialRow = v2PartialRaw.prepare('SELECT meta_json, authors FROM books WHERE id = ?').get('p1') as { meta_json: string; authors: string };
   assert.equal(partialRow.meta_json, '{"lang":"en"}');
   const v2PartialVersions = v2PartialRaw.prepare('SELECT version FROM schema_versions ORDER BY version').all() as { version: number }[];
-  assert.deepEqual(v2PartialVersions.map((v) => v.version), [2, 3, 4]);
+  assert.deepEqual(v2PartialVersions.map((v) => v.version), [2, 3, 4, 5]);
 
   // 2b. Transaction rollback atomicity: if a v2 statement fails mid-way, schema_versions stays empty and added_at is rolled back
   const brokenRaw = new DatabaseSync(':memory:');
@@ -169,7 +172,7 @@ test('2.2: migrates v1, v2-partial, and v3 SQLite fixtures safely and idempotent
   `);
   await initSchema(wrapSqlite(v3Raw));
   const v3Versions = v3Raw.prepare('SELECT version FROM schema_versions ORDER BY version').all() as { version: number }[];
-  assert.deepEqual(v3Versions.map((v) => v.version), [2, 3, 4]);
+  assert.deepEqual(v3Versions.map((v) => v.version), [2, 3, 4, 5]);
   const archiveTbl = v3Raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='archives'").get();
   assert.ok(archiveTbl);
 });
@@ -229,4 +232,58 @@ test('2.3: executeClearAllData deletes every user-data table atomically first an
   assert.ok(deletedTargets.includes('/fonts/f1.ttf'));
   assert.ok(deletedTargets.includes('/covers/b1_thumb.jpg'));
   assert.ok(deletedTargets.includes('/lirune_cache/'));
+});
+
+test('3.3: v4 -> v5 migration backfills series/tags/finishedAt, creates book_tags and reading_days, and stays idempotent', async () => {
+  const v4Raw = new DatabaseSync(':memory:');
+  v4Raw.exec(`
+    CREATE TABLE books (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT, description TEXT,
+      format TEXT NOT NULL, uri TEXT NOT NULL, filePath TEXT, fileSize INTEGER DEFAULT 0,
+      coverUrl TEXT, thumbnailUrl TEXT, coverColor TEXT, progress REAL DEFAULT 0,
+      currentCfi TEXT, currentChapter TEXT, chapterCount INTEGER DEFAULT 0,
+      isFavorite INTEGER DEFAULT 0, collectionIds TEXT DEFAULT '[]',
+      dateAdded INTEGER NOT NULL, lastReadDate INTEGER, availability TEXT DEFAULT 'available',
+      metadata TEXT DEFAULT '{}', source_uri TEXT, display_name TEXT, size INTEGER,
+      added_at INTEGER, cover_path TEXT, last_opened_at INTEGER, progress_json TEXT
+    );
+    CREATE TABLE schema_versions (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+    INSERT INTO schema_versions (version, applied_at) VALUES (2, 1700000000), (3, 1700000000), (4, 1700000000);
+    INSERT INTO books (id, title, author, format, uri, dateAdded, metadata)
+      VALUES (
+        'b-ser',
+        'Dune Messiah',
+        'Frank Herbert',
+        'epub',
+        '/books/dune2.epub',
+        1700000100,
+        '{"series":"Dune","seriesIndex":2,"tags":["sci-fi","classic"],"finishedAt":1700000900,"isMetadataEdited":true,"metadataOverrides":{"series":true,"tags":true}}'
+      );
+  `);
+
+  const wrapped = wrapSqlite(v4Raw);
+  await initSchema(wrapped);
+  await initSchema(wrapped);
+
+  const row = v4Raw.prepare('SELECT series, seriesIndex, tagsJson, finishedAt, isMetadataEdited FROM books WHERE id = ?').get('b-ser') as {
+    series: string;
+    seriesIndex: number;
+    tagsJson: string;
+    finishedAt: number;
+    isMetadataEdited: number;
+  };
+  assert.equal(row.series, 'Dune');
+  assert.equal(row.seriesIndex, 2);
+  assert.deepEqual(JSON.parse(row.tagsJson), ['sci-fi', 'classic']);
+  assert.equal(row.finishedAt, 1700000900);
+  assert.equal(row.isMetadataEdited, 1);
+
+  const joinTags = v4Raw.prepare('SELECT tag FROM book_tags WHERE bookId = ? ORDER BY tag').all('b-ser') as { tag: string }[];
+  assert.deepEqual(joinTags.map((r) => r.tag), ['classic', 'sci-fi']);
+
+  const readingDaysTbl = v4Raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='reading_days'").get();
+  assert.ok(readingDaysTbl);
+
+  const versions = v4Raw.prepare('SELECT version FROM schema_versions ORDER BY version').all() as { version: number }[];
+  assert.deepEqual(versions.map((v) => v.version), [2, 3, 4, 5]);
 });

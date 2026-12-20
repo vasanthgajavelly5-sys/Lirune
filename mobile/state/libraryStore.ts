@@ -36,6 +36,8 @@ interface LibraryState {
   sortDirection: SortDirection;
   filter: FilterType;
   selectedCollectionId: string | 'all';
+  selectedTag: string | null;
+  groupBySeries: boolean;
   searchQuery: string;
 
   // Actions
@@ -64,6 +66,8 @@ interface LibraryState {
   setSortDirection: (sortDirection: SortDirection) => void;
   setFilter: (filter: FilterType) => void;
   setSelectedCollectionId: (collectionId: string | 'all') => void;
+  setSelectedTag: (tag: string | null) => void;
+  setGroupBySeries: (enabled: boolean) => void;
   setSearchQuery: (query: string) => void;
   updateBook: (book: Book) => Promise<void>;
   clearError: () => void;
@@ -90,6 +94,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   sortDirection: 'desc',
   filter: 'all',
   selectedCollectionId: 'all',
+  selectedTag: null,
+  groupBySeries: false,
   searchQuery: '',
   bookOverrides: {},
 
@@ -138,6 +144,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
           if (savedPrefs.viewMode) updates.viewMode = savedPrefs.viewMode;
           if (savedPrefs.sortCriterion) updates.sortCriterion = savedPrefs.sortCriterion;
           if (savedPrefs.sortDirection) updates.sortDirection = savedPrefs.sortDirection;
+          if (typeof savedPrefs.groupBySeries === 'boolean') updates.groupBySeries = savedPrefs.groupBySeries;
         }
         // Guarantee pull-to-refresh, reloads, or DB updates never reset the active filter
         updates.filter = get().filter;
@@ -408,6 +415,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       sortCriterion: get().sortCriterion,
       sortDirection: get().sortDirection,
       filter: get().filter,
+      groupBySeries: get().groupBySeries,
     });
   },
 
@@ -419,6 +427,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       sortCriterion,
       sortDirection: get().sortDirection,
       filter: get().filter,
+      groupBySeries: get().groupBySeries,
     });
   },
 
@@ -430,6 +439,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       sortCriterion: get().sortCriterion,
       sortDirection,
       filter: get().filter,
+      groupBySeries: get().groupBySeries,
     });
   },
 
@@ -441,11 +451,28 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       sortCriterion: get().sortCriterion,
       sortDirection: get().sortDirection,
       filter,
+      groupBySeries: get().groupBySeries,
     });
   },
 
   setSelectedCollectionId: (selectedCollectionId) => {
     set({ selectedCollectionId });
+  },
+
+  setSelectedTag: (selectedTag) => {
+    set({ selectedTag });
+  },
+
+  setGroupBySeries: (groupBySeries) => {
+    set({ groupBySeries });
+    const repo = getBookRepository();
+    repo.setPreference?.('libraryPreferences', {
+      viewMode: get().viewMode,
+      sortCriterion: get().sortCriterion,
+      sortDirection: get().sortDirection,
+      filter: get().filter,
+      groupBySeries,
+    });
   },
 
   setSearchQuery: (searchQuery) => {

@@ -113,6 +113,12 @@ interface BookRow {
   lastReadDate: number | null;
   availability: string;
   metadata: string | null;
+  series?: string | null;
+  seriesIndex?: number | null;
+  tagsJson?: string | null;
+  finishedAt?: number | null;
+  isMetadataEdited?: number | null;
+  metadataOverrides?: string | null;
 }
 
 interface CollectionRow {
@@ -177,6 +183,31 @@ function parseBookRow(row: BookRow): Book {
   } catch {
     metadata = {};
   }
+  if (typeof row.series === 'string' && row.series.trim() && !metadata.series) {
+    metadata.series = row.series.trim();
+  }
+  if (typeof row.seriesIndex === 'number' && Number.isFinite(row.seriesIndex) && metadata.seriesIndex === undefined) {
+    metadata.seriesIndex = row.seriesIndex;
+  }
+  if (!Array.isArray(metadata.tags) && row.tagsJson) {
+    try {
+      const parsedTags = JSON.parse(row.tagsJson);
+      if (Array.isArray(parsedTags)) metadata.tags = parsedTags;
+    } catch { /* ignore invalid tagsJson */ }
+  }
+  if (row.isMetadataEdited === 1) metadata.isMetadataEdited = true;
+  if (row.metadataOverrides && !metadata.metadataOverrides) {
+    try {
+      const parsedOverrides = JSON.parse(row.metadataOverrides);
+      if (parsedOverrides && typeof parsedOverrides === 'object') metadata.metadataOverrides = parsedOverrides;
+    } catch { /* ignore invalid metadataOverrides */ }
+  }
+  const finishedAt =
+    typeof row.finishedAt === 'number' && Number.isFinite(row.finishedAt)
+      ? row.finishedAt
+      : typeof metadata.finishedAt === 'number' && Number.isFinite(metadata.finishedAt)
+        ? metadata.finishedAt
+        : undefined;
 
   // Use uri as primary, fall back to filePath for backward compatibility
   const sourceUri = row.uri || row.filePath || '';
@@ -201,7 +232,7 @@ function parseBookRow(row: BookRow): Book {
     collectionIds,
     dateAdded: row.dateAdded,
     lastReadDate: row.lastReadDate || undefined,
-    finishedAt: typeof metadata.finishedAt === 'number' && Number.isFinite(metadata.finishedAt) ? metadata.finishedAt : undefined,
+    finishedAt,
     availability: (row.availability as 'available' | 'missing') || 'available',
     metadata,
   };
@@ -260,13 +291,34 @@ export class SQLiteBookRepository implements BookRepository {
     const db = await getDatabase();
     if (!db) return;
     try {
+      const metaObj = {
+        ...(book.metadata || {}),
+        ...(book.finishedAt !== undefined ? { finishedAt: book.finishedAt } : {}),
+      } as Record<string, unknown>;
+      const series = typeof metaObj.series === 'string' && metaObj.series.trim() ? metaObj.series.trim() : null;
+      const rawIdx = metaObj.seriesIndex ?? metaObj.seriesNumber;
+      const seriesIndex = rawIdx !== null && rawIdx !== undefined && rawIdx !== '' && Number.isFinite(Number(rawIdx))
+        ? Number(rawIdx)
+        : null;
+      const tags = Array.isArray(metaObj.tags)
+        ? [...new Set(metaObj.tags.filter((t): t is string => typeof t === 'string' && Boolean(t.trim())).map((t) => t.trim()))]
+        : [];
+      const finishedAt = typeof book.finishedAt === 'number' && Number.isFinite(book.finishedAt)
+        ? Math.trunc(book.finishedAt)
+        : (typeof metaObj.finishedAt === 'number' && Number.isFinite(metaObj.finishedAt) ? Math.trunc(metaObj.finishedAt) : null);
+      const isMetadataEdited = metaObj.isMetadataEdited === true ? 1 : 0;
+      const metadataOverridesJson = metaObj.metadataOverrides && typeof metaObj.metadataOverrides === 'object'
+        ? JSON.stringify(metaObj.metadataOverrides)
+        : '{}';
+
       await db.runAsync(
         `INSERT OR REPLACE INTO books (
           id, title, author, description, format, uri, filePath, fileSize,
           coverUrl, thumbnailUrl, coverColor, progress, currentCfi, currentChapter,
           chapterCount, isFavorite, collectionIds, dateAdded, lastReadDate,
-          availability, metadata
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          availability, metadata, series, seriesIndex, tagsJson, finishedAt,
+          isMetadataEdited, metadataOverrides
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           book.id,
           book.title,
@@ -288,10 +340,13 @@ export class SQLiteBookRepository implements BookRepository {
           book.dateAdded,
           book.lastReadDate || null,
           book.availability || 'available',
-          JSON.stringify({
-            ...(book.metadata || {}),
-            ...(book.finishedAt !== undefined ? { finishedAt: book.finishedAt } : {}),
-          }),
+          JSON.stringify(metaObj),
+          series,
+          seriesIndex,
+          JSON.stringify(tags),
+          finishedAt,
+          isMetadataEdited,
+          metadataOverridesJson,
         ]
       );
 
@@ -301,6 +356,15 @@ export class SQLiteBookRepository implements BookRepository {
         await db.runAsync(
           'INSERT OR IGNORE INTO book_collections (bookId, collectionId) VALUES (?, ?)',
           [book.id, collId]
+        );
+      }
+
+      // Sync book_tags join table
+      await db.runAsync('DELETE FROM book_tags WHERE bookId = ?', [book.id]);
+      for (const tag of tags) {
+        await db.runAsync(
+          'INSERT OR IGNORE INTO book_tags (bookId, tag) VALUES (?, ?)',
+          [book.id, tag]
         );
       }
     } catch (err) {

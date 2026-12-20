@@ -163,4 +163,8 @@ test('Library header shows Lirune brand title, removes offline shelf card, and c
   assert.match(categoryPills, /borderRadius:\s*999/);
   assert.match(categoryPills, /accessibilityRole="tablist"/);
   assert.match(categoryPills, /accessibilityState=\{\{\s*selected:\s*isSelected\s*\}\}/);
+  assert.match(categoryPills, /chip\.count === 1 \? 'book' : 'books'/);
+  assert.match(categoryPills, /pendingRevertTimerRef/);
+  const timingCalls = categoryPills.match(/translateX\.value\s*=\s*withTiming/g) || [];
+  assert.equal(timingCalls.length, 1, 'Category pill glide animation must trigger from one effect path per press');
 });

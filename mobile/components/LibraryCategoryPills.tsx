@@ -48,8 +48,15 @@ export function LibraryCategoryPills({
 
   const [optimisticId, setOptimisticId] = useState<FilterType>(selectedId);
   const [trackWidth, setTrackWidth] = useState(0);
+  const selectedIdRef = useRef<FilterType>(selectedId);
+  const pendingRevertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  selectedIdRef.current = selectedId;
 
   useEffect(() => {
+    if (pendingRevertTimerRef.current) {
+      clearTimeout(pendingRevertTimerRef.current);
+      pendingRevertTimerRef.current = null;
+    }
     setOptimisticId(selectedId);
   }, [selectedId]);
 
@@ -66,6 +73,9 @@ export function LibraryCategoryPills({
     return () => {
       if (pendingSelectFrameRef.current !== null) {
         cancelAnimationFrame(pendingSelectFrameRef.current);
+      }
+      if (pendingRevertTimerRef.current) {
+        clearTimeout(pendingRevertTimerRef.current);
       }
     };
   }, []);
@@ -102,22 +112,16 @@ export function LibraryCategoryPills({
     }
   };
 
-  const handlePress = (chipId: FilterType, index: number) => {
+  const handlePress = (chipId: FilterType) => {
     if (chipId === activeId) return;
     setOptimisticId(chipId);
-    if (slotWidth > 0) {
-      const targetX = index * slotWidth;
-      if (reducedMotion) {
-        translateX.value = targetX;
-        glideScaleX.value = 1;
-      } else {
-        translateX.value = withTiming(targetX, { duration: 260, easing: GLIDE_EASING });
-        glideScaleX.value = withSequence(
-          withTiming(1.05, { duration: 110, easing: Easing.out(Easing.quad) }),
-          withTiming(1, { duration: 150, easing: GLIDE_EASING })
-        );
-      }
+    if (pendingRevertTimerRef.current) {
+      clearTimeout(pendingRevertTimerRef.current);
     }
+    pendingRevertTimerRef.current = setTimeout(() => {
+      pendingRevertTimerRef.current = null;
+      setOptimisticId(selectedIdRef.current);
+    }, 180);
     if (pendingSelectFrameRef.current !== null) {
       cancelAnimationFrame(pendingSelectFrameRef.current);
     }
@@ -153,18 +157,18 @@ export function LibraryCategoryPills({
             />
           )}
 
-          {options.map((chip, index) => {
+          {options.map((chip) => {
             const isSelected = chip.id === activeId;
             return (
               <TouchableOpacity
                 key={chip.id}
                 style={styles.pillButton}
                 hitSlop={{ top: 6, bottom: 6, left: 0, right: 0 }}
-                onPress={() => handlePress(chip.id, index)}
+                onPress={() => handlePress(chip.id)}
                 activeOpacity={0.82}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: isSelected }}
-                accessibilityLabel={`${chip.label}, ${chip.count} books`}
+                accessibilityLabel={`${chip.label}, ${chip.count} ${chip.count === 1 ? 'book' : 'books'}`}
               >
                 {chip.id === 'favorites' && (
                   <Ionicons

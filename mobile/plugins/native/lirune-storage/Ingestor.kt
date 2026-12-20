@@ -14,6 +14,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.DigestOutputStream
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.UUID
 
 data class IngestResult(
@@ -105,7 +106,7 @@ class Ingestor(
         jobId: Long = 0L
     ): IngestResult = withContext(Dispatchers.IO) {
         val bookId = UUID.randomUUID().toString()
-        val ext = format.ifBlank { "bin" }
+        val ext = format.trim().lowercase(Locale.ROOT).takeIf { Regex("^[a-z0-9]{1,12}$").matches(it) } ?: "bin"
         val partFile = File(booksDir, "$bookId.part")
         val finalFile = File(booksDir, "$bookId.$ext")
 

@@ -259,3 +259,37 @@ test('Android polish: Archive EPUB open flow, Downloads multi-picker, and UI pol
   assert.match(djvuSrc, /data-page="\$\{idx\}"/);
   assert.doesNotMatch(djvuSrc, /pageTurn', page: next/);
 });
+
+test('2.6 ArchiveBrowser active session marker/in-use protection and Ingestor safe extension validation', () => {
+  const pluginArchiveKt = fs.readFileSync(
+    path.join(__dirname, '../plugins/native/lirune-storage/ArchiveBrowser.kt'),
+    'utf8'
+  );
+  const appArchiveKt = fs.readFileSync(
+    path.join(__dirname, '../android/app/src/main/java/com/lirune/reader/storage/ArchiveBrowser.kt'),
+    'utf8'
+  );
+  assert.equal(pluginArchiveKt, appArchiveKt, 'ArchiveBrowser.kt must stay synced between plugin and android app');
+  assert.match(pluginArchiveKt, /activeTempFilesByDir/);
+  assert.match(pluginArchiveKt, /\.session_active/);
+  assert.match(pluginArchiveKt, /if \(isInUse\) return@forEach/);
+
+  const pluginIngestorKt = fs.readFileSync(
+    path.join(__dirname, '../plugins/native/lirune-storage/Ingestor.kt'),
+    'utf8'
+  );
+  const appIngestorKt = fs.readFileSync(
+    path.join(__dirname, '../android/app/src/main/java/com/lirune/reader/storage/Ingestor.kt'),
+    'utf8'
+  );
+  assert.equal(pluginIngestorKt, appIngestorKt, 'Ingestor.kt must stay synced between plugin and android app');
+  assert.match(pluginIngestorKt, /Regex\("\^\[a-z0-9\]\{1,12\}\$"\)/);
+  assert.match(pluginIngestorKt, /\?:\s*"bin"/);
+
+  const sanitizeExt = (raw: string): string =>
+    /^[a-z0-9]{1,12}$/.test(raw.trim().toLowerCase()) ? raw.trim().toLowerCase() : 'bin';
+  assert.equal(sanitizeExt(' EPUB '), 'epub');
+  assert.equal(sanitizeExt('../evil'), 'bin');
+  assert.equal(sanitizeExt(''), 'bin');
+  assert.equal(sanitizeExt('toolongextensionname'), 'bin');
+});

@@ -138,6 +138,7 @@ class ArchiveBrowser(
     private val ingestor: Ingestor
 ) {
     private val sessions = ConcurrentHashMap<String, ArchiveSession>()
+    private val activeTempFilesByDir = ConcurrentHashMap<String, MutableSet<String>>()
     private val lruHandles = LinkedList<String>()
     private val lock = Any()
 
@@ -307,6 +308,11 @@ class ArchiveBrowser(
         pruneStaleTempSessions(tempRoot)
         val sessionDir = File(tempRoot, UUID.randomUUID().toString())
         sessionDir.mkdirs()
+        val markerFile = File(sessionDir, ".session_active")
+        try {
+            markerFile.createNewFile()
+            markerFile.setLastModified(System.currentTimeMillis())
+        } catch (_: Exception) {}
         val destFile = File(sessionDir, cleanName)
         val canonicalSession = sessionDir.canonicalFile.path
         val canonicalDest = destFile.canonicalFile.path
@@ -331,6 +337,11 @@ class ArchiveBrowser(
                     output.flush()
                 }
             }
+            synchronized(lock) {
+                activeTempFilesByDir.getOrPut(canonicalSession) { mutableSetOf() }.add(canonicalDest)
+                session.tempFiles.add(destFile)
+            }
+            try { markerFile.setLastModified(System.currentTimeMillis()) } catch (_: Exception) {}
             TempExtractResult(
                 tempPath = destFile.absolutePath,
                 size = totalBytes,
@@ -338,7 +349,14 @@ class ArchiveBrowser(
                 name = cleanName
             )
         } catch (e: Exception) {
+            synchronized(lock) {
+                activeTempFilesByDir[canonicalSession]?.remove(canonicalDest)
+                if (activeTempFilesByDir[canonicalSession]?.isEmpty() == true) {
+                    activeTempFilesByDir.remove(canonicalSession)
+                }
+            }
             try { destFile.delete() } catch (_: Exception) {}
+            try { markerFile.delete() } catch (_: Exception) {}
             try { sessionDir.delete() } catch (_: Exception) {}
             throw e
         }
@@ -350,8 +368,24 @@ class ArchiveBrowser(
         if (!target.path.startsWith(tempRoot.path + File.separator)) return false
         val deleted = target.delete()
         val parent = target.parentFile
-        if (parent != null && parent.canonicalPath != tempRoot.canonicalPath && parent.listFiles().isNullOrEmpty()) {
-            parent.delete()
+        val parentCanonical = parent?.canonicalPath
+        if (parentCanonical != null) {
+            synchronized(lock) {
+                val activeSet = activeTempFilesByDir[parentCanonical]
+                activeSet?.remove(target.path)
+                if (activeSet != null && activeSet.isEmpty()) {
+                    activeTempFilesByDir.remove(parentCanonical)
+                }
+            }
+        }
+        if (parent != null && parentCanonical != tempRoot.canonicalPath) {
+            val remaining = parent.listFiles()?.filter { it.name != ".session_active" } ?: emptyList()
+            if (remaining.isEmpty()) {
+                try { File(parent, ".session_active").delete() } catch (_: Exception) {}
+                parent.delete()
+            } else {
+                try { File(parent, ".session_active").setLastModified(System.currentTimeMillis()) } catch (_: Exception) {}
+            }
         }
         return deleted
     }
@@ -359,7 +393,13 @@ class ArchiveBrowser(
     private fun pruneStaleTempSessions(tempRoot: File) {
         val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
         tempRoot.listFiles()?.forEach { child ->
-            if (child.isDirectory && child.lastModified() in 1 until cutoff) {
+            if (!child.isDirectory) return@forEach
+            val childCanonical = child.canonicalPath
+            val isInUse = synchronized(lock) { activeTempFilesByDir[childCanonical]?.isNotEmpty() == true }
+            if (isInUse) return@forEach
+            val marker = File(child, ".session_active")
+            val lastTouched = if (marker.exists()) marker.lastModified() else child.lastModified()
+            if (lastTouched in 1 until cutoff) {
                 try { child.deleteRecursively() } catch (_: Exception) {}
             }
         }
@@ -390,7 +430,11 @@ class ArchiveBrowser(
             session.reader.close()
         } catch (_: Exception) {}
         for (f in session.tempFiles) {
-            try { f.delete() } catch (_: Exception) {}
+            try {
+                cleanupTempFile(f.absolutePath)
+            } catch (_: Exception) {
+                try { f.delete() } catch (_: Exception) {}
+            }
         }
         return true
     }

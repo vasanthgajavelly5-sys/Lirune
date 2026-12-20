@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { ttsService, TtsState } from '@/services/tts/TtsService';
+import { formatSleepCountdown, ttsService, TtsState } from '@/services/tts/TtsService';
 import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { useThemeContext } from '@/theme/ThemeContext';
 
@@ -26,6 +26,7 @@ interface TtsControlsSheetProps {
 }
 
 const SPEED_OPTIONS = [0.75, 1.0, 1.25, 1.5, 2.0];
+const SLEEP_PRESET_MINUTES = [10, 15, 30, 45, 60];
 
 export function TtsControlsSheet({
   visible,
@@ -40,6 +41,7 @@ export function TtsControlsSheet({
 
   const [ttsState, setTtsState] = useState<TtsState>(ttsService.getState());
   const [showVoicePicker, setShowVoicePicker] = useState(false);
+  const [sleepRemainingMs, setSleepRemainingMs] = useState<number>(0);
 
   useEffect(() => {
     ttsService.hydrateVoiceSelection();
@@ -49,6 +51,25 @@ export function TtsControlsSheet({
     });
     return unsubscribe;
   }, []);
+
+  useEffect(() => {
+    if (ttsState.sleepTimerMode !== 'timed' || ttsState.sleepTimerEndsAt === null) {
+      setSleepRemainingMs(0);
+      return;
+    }
+    const updateRemaining = () => {
+      const endsAt = ttsState.sleepTimerEndsAt;
+      if (endsAt === null) return;
+      const remaining = Math.max(0, endsAt - Date.now());
+      setSleepRemainingMs(remaining);
+      if (remaining <= 0) {
+        ttsService.checkSleepTimerExpired(Date.now());
+      }
+    };
+    updateRemaining();
+    const timer = setInterval(updateRemaining, 1000);
+    return () => clearInterval(timer);
+  }, [ttsState.sleepTimerMode, ttsState.sleepTimerEndsAt]);
 
   if (!visible) return null;
 
@@ -261,6 +282,100 @@ export function TtsControlsSheet({
         <Ionicons name={ttsState.autoAdvance ? 'checkbox' : 'square-outline'} size={18} color={ttsState.autoAdvance ? palette.link : palette.muted} />
         <Text style={{ color: palette.text, fontSize: 12 }}>Continue into the next EPUB chapter</Text>
       </TouchableOpacity>
+
+      {/* Sleep Timer */}
+      <View style={styles.sleepTimerSection}>
+        <View style={styles.sleepHeaderRow}>
+          <View style={styles.sleepTitleRow}>
+            <Ionicons name="moon-outline" size={14} color={palette.muted} />
+            <Text style={[styles.optionLabel, { color: palette.muted }]}>Sleep Timer</Text>
+          </View>
+          {ttsState.sleepTimerMode !== 'off' ? (
+            <View style={styles.sleepCountdownRow}>
+              <Text style={[styles.sleepCountdownText, { color: palette.link }]}>
+                {ttsState.sleepTimerMode === 'end_of_chapter'
+                  ? 'End of chapter'
+                  : formatSleepCountdown(sleepRemainingMs)}
+              </Text>
+              <TouchableOpacity
+                onPress={() => ttsService.clearSleepTimer()}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel sleep timer"
+                style={[styles.sleepCancelBtn, { borderColor: palette.border || 'rgba(128,128,128,0.25)' }]}
+              >
+                <Text style={[styles.sleepCancelText, { color: palette.text }]}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sleepChipsRow}>
+          <TouchableOpacity
+            style={[
+              styles.speedChip,
+              {
+                backgroundColor:
+                  ttsState.sleepTimerMode === 'off'
+                    ? palette.link
+                    : isDark
+                    ? 'rgba(255,255,255,0.08)'
+                    : 'rgba(0,0,0,0.06)',
+              },
+            ]}
+            onPress={() => ttsService.clearSleepTimer()}
+          >
+            <Text
+              style={[
+                styles.speedChipText,
+                { color: ttsState.sleepTimerMode === 'off' ? (isDark ? colors.background : '#FFFFFF') : palette.text },
+              ]}
+            >
+              Off
+            </Text>
+          </TouchableOpacity>
+          {SLEEP_PRESET_MINUTES.map((mins) => (
+            <TouchableOpacity
+              key={mins}
+              style={[
+                styles.speedChip,
+                {
+                  backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
+                },
+              ]}
+              onPress={() => ttsService.setSleepTimerMinutes(mins)}
+            >
+              <Text style={[styles.speedChipText, { color: palette.text }]}>{mins}m</Text>
+            </TouchableOpacity>
+          ))}
+          <TouchableOpacity
+            style={[
+              styles.speedChip,
+              {
+                backgroundColor:
+                  ttsState.sleepTimerMode === 'end_of_chapter'
+                    ? palette.link
+                    : isDark
+                    ? 'rgba(255,255,255,0.08)'
+                    : 'rgba(0,0,0,0.06)',
+              },
+            ]}
+            onPress={() => ttsService.setSleepTimerEndOfChapter()}
+          >
+            <Text
+              style={[
+                styles.speedChipText,
+                {
+                  color:
+                    ttsState.sleepTimerMode === 'end_of_chapter'
+                      ? (isDark ? colors.background : '#FFFFFF')
+                      : palette.text,
+                },
+              ]}
+            >
+              End of chapter
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </View>
 
       {/* Voice Selection Modal */}
       <Modal visible={showVoicePicker} transparent animationType="slide">
@@ -516,5 +631,43 @@ const styles = StyleSheet.create({
   voiceLang: {
     fontSize: 12,
     marginTop: 2,
+  },
+  sleepTimerSection: {
+    marginTop: 12,
+    gap: 8,
+  },
+  sleepHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sleepTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  sleepCountdownRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sleepCountdownText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  sleepCancelBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  sleepCancelText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  sleepChipsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
 });

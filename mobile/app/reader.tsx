@@ -270,6 +270,9 @@ export default function ReaderScreen() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
       setIsAppActive(nextState === 'active');
+      if (nextState === 'active') {
+        ttsService.checkSleepTimerExpired(Date.now());
+      }
       if (nextState !== 'active' && autoScrollStatusRef.current === 'running') {
         setAutoScrollStatusSynced('paused');
         setAutoScrollPauseReason('Paused in background');
@@ -813,7 +816,13 @@ export default function ReaderScreen() {
       void saveProgress(progress, `spine:${nextChapter}`, `Chapter ${nextChapter + 1}`);
       return true;
     });
-    return () => ttsService.setAutoAdvanceHandler(undefined);
+    ttsService.setSleepExpireHandler(() => {
+      void useReaderStore.getState().flushPendingProgress();
+    });
+    return () => {
+      ttsService.setAutoAdvanceHandler(undefined);
+      ttsService.setSleepExpireHandler(undefined);
+    };
   }, []);
 
   useEffect(() => {

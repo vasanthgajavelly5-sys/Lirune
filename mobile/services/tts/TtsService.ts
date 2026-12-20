@@ -15,6 +15,15 @@ const VOICE_PREFERENCE_KEY = 'ttsVoiceIdentifier';
 const AUTO_ADVANCE_PREFERENCE_KEY = 'ttsAutoAdvance';
 const HIGHLIGHT_PREFERENCE_KEY = 'ttsHighlightSpeech';
 
+export type TtsSleepTimerMode = 'off' | 'timed' | 'end_of_chapter';
+
+export function formatSleepCountdown(remainingMs: number): string {
+  const totalSec = Math.max(0, Math.ceil(remainingMs / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export interface TtsState {
   isPlaying: boolean;
   isPaused: boolean;
@@ -31,6 +40,8 @@ export interface TtsState {
   availableVoices: Speech.Voice[];
   networkRequiredByVoice: Record<string, boolean>;
   selectedVoiceIdentifier?: string;
+  sleepTimerMode: TtsSleepTimerMode;
+  sleepTimerEndsAt: number | null;
 }
 
 export type TtsListener = (state: TtsState) => void;
@@ -54,6 +65,10 @@ export class TtsService {
   private availableVoices: Speech.Voice[] = [];
   private networkRequiredByVoice: Record<string, boolean> = {};
   private selectedVoiceIdentifier?: string;
+  private sleepTimerMode: TtsSleepTimerMode = 'off';
+  private sleepTimerEndsAt: number | null = null;
+  private sleepTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
+  private sleepExpireHandler?: () => void;
   private voiceSaveChain: Promise<void> = Promise.resolve();
   private listeners: Set<TtsListener> = new Set();
 
@@ -152,6 +167,8 @@ export class TtsService {
       availableVoices: this.availableVoices,
       networkRequiredByVoice: this.networkRequiredByVoice,
       selectedVoiceIdentifier: this.selectedVoiceIdentifier,
+      sleepTimerMode: this.sleepTimerMode,
+      sleepTimerEndsAt: this.sleepTimerEndsAt,
     };
   }
 
@@ -227,16 +244,24 @@ export class TtsService {
       voice: this.selectedVoiceIdentifier,
       onBoundary: (event: { charIndex: number; charLength: number }) => {
         if (version !== this.utteranceVersion || !this.isPlaying || this.isPaused) return;
+        if (this.checkSleepTimerExpired()) return;
         this.currentCharIndex = Math.max(0, event.charIndex);
         this.currentCharLength = Math.max(0, event.charLength);
         this.notify();
       },
       onDone: () => {
         if (version !== this.utteranceVersion) return;
+        if (this.checkSleepTimerExpired()) return;
         if (this.isPlaying && !this.isPaused) {
           if (this.currentIndex < this.sentences.length - 1) {
             this.currentIndex++;
             this.speakCurrent();
+          } else if (this.sleepTimerMode === 'end_of_chapter') {
+            this.clearSleepTimerHandle();
+            this.sleepTimerMode = 'off';
+            this.sleepTimerEndsAt = null;
+            this.sleepExpireHandler?.();
+            this.stop();
           } else if (this.autoAdvance && this.autoAdvanceHandler?.()) {
             this.currentCharIndex = 0;
             this.currentCharLength = 0;
@@ -374,6 +399,63 @@ export class TtsService {
     } else {
       this.notify();
     }
+  }
+
+  private clearSleepTimerHandle() {
+    if (this.sleepTimeoutHandle !== null) {
+      clearTimeout(this.sleepTimeoutHandle);
+      this.sleepTimeoutHandle = null;
+    }
+  }
+
+  setSleepExpireHandler(handler?: () => void) {
+    this.sleepExpireHandler = handler;
+  }
+
+  setSleepTimerMinutes(minutes: number | null) {
+    this.clearSleepTimerHandle();
+    if (minutes === null || !Number.isFinite(minutes) || minutes <= 0) {
+      this.sleepTimerMode = 'off';
+      this.sleepTimerEndsAt = null;
+      this.notify();
+      return;
+    }
+    const clampedMs = Math.round(minutes * 60_000);
+    this.sleepTimerMode = 'timed';
+    this.sleepTimerEndsAt = Date.now() + clampedMs;
+    this.sleepTimeoutHandle = setTimeout(() => {
+      this.checkSleepTimerExpired();
+    }, clampedMs);
+    this.notify();
+  }
+
+  setSleepTimerEndOfChapter() {
+    this.clearSleepTimerHandle();
+    this.sleepTimerMode = 'end_of_chapter';
+    this.sleepTimerEndsAt = null;
+    this.notify();
+  }
+
+  clearSleepTimer() {
+    this.clearSleepTimerHandle();
+    this.sleepTimerMode = 'off';
+    this.sleepTimerEndsAt = null;
+    this.notify();
+  }
+
+  checkSleepTimerExpired(now: number = Date.now()): boolean {
+    if (this.sleepTimerMode !== 'timed' || this.sleepTimerEndsAt === null) {
+      return false;
+    }
+    if (now < this.sleepTimerEndsAt) {
+      return false;
+    }
+    this.clearSleepTimerHandle();
+    this.sleepTimerMode = 'off';
+    this.sleepTimerEndsAt = null;
+    this.sleepExpireHandler?.();
+    this.stop();
+    return true;
   }
 }
 

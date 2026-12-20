@@ -156,16 +156,35 @@
             <option value="all">All collections</option>
             <option value="__new__">+ New collection…</option>
           </select>
-          <select id="sort-select" class="glass-select" aria-label="Sort books by">
-            <option value="recent">Recently Read</option>
-            <option value="added">Recently Added</option>
-            <option value="title">Title (A–Z)</option>
-            <option value="author">Author (A–Z)</option>
-            <option value="type">Type (Format)</option>
-            <option value="series">Series reading order</option>
-            <option value="progress">Reading Progress</option>
-          </select>
-          <button class="btn btn-glass btn-sm" id="group-series-btn" type="button" aria-pressed="false">Group by series</button>
+          <div class="sort-menu-wrap" id="sort-menu-wrap">
+            <button type="button" class="btn btn-glass sort-pill-btn" id="sort-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="sort-popover" aria-label="Sort books">
+              <svg class="sort-pill-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></svg>
+              <span>Sort</span>
+              <span class="sort-dir-glyph" id="sort-dir-glyph" aria-hidden="true">↓</span>
+            </button>
+            <div class="sort-popover hidden" id="sort-popover" role="dialog" aria-label="Sort books">
+              <div class="sort-popover-header">
+                <span class="sort-popover-title">Sort books</span>
+                <button type="button" class="btn btn-glass btn-sm sort-dir-btn" id="sort-direction-btn" aria-label="Toggle sort direction">
+                  <span id="sort-direction-text">↓ Descending</span>
+                </button>
+              </div>
+              <div class="sort-popover-list" role="menu">
+                <button type="button" class="sort-option-row" id="sort-group-series-opt" role="menuitemcheckbox" aria-checked="false">
+                  <span>Group by series</span>
+                  <span class="sort-check" aria-hidden="true">✓</span>
+                </button>
+                <div class="sort-popover-sep" role="separator"></div>
+                <button type="button" class="sort-option-row" data-sort="recent" role="menuitemradio" aria-checked="true"><span>Recently Read</span><span class="sort-check" aria-hidden="true">✓</span></button>
+                <button type="button" class="sort-option-row" data-sort="added" role="menuitemradio" aria-checked="false"><span>Recently Added</span><span class="sort-check" aria-hidden="true">✓</span></button>
+                <button type="button" class="sort-option-row" data-sort="title" role="menuitemradio" aria-checked="false"><span>Title (A–Z)</span><span class="sort-check" aria-hidden="true">✓</span></button>
+                <button type="button" class="sort-option-row" data-sort="author" role="menuitemradio" aria-checked="false"><span>Author (A–Z)</span><span class="sort-check" aria-hidden="true">✓</span></button>
+                <button type="button" class="sort-option-row" data-sort="type" role="menuitemradio" aria-checked="false"><span>Type (Format)</span><span class="sort-check" aria-hidden="true">✓</span></button>
+                <button type="button" class="sort-option-row" data-sort="series" role="menuitemradio" aria-checked="false"><span>Series reading order</span><span class="sort-check" aria-hidden="true">✓</span></button>
+                <button type="button" class="sort-option-row" data-sort="progress" role="menuitemradio" aria-checked="false"><span>Reading Progress</span><span class="sort-check" aria-hidden="true">✓</span></button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1276,6 +1295,35 @@
       <div class="modal-footer">
         <button class="btn btn-ghost" id="note-cancel-btn">Cancel</button>
         <button class="btn btn-accent" id="note-save-btn">Save Note</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Print Preview Modal (Replaces OS Print Dialog Missing Preview) -->
+  <div id="print-preview-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="print-preview-title">
+    <div class="modal-box print-preview-modal-box">
+      <div class="modal-header">
+        <div>
+          <h2 id="print-preview-title">Print Preview</h2>
+          <p class="modal-subtitle" id="print-preview-meta">Preparing pages…</p>
+        </div>
+        <div class="print-preview-toolbar">
+          <div class="print-orientation-group" role="group" aria-label="Page orientation">
+            <button type="button" class="btn btn-glass btn-sm active" id="print-orient-portrait" data-orientation="portrait">Portrait</button>
+            <button type="button" class="btn btn-glass btn-sm" id="print-orient-landscape" data-orientation="landscape">Landscape</button>
+          </div>
+          <button class="btn btn-glass icon-btn" id="close-print-preview-btn" type="button" aria-label="Close print preview">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="modal-body print-preview-body">
+        <div id="print-preview-pages" class="print-preview-pages" aria-live="polite"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="print-preview-cancel-btn" type="button">Cancel</button>
+        <button class="btn btn-secondary" id="print-preview-save-btn" type="button">Save as PDF…</button>
+        <button class="btn btn-accent" id="print-preview-confirm-btn" type="button">Print…</button>
       </div>
     </div>
   </div>

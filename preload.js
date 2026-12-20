@@ -27,7 +27,9 @@ const desktopApi = {
 
   // Native Electron fullscreen & print
   toggleNativeFullscreen: () => ipcRenderer.invoke('window:toggle-fullscreen'),
-  printDocument: () => ipcRenderer.invoke('reader:print'),
+  renderPrintPreview: (options) => ipcRenderer.invoke('reader:render-print-preview', options),
+  savePrintPdf: (options) => ipcRenderer.invoke('reader:save-print-pdf', options),
+  printDocument: (options) => ipcRenderer.invoke('reader:print', options),
   isNativeFullscreen: () => ipcRenderer.invoke('window:is-fullscreen'),
 
   // Window Controls

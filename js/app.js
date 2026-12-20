@@ -268,9 +268,131 @@ const App = (() => {
     }
   }
 
+  let printPreviewBytes = null;
+  let printPreviewLandscape = false;
+  let printPreviewBound = false;
+
+  async function renderPrintPreviewPages(landscape) {
+    const pagesHost = document.getElementById('print-preview-pages');
+    const metaEl = document.getElementById('print-preview-meta');
+    if (!pagesHost || !metaEl) return;
+
+    printPreviewLandscape = Boolean(landscape);
+    document.querySelectorAll('.print-orientation-group [data-orientation]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.orientation === (printPreviewLandscape ? 'landscape' : 'portrait'));
+    });
+
+    metaEl.textContent = 'Rendering print preview…';
+    pagesHost.innerHTML = '';
+    printPreviewBytes = null;
+
+    try {
+      const fmt = Reader.getFormatInfo?.()?.id;
+      let rawBytes = null;
+      if (fmt === 'pdf' && typeof Reader.getAdapter?.()?.loadBytes === 'function') {
+        rawBytes = await Reader.getAdapter().loadBytes();
+      } else if (typeof window.noveraDesktop?.renderPrintPreview === 'function') {
+        const res = await window.noveraDesktop.renderPrintPreview({ landscape: printPreviewLandscape });
+        if (!res?.success || !res.data) {
+          throw new Error(res?.reason || 'Preview could not be generated.');
+        }
+        rawBytes = res.data instanceof Uint8Array ? res.data : new Uint8Array(res.data);
+      }
+      if (!rawBytes || rawBytes.length === 0) {
+        throw new Error('Empty preview document.');
+      }
+      printPreviewBytes = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
+
+      if (!window.pdfjsLib) {
+        metaEl.textContent = `Ready (${Math.round(printPreviewBytes.byteLength / 1024)} KB PDF)`;
+        return;
+      }
+
+      const pdfDoc = await window.pdfjsLib.getDocument({ data: printPreviewBytes.slice() }).promise;
+      metaEl.textContent = `${pdfDoc.numPages} page${pdfDoc.numPages === 1 ? '' : 's'} · ${printPreviewLandscape ? 'Landscape' : 'Portrait'}`;
+
+      for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+        const page = await pdfDoc.getPage(pageNum);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const scale = Math.min(1.5, Math.max(0.65, 580 / Math.max(1, baseViewport.width)));
+        const viewport = page.getViewport({ scale });
+        const card = document.createElement('div');
+        card.className = 'print-preview-page-card';
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const caption = document.createElement('div');
+        caption.className = 'print-preview-page-num';
+        caption.textContent = `Page ${pageNum} of ${pdfDoc.numPages}`;
+        card.appendChild(canvas);
+        card.appendChild(caption);
+        pagesHost.appendChild(card);
+      }
+    } catch (err) {
+      metaEl.textContent = `Preview unavailable: ${err?.message || 'Unknown error'}`;
+    }
+  }
+
+  function bindPrintPreviewModal() {
+    if (printPreviewBound) return;
+    printPreviewBound = true;
+    const modal = document.getElementById('print-preview-modal');
+    const closePreview = () => modal?.classList.add('hidden');
+    document.getElementById('close-print-preview-btn')?.addEventListener('click', closePreview);
+    document.getElementById('print-preview-cancel-btn')?.addEventListener('click', closePreview);
+    modal?.addEventListener('click', (e) => {
+      if (e.target === modal) closePreview();
+    });
+    document.querySelectorAll('.print-orientation-group [data-orientation]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        void renderPrintPreviewPages(btn.dataset.orientation === 'landscape');
+      });
+    });
+    document.getElementById('print-preview-save-btn')?.addEventListener('click', async () => {
+      if (!printPreviewBytes || typeof window.noveraDesktop?.savePrintPdf !== 'function') return;
+      const title = document.getElementById('reader-title')?.textContent?.trim() || 'document';
+      const res = await window.noveraDesktop.savePrintPdf({
+        defaultName: `${title}.pdf`,
+        data: printPreviewBytes,
+      });
+      if (res?.success) {
+        Utils?.toast?.('Saved print PDF', 'success');
+      }
+    });
+    document.getElementById('print-preview-confirm-btn')?.addEventListener('click', async () => {
+      closePreview();
+      if (typeof window.noveraDesktop?.printDocument === 'function') {
+        try {
+          const res = await window.noveraDesktop.printDocument({ landscape: printPreviewLandscape });
+          if (res && !res.success && res.reason && String(res.reason).toLowerCase() !== 'cancelled') {
+            Utils?.toast?.(`Print could not complete: ${res.reason}`, 'error');
+          }
+        } catch (err) {
+          Utils?.toast?.(`Print failed: ${err?.message || 'Unknown error'}`, 'error');
+        }
+      } else if (typeof window.print === 'function') {
+        window.print();
+      }
+    });
+  }
+
   async function printCurrentReader() {
     if (activeView !== 'reader') return;
+    if (!Reader.isCurrentFormatPrintable?.()) {
+      Utils?.toast?.('Printing is only available for documents, notes, PDFs, Markdown, spreadsheets, and text files.', 'info');
+      return;
+    }
     if (typeof AutoScroll !== 'undefined') AutoScroll.pause?.('Paused for print');
+
+    const modal = document.getElementById('print-preview-modal');
+    if (modal && (typeof window.noveraDesktop?.renderPrintPreview === 'function' || Reader.getFormatInfo?.()?.id === 'pdf')) {
+      bindPrintPreviewModal();
+      modal.classList.remove('hidden');
+      await renderPrintPreviewPages(false);
+      return;
+    }
     if (typeof window.noveraDesktop?.printDocument === 'function') {
       try {
         const res = await window.noveraDesktop.printDocument();

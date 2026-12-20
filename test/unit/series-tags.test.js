@@ -16,7 +16,9 @@ test('3.3 Desktop NoveraDB upgrades to v5 with series/finishedAt indexes and Lib
   assert.match(dbJs, /createIndex\('series'/);
   assert.match(dbJs, /createIndex\('finishedAt'/);
 
-  assert.match(html, /id="group-series-btn"/);
+  assert.match(html, /id="sort-menu-btn"/);
+  assert.match(html, /id="sort-group-series-opt"/);
+  assert.doesNotMatch(html, /id="group-series-btn"/);
   assert.match(html, /id="tag-filter-bar"/);
 
   assert.match(libraryJs, /ComicInfo\\\.xml/);

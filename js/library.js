@@ -97,11 +97,44 @@ const Library = (() => {
     grid.classList.toggle('list-view', viewPrefs.view === 'list');
   }
 
+  const SORT_LABELS = {
+    recent: 'Recently Read',
+    added: 'Recently Added',
+    title: 'Title (A–Z)',
+    author: 'Author (A–Z)',
+    type: 'Type (Format)',
+    series: 'Series reading order',
+    progress: 'Reading Progress',
+  };
+
   /** Keeps the existing toolbar controls in step with the stored settings. */
   function syncViewControls() {
-    const sortSelect = document.getElementById('sort-select');
-    if (sortSelect && sortSelect.value !== viewPrefs.sortBy) sortSelect.value = viewPrefs.sortBy;
-    sortSelect?._customDropdownSync?.();
+    const sortDirGlyph = document.getElementById('sort-dir-glyph');
+    if (sortDirGlyph) sortDirGlyph.textContent = viewPrefs.sortOrder === 'asc' ? '↑' : '↓';
+    const sortMenuBtn = document.getElementById('sort-menu-btn');
+    if (sortMenuBtn) {
+      const sortLabel = SORT_LABELS[viewPrefs.sortBy] || 'Recently Read';
+      sortMenuBtn.setAttribute(
+        'aria-label',
+        `Sort by ${sortLabel}, ${viewPrefs.sortOrder === 'asc' ? 'ascending' : 'descending'}`
+      );
+      sortMenuBtn.classList.toggle('active', Boolean(viewPrefs.groupBySeries));
+    }
+    const sortDirText = document.getElementById('sort-direction-text');
+    if (sortDirText) {
+      sortDirText.textContent = viewPrefs.sortOrder === 'asc' ? '↑ Ascending' : '↓ Descending';
+    }
+    const groupSeriesOpt = document.getElementById('sort-group-series-opt');
+    if (groupSeriesOpt) {
+      const checked = Boolean(viewPrefs.groupBySeries);
+      groupSeriesOpt.classList.toggle('active', checked);
+      groupSeriesOpt.setAttribute('aria-checked', checked ? 'true' : 'false');
+    }
+    document.querySelectorAll('#sort-popover [data-sort]').forEach((btn) => {
+      const selected = btn.dataset.sort === viewPrefs.sortBy;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+    });
     const filterSelect = document.getElementById('filter-select');
     if (filterSelect && filterSelect.value !== currentFilter) filterSelect.value = currentFilter;
     filterSelect?._customDropdownSync?.();
@@ -112,11 +145,6 @@ const Library = (() => {
     if (searchInput && searchInput.value !== searchQuery) searchInput.value = searchQuery;
     const viewToggle = document.getElementById('view-toggle-btn');
     if (viewToggle) viewToggle.classList.toggle('active', isListView);
-    const groupSeriesBtn = document.getElementById('group-series-btn');
-    if (groupSeriesBtn) {
-      groupSeriesBtn.classList.toggle('active', Boolean(viewPrefs.groupBySeries));
-      groupSeriesBtn.setAttribute('aria-pressed', viewPrefs.groupBySeries ? 'true' : 'false');
-    }
   }
 
   async function resetView() {
@@ -137,11 +165,6 @@ const Library = (() => {
     if (collectionSelect) {
       collectionSelect.value = 'all';
       collectionSelect._customDropdownSync?.();
-    }
-    const sortSelect = document.getElementById('sort-select');
-    if (sortSelect) {
-      sortSelect.value = DEFAULT_VIEW.sortBy;
-      sortSelect._customDropdownSync?.();
     }
     applyViewAttributes();
     syncViewControls();
@@ -2367,14 +2390,23 @@ const RENDER_BATCH_SIZE = 50;
   function bindSearchAndSort() {
     const searchInput = document.getElementById('lib-search-input');
     const clearBtn = document.getElementById('clear-search-btn');
-    const sortSelect = document.getElementById('sort-select');
     const filterSelect = document.getElementById('filter-select');
     const collectionSelect = document.getElementById('collection-select');
     const viewToggle = document.getElementById('view-toggle-btn');
+    const sortWrap = document.getElementById('sort-menu-wrap');
+    const sortMenuBtn = document.getElementById('sort-menu-btn');
+    const sortPopover = document.getElementById('sort-popover');
+    const sortDirectionBtn = document.getElementById('sort-direction-btn');
+    const groupSeriesOpt = document.getElementById('sort-group-series-opt');
 
     enhanceSelect(filterSelect);
     enhanceSelect(collectionSelect);
-    enhanceSelect(sortSelect);
+
+    const setSortPopoverOpen = (open) => {
+      if (!sortPopover || !sortMenuBtn) return;
+      sortPopover.classList.toggle('hidden', !open);
+      sortMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
 
     if (searchInput) {
       searchInput.addEventListener('input', Utils.debounce((e) => {
@@ -2391,12 +2423,6 @@ const RENDER_BATCH_SIZE = 50;
       });
     }
 
-    if (sortSelect) {
-      sortSelect.addEventListener('change', (e) => {
-        setView({ sortBy: e.target.value });
-      });
-    }
-
     if (filterSelect) {
       filterSelect.addEventListener('change', (e) => {
         currentFilter = e.target.value;
@@ -2410,9 +2436,36 @@ const RENDER_BATCH_SIZE = 50;
       });
     }
 
-    const groupSeriesBtn = document.getElementById('group-series-btn');
-    groupSeriesBtn?.addEventListener('click', () => {
+    sortMenuBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = sortPopover?.classList.contains('hidden');
+      setSortPopoverOpen(Boolean(willOpen));
+    });
+
+    sortDirectionBtn?.addEventListener('click', () => {
+      setView({ sortOrder: viewPrefs.sortOrder === 'asc' ? 'desc' : 'asc' });
+    });
+
+    groupSeriesOpt?.addEventListener('click', () => {
       setView({ groupBySeries: !viewPrefs.groupBySeries });
+      setSortPopoverOpen(false);
+    });
+
+    sortPopover?.querySelectorAll('[data-sort]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setView({ sortBy: btn.dataset.sort });
+        setSortPopoverOpen(false);
+      });
+    });
+
+    document.addEventListener('click', (e) => {
+      if (sortWrap && !sortWrap.contains(e.target)) {
+        setSortPopoverOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') setSortPopoverOpen(false);
     });
 
     collectionSelect?.addEventListener('change', event => {

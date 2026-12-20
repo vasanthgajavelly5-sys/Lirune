@@ -112,13 +112,32 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
    * queued when the user swiped the app away was a page the reader lost.
    */
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', async (state) => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      const store = useReaderStore.getState();
       if (state === 'active') {
-        await useReaderStore.getState().setReadingSessionActive(true);
+        void (async () => {
+          try {
+            await store.setReadingSessionActive(true);
+          } catch (err) {
+            logger.warn(TAG, 'Failed to mark reading session active', err);
+          }
+        })();
         return;
       }
-      await useReaderStore.getState().setReadingSessionActive(false);
-      void useReaderStore.getState().flushPendingProgress();
+
+      // Start flushing reading progress immediately without awaiting anything first.
+      void (async () => {
+        try {
+          await store.flushPendingProgress();
+        } catch (err) {
+          logger.warn(TAG, 'Failed to flush pending progress on background transition', err);
+        }
+        try {
+          await store.setReadingSessionActive(false);
+        } catch (err) {
+          logger.warn(TAG, 'Failed to mark reading session inactive', err);
+        }
+      })();
     });
     return () => subscription.remove();
   }, []);
@@ -156,7 +175,7 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
             }
           } else {
             const decoded = decodeURIComponent(cleanUrl);
-            const parts = decoded.includes('/') ? decoded.split('/') : decoded.split('%2F');
+            const parts = decoded.split('/');
             fileName = parts[parts.length - 1] || 'book';
           }
           logger.debug(TAG, 'Received external file intent');

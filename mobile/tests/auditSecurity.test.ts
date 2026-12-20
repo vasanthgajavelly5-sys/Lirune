@@ -98,6 +98,14 @@ test('2.1: every mobile reader view and readerDocument uses readerScript helper 
   }
 });
 
+test('2.4: AppState background handler flushes progress before session deactivation and omits dead %2F split', () => {
+  const layoutSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../app/_layout.tsx'), 'utf8');
+  const flushIdx = layoutSrc.indexOf('store.flushPendingProgress()');
+  const inactiveIdx = layoutSrc.indexOf('store.setReadingSessionActive(false)');
+  assert.ok(flushIdx > 0 && inactiveIdx > flushIdx, 'flushPendingProgress must be invoked before setReadingSessionActive(false)');
+  assert.equal(layoutSrc.includes("split('%2F')"), false, 'Dead %2F branch must be removed');
+});
+
 // ---------------------------------------------------------------------------
 // SEC-04: Production Logger & Sensitive Data Redaction
 // ---------------------------------------------------------------------------

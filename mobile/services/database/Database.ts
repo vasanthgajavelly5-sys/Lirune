@@ -46,7 +46,22 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase | null> {
   return initPromise;
 }
 
-async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
+async function runMigrationTransaction(db: SQLite.SQLiteDatabase, fn: () => Promise<void>): Promise<void> {
+  await db.execAsync('BEGIN IMMEDIATE TRANSACTION;');
+  try {
+    await fn();
+    await db.execAsync('COMMIT;');
+  } catch (err) {
+    try {
+      await db.execAsync('ROLLBACK;');
+    } catch (rollbackErr) {
+      logger.error(TAG, 'Failed to rollback migration transaction', rollbackErr);
+    }
+    throw err;
+  }
+}
+
+export async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
   // Enable WAL mode and foreign keys for high performance and durability
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
@@ -173,202 +188,214 @@ async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
     );
   `);
 
-  // Versioned migration runner
+  // Versioned migration runner (each migration is atomic via explicit transaction)
   try {
     const appliedRows = await db.getAllAsync<{ version: number }>('SELECT version FROM schema_versions');
     const appliedVersions = new Set(appliedRows.map((r) => r.version));
 
     if (!appliedVersions.has(2)) {
       logger.info(TAG, 'Running database migration v2: Storage and Format Architecture tables');
-      await db.execAsync(`
-        CREATE TABLE IF NOT EXISTS sources (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          tree_uri TEXT UNIQUE,
-          label TEXT,
-          volume_id TEXT,
-          status TEXT,
-          last_scan_at INTEGER,
-          grant_valid INTEGER DEFAULT 1,
-          import_mode TEXT DEFAULT 'managed'
-        );
+      await runMigrationTransaction(db, async () => {
+        await db.execAsync(`
+          CREATE TABLE IF NOT EXISTS sources (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tree_uri TEXT UNIQUE,
+            label TEXT,
+            volume_id TEXT,
+            status TEXT,
+            last_scan_at INTEGER,
+            grant_valid INTEGER DEFAULT 1,
+            import_mode TEXT DEFAULT 'managed'
+          );
 
-        CREATE TABLE IF NOT EXISTS entries (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          source_id INTEGER REFERENCES sources(id) ON DELETE CASCADE,
-          doc_id TEXT,
-          uri TEXT,
-          parent_doc_id TEXT,
-          name TEXT,
-          size INTEGER,
-          mtime INTEGER,
-          sniff_format TEXT,
-          confidence REAL,
-          quick_fp TEXT,
-          state TEXT,
-          fail_reason TEXT,
-          UNIQUE(source_id, doc_id)
-        );
+          CREATE TABLE IF NOT EXISTS entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id INTEGER REFERENCES sources(id) ON DELETE CASCADE,
+            doc_id TEXT,
+            uri TEXT,
+            parent_doc_id TEXT,
+            name TEXT,
+            size INTEGER,
+            mtime INTEGER,
+            sniff_format TEXT,
+            confidence REAL,
+            quick_fp TEXT,
+            state TEXT,
+            fail_reason TEXT,
+            UNIQUE(source_id, doc_id)
+          );
 
-        CREATE TABLE IF NOT EXISTS book_files (
-          book_id TEXT REFERENCES books(id) ON DELETE CASCADE,
-          mode TEXT CHECK(mode IN ('managed','linked')),
-          path_or_uri TEXT,
-          size INTEGER,
-          seekable INTEGER,
-          PRIMARY KEY (book_id, path_or_uri)
-        );
+          CREATE TABLE IF NOT EXISTS book_files (
+            book_id TEXT REFERENCES books(id) ON DELETE CASCADE,
+            mode TEXT CHECK(mode IN ('managed','linked')),
+            path_or_uri TEXT,
+            size INTEGER,
+            seekable INTEGER,
+            PRIMARY KEY (book_id, path_or_uri)
+          );
 
-        CREATE TABLE IF NOT EXISTS jobs (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          type TEXT,
-          entry_id INTEGER,
-          state TEXT,
-          progress REAL,
-          error TEXT,
-          updated_at INTEGER
-        );
+          CREATE TABLE IF NOT EXISTS jobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            type TEXT,
+            entry_id INTEGER,
+            state TEXT,
+            progress REAL,
+            error TEXT,
+            updated_at INTEGER
+          );
 
-        CREATE TABLE IF NOT EXISTS book_locations (
-          book_id TEXT NOT NULL,
-          spine_index INTEGER NOT NULL,
-          cfi TEXT,
-          char_count INTEGER,
-          progress REAL,
-          PRIMARY KEY (book_id, spine_index)
-        );
+          CREATE TABLE IF NOT EXISTS book_locations (
+            book_id TEXT NOT NULL,
+            spine_index INTEGER NOT NULL,
+            cfi TEXT,
+            char_count INTEGER,
+            progress REAL,
+            PRIMARY KEY (book_id, spine_index)
+          );
 
-        CREATE INDEX IF NOT EXISTS idx_entries_state ON entries(state);
-        CREATE INDEX IF NOT EXISTS idx_entries_fp ON entries(quick_fp);
-      `);
+          CREATE INDEX IF NOT EXISTS idx_entries_state ON entries(state);
+          CREATE INDEX IF NOT EXISTS idx_entries_fp ON entries(quick_fp);
+        `);
 
-      // Add columns to books if not already present
-      const tableInfo = await db.getAllAsync<{ name: string }>('PRAGMA table_info(books)');
-      const columns = new Set(tableInfo.map((col) => col.name));
+        const tableInfo = await db.getAllAsync<{ name: string }>('PRAGMA table_info(books)');
+        const columns = new Set(tableInfo.map((col) => col.name));
 
-      if (!columns.has('uri')) {
-        await db.execAsync("ALTER TABLE books ADD COLUMN uri TEXT DEFAULT '';");
-      }
-      if (!columns.has('availability')) {
-        await db.execAsync("ALTER TABLE books ADD COLUMN availability TEXT DEFAULT 'available';");
-      }
-      if (!columns.has('metadata')) {
-        await db.execAsync("ALTER TABLE books ADD COLUMN metadata TEXT DEFAULT '{}';");
-      }
-      if (!columns.has('authors')) {
-        await db.execAsync('ALTER TABLE books ADD COLUMN authors TEXT;');
-        await db.execAsync('UPDATE books SET authors = author WHERE authors IS NULL;');
-      }
-      if (!columns.has('sha256')) {
-        await db.execAsync('ALTER TABLE books ADD COLUMN sha256 TEXT;');
-      }
-      if (!columns.has('quick_fp')) {
-        await db.execAsync('ALTER TABLE books ADD COLUMN quick_fp TEXT;');
-      }
-      if (!columns.has('cover_path')) {
-        await db.execAsync('ALTER TABLE books ADD COLUMN cover_path TEXT;');
-        await db.execAsync('UPDATE books SET cover_path = coverUrl WHERE cover_path IS NULL;');
-      }
-      if (!columns.has('meta_json')) {
-        await db.execAsync("ALTER TABLE books ADD COLUMN meta_json TEXT DEFAULT '{}';");
-        await db.execAsync('UPDATE books SET meta_json = metadata WHERE meta_json IS NULL OR meta_json = "{}"');
-      }
-      if (!columns.has('added_at')) {
-        await db.execAsync('ALTER TABLE books ADD COLUMN added_at INTEGER;');
-        await db.execAsync('UPDATE books SET added_at = dateAdded WHERE added_at IS NULL;');
-      }
-      if (!columns.has('thumbnailUrl')) {
-        await db.execAsync('ALTER TABLE books ADD COLUMN thumbnailUrl TEXT;');
-      }
+        if (!columns.has('uri')) {
+          await db.execAsync("ALTER TABLE books ADD COLUMN uri TEXT DEFAULT '';");
+        }
+        if (!columns.has('availability')) {
+          await db.execAsync("ALTER TABLE books ADD COLUMN availability TEXT DEFAULT 'available';");
+        }
+        if (!columns.has('metadata')) {
+          await db.execAsync("ALTER TABLE books ADD COLUMN metadata TEXT DEFAULT '{}';");
+        }
+        if (!columns.has('authors')) {
+          await db.execAsync('ALTER TABLE books ADD COLUMN authors TEXT;');
+          await db.execAsync('UPDATE books SET authors = author WHERE authors IS NULL;');
+        }
+        if (!columns.has('sha256')) {
+          await db.execAsync('ALTER TABLE books ADD COLUMN sha256 TEXT;');
+        }
+        if (!columns.has('quick_fp')) {
+          await db.execAsync('ALTER TABLE books ADD COLUMN quick_fp TEXT;');
+        }
+        if (!columns.has('cover_path')) {
+          await db.execAsync('ALTER TABLE books ADD COLUMN cover_path TEXT;');
+          await db.execAsync('UPDATE books SET cover_path = coverUrl WHERE cover_path IS NULL;');
+        }
+        if (!columns.has('meta_json')) {
+          await db.execAsync("ALTER TABLE books ADD COLUMN meta_json TEXT DEFAULT '{}';");
+        }
+        await db.execAsync("UPDATE books SET meta_json = metadata WHERE meta_json IS NULL OR meta_json = '{}';");
 
-      await db.execAsync(`
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_books_sha256 ON books(sha256) WHERE sha256 IS NOT NULL;
-        CREATE INDEX IF NOT EXISTS idx_books_quick_fp ON books(quick_fp);
+        if (!columns.has('added_at')) {
+          await db.execAsync('ALTER TABLE books ADD COLUMN added_at INTEGER;');
+          await db.execAsync('UPDATE books SET added_at = dateAdded WHERE added_at IS NULL;');
+        }
+        if (!columns.has('thumbnailUrl')) {
+          await db.execAsync('ALTER TABLE books ADD COLUMN thumbnailUrl TEXT;');
+        }
 
-        INSERT OR IGNORE INTO book_files (book_id, mode, path_or_uri, size, seekable)
-        SELECT id, 'managed', COALESCE(NULLIF(filePath, ''), uri), fileSize, 1
-        FROM books
-        WHERE uri IS NOT NULL OR filePath IS NOT NULL;
+        await db.execAsync(`
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_books_sha256 ON books(sha256) WHERE sha256 IS NOT NULL;
+          CREATE INDEX IF NOT EXISTS idx_books_quick_fp ON books(quick_fp);
 
-        INSERT INTO schema_versions (version, applied_at) VALUES (2, unixepoch());
-      `);
+          INSERT OR IGNORE INTO book_files (book_id, mode, path_or_uri, size, seekable)
+          SELECT
+            id,
+            CASE
+              WHEN COALESCE(NULLIF(filePath, ''), NULLIF(uri, '')) LIKE 'content://%' THEN 'linked'
+              ELSE 'managed'
+            END,
+            COALESCE(NULLIF(filePath, ''), NULLIF(uri, '')),
+            fileSize,
+            CASE
+              WHEN COALESCE(NULLIF(filePath, ''), NULLIF(uri, '')) LIKE 'content://%' THEN 0
+              ELSE 1
+            END
+          FROM books
+          WHERE COALESCE(NULLIF(filePath, ''), NULLIF(uri, '')) IS NOT NULL;
+
+          INSERT INTO schema_versions (version, applied_at) VALUES (2, unixepoch());
+        `);
+      });
       logger.info(TAG, 'Database migration v2 applied successfully');
     }
 
     if (!appliedVersions.has(3)) {
       logger.info(TAG, 'Running database migration v3: Add thumbnailUrl to books table');
-      const tableInfo = await db.getAllAsync<{ name: string }>('PRAGMA table_info(books)');
-      const columns = new Set(tableInfo.map((col) => col.name));
-      if (!columns.has('thumbnailUrl')) {
-        await db.execAsync('ALTER TABLE books ADD COLUMN thumbnailUrl TEXT;');
-      }
-      await db.execAsync('INSERT INTO schema_versions (version, applied_at) VALUES (3, unixepoch());');
+      await runMigrationTransaction(db, async () => {
+        const tableInfo = await db.getAllAsync<{ name: string }>('PRAGMA table_info(books)');
+        const columns = new Set(tableInfo.map((col) => col.name));
+        if (!columns.has('thumbnailUrl')) {
+          await db.execAsync('ALTER TABLE books ADD COLUMN thumbnailUrl TEXT;');
+        }
+        await db.execAsync('INSERT INTO schema_versions (version, applied_at) VALUES (3, unixepoch());');
+      });
       logger.info(TAG, 'Database migration v3 applied successfully');
     }
 
     if (!appliedVersions.has(4)) {
       logger.info(TAG, 'Running database migration v4: Virtual archive library containers and entry state');
-      await db.execAsync(`
-        CREATE TABLE IF NOT EXISTS archives (
-          id TEXT PRIMARY KEY,
-          name TEXT NOT NULL,
-          originalName TEXT NOT NULL,
-          format TEXT NOT NULL,
-          managedUri TEXT NOT NULL,
-          sourceUri TEXT,
-          sizeBytes INTEGER NOT NULL,
-          fingerprint TEXT NOT NULL,
-          entryCount INTEGER DEFAULT 0,
-          supportedBookCount INTEGER DEFAULT 0,
-          availability TEXT DEFAULT 'available',
-          dateAdded INTEGER NOT NULL,
-          lastOpenedDate INTEGER DEFAULT 0
-        );
-        CREATE INDEX IF NOT EXISTS idx_archives_fp ON archives(fingerprint);
+      await runMigrationTransaction(db, async () => {
+        await db.execAsync(`
+          CREATE TABLE IF NOT EXISTS archives (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            originalName TEXT NOT NULL,
+            format TEXT NOT NULL,
+            managedUri TEXT NOT NULL,
+            sourceUri TEXT,
+            sizeBytes INTEGER NOT NULL,
+            fingerprint TEXT NOT NULL,
+            entryCount INTEGER DEFAULT 0,
+            supportedBookCount INTEGER DEFAULT 0,
+            availability TEXT DEFAULT 'available',
+            dateAdded INTEGER NOT NULL,
+            lastOpenedDate INTEGER DEFAULT 0
+          );
+          CREATE INDEX IF NOT EXISTS idx_archives_fp ON archives(fingerprint);
 
-        CREATE TABLE IF NOT EXISTS archive_reading_progress (
-          virtualBookId TEXT PRIMARY KEY,
-          archiveId TEXT NOT NULL,
-          entryPath TEXT NOT NULL,
-          title TEXT NOT NULL,
-          format TEXT NOT NULL,
-          cfi TEXT NOT NULL,
-          chapter TEXT,
-          progressPercent REAL DEFAULT 0,
-          timeSpent INTEGER DEFAULT 0,
-          lastRead INTEGER NOT NULL,
-          FOREIGN KEY (archiveId) REFERENCES archives(id) ON DELETE CASCADE
-        );
-        CREATE INDEX IF NOT EXISTS idx_arch_prog_archive ON archive_reading_progress(archiveId);
+          CREATE TABLE IF NOT EXISTS archive_reading_progress (
+            virtualBookId TEXT PRIMARY KEY,
+            archiveId TEXT NOT NULL,
+            entryPath TEXT NOT NULL,
+            title TEXT NOT NULL,
+            format TEXT NOT NULL,
+            cfi TEXT NOT NULL,
+            chapter TEXT,
+            progressPercent REAL DEFAULT 0,
+            timeSpent INTEGER DEFAULT 0,
+            lastRead INTEGER NOT NULL,
+            FOREIGN KEY (archiveId) REFERENCES archives(id) ON DELETE CASCADE
+          );
+          CREATE INDEX IF NOT EXISTS idx_arch_prog_archive ON archive_reading_progress(archiveId);
 
-        CREATE TABLE IF NOT EXISTS archive_annotations (
-          id TEXT PRIMARY KEY,
-          virtualBookId TEXT NOT NULL,
-          archiveId TEXT NOT NULL,
-          kind TEXT NOT NULL,
-          cfi TEXT NOT NULL,
-          text TEXT,
-          color TEXT,
-          note TEXT,
-          chapter TEXT,
-          dateCreated INTEGER NOT NULL,
-          dateModified INTEGER NOT NULL,
-          FOREIGN KEY (archiveId) REFERENCES archives(id) ON DELETE CASCADE
-        );
-        CREATE INDEX IF NOT EXISTS idx_arch_ann_book ON archive_annotations(virtualBookId);
+          CREATE TABLE IF NOT EXISTS archive_annotations (
+            id TEXT PRIMARY KEY,
+            virtualBookId TEXT NOT NULL,
+            archiveId TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            cfi TEXT NOT NULL,
+            text TEXT,
+            color TEXT,
+            note TEXT,
+            chapter TEXT,
+            dateCreated INTEGER NOT NULL,
+            dateModified INTEGER NOT NULL,
+            FOREIGN KEY (archiveId) REFERENCES archives(id) ON DELETE CASCADE
+          );
+          CREATE INDEX IF NOT EXISTS idx_arch_ann_book ON archive_annotations(virtualBookId);
 
-        INSERT INTO schema_versions (version, applied_at) VALUES (4, unixepoch());
-      `);
+          INSERT INTO schema_versions (version, applied_at) VALUES (4, unixepoch());
+        `);
+      });
       logger.info(TAG, 'Database migration v4 applied successfully');
     }
   } catch (e) {
     logger.error(TAG, 'Database migration execution failed or partially complete', e);
   }
 
-  // These tables are also required by the import queue itself. A previous
-  // partially-completed migration can have recorded its schema version before
-  // all statements were committed, so make the journal/index tables
-  // self-healing on every launch instead of turning a persisted book into a
-  // false import failure.
   try {
     await db.execAsync(`
       CREATE TABLE IF NOT EXISTS book_files (

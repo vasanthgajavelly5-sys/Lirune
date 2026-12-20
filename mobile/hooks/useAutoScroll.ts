@@ -13,15 +13,29 @@ import {
   computeElapsedScrollStep,
   computeReducedMotionStepIntervalMs,
 } from '@/services/reader/autoScroll';
+import { subscribePageNavigation } from '@/services/reader/pageNavigationBus';
 
 export function useWebViewAutoScroll(
   webViewRef: RefObject<WebView | null>,
   autoScroll: AutoScrollCommand | null | undefined,
   onAutoScrollEvent?: (event: AutoScrollWebViewEvent) => void,
-  innerOnMessage?: (event: WebViewMessageEvent) => void
+  innerOnMessage?: (event: WebViewMessageEvent) => void,
+  options?: { suppressPageNavigation?: boolean }
 ) {
   const commandRef = useRef(autoScroll);
   commandRef.current = autoScroll;
+  const suppressPageNavRef = useRef(Boolean(options?.suppressPageNavigation));
+  suppressPageNavRef.current = Boolean(options?.suppressPageNavigation);
+
+  useEffect(() => {
+    return subscribePageNavigation((cmd) => {
+      if (suppressPageNavRef.current) return;
+      const sign = cmd.direction === 'next' ? 1 : -1;
+      webViewRef.current?.injectJavaScript(
+        `(function(){var h=Math.max(120,Math.round((window.innerHeight||600)*0.85));window.scrollBy({top:${sign}*h,behavior:'smooth'});})();true;`
+      );
+    });
+  }, [webViewRef]);
 
   const pushCommand = useCallback(() => {
     const cmd = commandRef.current;
@@ -180,6 +194,20 @@ export function useScrollViewAutoScroll(
       cancelLoop();
     };
   }, [scrollStatus, scrollReducedMotion, scrollRevision, cancelLoop, metricsRef, onAutoScrollEvent, onReachChunkEnd, scrollViewRef]);
+
+  useEffect(() => {
+    return subscribePageNavigation((cmd) => {
+      const m = metricsRef.current;
+      const viewport = m.viewportHeight > 0 ? m.viewportHeight : 600;
+      const step = Math.max(80, Math.round(viewport * 0.85));
+      const maxY = m.contentHeight > viewport ? Math.max(0, m.contentHeight - viewport) : Number.MAX_SAFE_INTEGER;
+      const targetY = cmd.direction === 'next'
+        ? Math.min(maxY, Math.max(0, m.scrollY) + step)
+        : Math.max(0, (m.scrollY || 0) - step);
+      m.scrollY = targetY;
+      scrollViewRef.current?.scrollTo({ y: targetY, animated: true });
+    });
+  }, [metricsRef, scrollViewRef]);
 
   return { cancelLoop };
 }

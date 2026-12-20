@@ -1,0 +1,16 @@
+appId: com.lirune.reader
+---
+- launchApp:
+    stopApp: false
+
+- tapOn:
+    point: "8%,10%"
+- tapOn: "Settings"
+- assertVisible: "Reader Defaults"
+- scrollUntilVisible:
+    element: "Volume Keys Turn Pages"
+    direction: DOWN
+- tapOn: "Volume Keys Turn Pages"
+- assertVisible: "Reverse Volume Keys"
+- tapOn: "Volume Keys Turn Pages"
+- back

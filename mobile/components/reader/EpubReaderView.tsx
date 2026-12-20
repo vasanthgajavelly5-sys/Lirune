@@ -23,6 +23,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { READER_WEBVIEW_PROPS, createReaderNonce, withReaderCsp } from '@/services/security/webviewPolicy';
 import { parseSelectionMessage, type SelectionPayload } from '@/services/reader/selectionBridge';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
+import { subscribePageNavigation } from '@/services/reader/pageNavigationBus';
 import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
 import { bookLocationService } from '@/services/reader/BookLocationService';
 import { perf, scheduleAfterPaint } from '@/utils/perf';
@@ -1735,8 +1736,19 @@ export function EpubReaderView({
     webViewRef,
     geometry.mode === 'continuous' ? autoScroll : null,
     onAutoScrollEvent,
-    handleMessage
+    handleMessage,
+    { suppressPageNavigation: geometry.mode !== 'continuous' }
   );
+
+  useEffect(() => {
+    return subscribePageNavigation((cmd) => {
+      if (cmd.bookId !== book.id || geometry.mode === 'continuous') return;
+      const stepDelta = cmd.direction === 'next' ? 1 : -1;
+      webViewRef.current?.injectJavaScript(
+        `if (window.__lirunePager && typeof window.__lirunePager.step === 'function') { window.__lirunePager.step(${stepDelta}); } true;`
+      );
+    });
+  }, [book.id, geometry.mode]);
 
   // Safety fallback: ensure the WebView reveals promptly whenever a new book or document is active
   useEffect(() => {

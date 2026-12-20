@@ -30,6 +30,7 @@ import { Book, Highlight, ReaderSettings, SearchResult } from '@/models/Book';
 import { PDFJS_SOURCE, PDFJS_WORKER } from '@/services/pdf/pdfjsAssets';
 import { escapeForInlineScript } from '@/services/pdf/escapeForTemplateLiteral';
 import { READER_WEBVIEW_PROPS, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
+import { subscribePageNavigation } from '@/services/reader/pageNavigationBus';
 import { DEFAULT_HIGHLIGHT_COLOR, READER_THEMES } from '@/theme/Colors';
 import { useLibraryStore } from '@/state/libraryStore';
 import { SelectionPayload } from '@/services/reader/selectionBridge';
@@ -163,6 +164,19 @@ export function PdfReaderView({
       `if (window.renderPage) window.renderPage(${page}); true;`
     );
   }, []);
+
+  useEffect(() => {
+    return subscribePageNavigation((cmd) => {
+      if (cmd.bookId !== book.id) return;
+      const total = Math.max(1, totalPagesRef.current || 1);
+      const next = Math.max(1, Math.min(total, currentPageRef.current + (cmd.direction === 'next' ? 1 : -1)));
+      if (next !== currentPageRef.current) {
+        currentPageRef.current = next;
+        setCurrentPage(next);
+        goToPage(next);
+      }
+    });
+  }, [book.id, goToPage]);
 
   /**
    * Streams the file into the page.

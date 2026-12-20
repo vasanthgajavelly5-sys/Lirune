@@ -65,6 +65,8 @@ import { ttsService } from '@/services/tts/TtsService';
 import { parseSpineTarget, classifyReadingUnitType, extractExplicitChapterNumber } from '@/services/epub/navigation';
 import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { nativeVolumeKeys } from '@/services/native/NativeVolumeKeyBridge';
+import { emitPageNavigation, mapVolumeKeyToDirection } from '@/services/reader/pageNavigationBus';
 import { Bookmark, TOCItem, SearchResult, Book, clampReaderBrightness } from '@/models/Book';
 import {
   type AutoScrollCommand,
@@ -262,8 +264,11 @@ export default function ReaderScreen() {
     }
   }, [autoScrollCapability.supported, autoScrollReady, autoScrollStatus, setAutoScrollStatusSynced]);
 
+  const [isAppActive, setIsAppActive] = useState(AppState.currentState === 'active');
+
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
+      setIsAppActive(nextState === 'active');
       if (nextState !== 'active' && autoScrollStatusRef.current === 'running') {
         setAutoScrollStatusSynced('paused');
         setAutoScrollPauseReason('Paused in background');
@@ -302,6 +307,46 @@ export default function ReaderScreen() {
     autoScrollStatus,
     setAutoScrollStatusSynced,
   ]);
+
+  const shouldCaptureVolumeKeys = Boolean(
+    effectiveSettings.volumeKeyPageTurn &&
+      currentBook &&
+      isAppActive &&
+      !(
+        isTOCVisible ||
+        isSearchVisible ||
+        isSettingsVisible ||
+        isAnnotationsVisible ||
+        isTtsVisible ||
+        isDictionaryVisible ||
+        isThumbnailsVisible ||
+        isTabsVisible
+      )
+  );
+
+  useEffect(() => {
+    void nativeVolumeKeys.setCaptureVolumeKeys(shouldCaptureVolumeKeys);
+    return () => {
+      void nativeVolumeKeys.setCaptureVolumeKeys(false);
+    };
+  }, [shouldCaptureVolumeKeys]);
+
+  useEffect(() => {
+    if (!shouldCaptureVolumeKeys || !currentBook?.id) return;
+    const bookIdTarget = currentBook.id;
+    const reverse = Boolean(effectiveSettings.volumeKeyReverse);
+    let lastTurnAt = 0;
+    return nativeVolumeKeys.subscribe((ev) => {
+      const now = Date.now();
+      if (ev.repeatCount > 0 && now - lastTurnAt < 200) return;
+      lastTurnAt = now;
+      emitPageNavigation({
+        bookId: bookIdTarget,
+        direction: mapVolumeKeyToDirection(ev.key, reverse),
+        source: 'volume',
+      });
+    });
+  }, [shouldCaptureVolumeKeys, currentBook?.id, effectiveSettings.volumeKeyReverse]);
 
   const handleAutoScrollEvent = useCallback((event: AutoScrollWebViewEvent) => {
     if (event.type === 'autoScrollReady') {

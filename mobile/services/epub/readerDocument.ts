@@ -580,6 +580,9 @@ function paginatedScript(input: ReaderDocumentInput): string {
         currentPage = Math.max(0, Math.min(totalPages - 1, p));
         updateTransform(false);
       },
+      step: function (delta) {
+        goToPage(currentPage + (delta >= 0 ? 1 : -1));
+      },
       getPageCount: function () { return measurePages(); },
       getPageRatio: function () { return totalPages > 1 ? currentPage / (totalPages - 1) : 0; },
       getColumnStep: function () { return colStepPx; },

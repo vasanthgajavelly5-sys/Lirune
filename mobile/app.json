@@ -56,6 +56,7 @@
       "expo-sqlite",
       "./plugins/withLiruneStorage",
       "./plugins/withLiruneScreen",
+      "./plugins/withVolumeKeys",
       "./plugins/withCutoutMode",
       "./plugins/withAndroidConfigChanges",
       "./plugins/withReleaseSigning",

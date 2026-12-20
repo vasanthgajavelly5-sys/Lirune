@@ -24,6 +24,7 @@ import { TarExtractor } from '@/services/archive/TarExtractor';
 import { Book, ReaderSettings } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { logger } from '@/utils/logger';
+import { subscribePageNavigation } from '@/services/reader/pageNavigationBus';
 
 const TAG = 'CbrReaderView';
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tiff', 'tif', 'avif', 'heic', 'heif'];
@@ -218,6 +219,9 @@ export function CbrReaderView({
     setCurrentPageIndex(initialPage);
   }, [pageUris.length, targetCfi, book.progress]);
 
+  const goToNextPageRef = useRef<() => void>(() => {});
+  const goToPrevPageRef = useRef<() => void>(() => {});
+
   const goToNextPage = () => {
     if (currentPageIndex < pageUris.length - 1) {
       imageScale.value = 1;
@@ -241,6 +245,17 @@ export function CbrReaderView({
       onProgressChange(percent, `page:${prev}`, `Page ${prev + 1} of ${pageUris.length}`);
     }
   };
+
+  goToNextPageRef.current = goToNextPage;
+  goToPrevPageRef.current = goToPrevPage;
+
+  useEffect(() => {
+    return subscribePageNavigation((cmd) => {
+      if (cmd.bookId !== book.id) return;
+      if (cmd.direction === 'next') goToNextPageRef.current();
+      else goToPrevPageRef.current();
+    });
+  }, [book.id]);
 
   const panResponder = PanResponder.create({
     onPanResponderGrant: () => {

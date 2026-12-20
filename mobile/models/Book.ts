@@ -584,10 +584,14 @@ export interface ReaderSettings {
   scrollEngineCache?: boolean;
   /** Skip expensive layout animations and transitions for lower-powered devices. */
   performanceMode?: boolean;
-  /** Default Auto-Scroll speed in logical px/s (10 - 300). */
+  /** Auto-Scroll speed in logical px/s (10 - 300). */
   autoScrollSpeed?: number;
   /** Remember Auto-Scroll speed changes made during reading sessions. */
   autoScrollRememberSpeed?: boolean;
+  /** Use hardware volume buttons to turn pages / scroll while reading. */
+  volumeKeyPageTurn?: boolean;
+  /** Swap volume up/down page-turn direction when volumeKeyPageTurn is active. */
+  volumeKeyReverse?: boolean;
 }
 
 /** Narrowest brightness the edge gesture can dial down to. */
@@ -619,6 +623,8 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   performanceMode: false,
   autoScrollSpeed: 55,
   autoScrollRememberSpeed: true,
+  volumeKeyPageTurn: false,
+  volumeKeyReverse: false,
 };
 
 const VALID_THEMES = new Set([
@@ -670,6 +676,8 @@ export function validateReaderSettings(raw: any): ReaderSettings {
   const autoScrollRememberSpeed = typeof raw.autoScrollRememberSpeed === 'boolean'
     ? raw.autoScrollRememberSpeed
     : (DEFAULT_READER_SETTINGS.autoScrollRememberSpeed ?? true);
+  const volumeKeyPageTurn = typeof raw.volumeKeyPageTurn === 'boolean' ? raw.volumeKeyPageTurn : false;
+  const volumeKeyReverse = typeof raw.volumeKeyReverse === 'boolean' ? raw.volumeKeyReverse : false;
 
   return {
     theme,
@@ -691,6 +699,8 @@ export function validateReaderSettings(raw: any): ReaderSettings {
     performanceMode,
     autoScrollSpeed,
     autoScrollRememberSpeed,
+    volumeKeyPageTurn,
+    volumeKeyReverse,
   };
 }
 

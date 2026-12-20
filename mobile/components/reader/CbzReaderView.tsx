@@ -27,6 +27,7 @@ import { TarExtractor } from '@/services/archive/TarExtractor';
 import { Book, ReaderSettings } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { logger } from '@/utils/logger';
+import { subscribePageNavigation } from '@/services/reader/pageNavigationBus';
 
 const TAG = 'CbzReaderView';
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'];
@@ -267,6 +268,14 @@ export function CbzReaderView({
     onNextRef.current = () => goToPage(currentPageIndex + 1);
     onToggleControlsRef.current = onToggleControls;
   }, [currentPageIndex, goToPage, onToggleControls]);
+
+  useEffect(() => {
+    return subscribePageNavigation((cmd) => {
+      if (cmd.bookId !== book.id) return;
+      if (cmd.direction === 'next') onNextRef.current();
+      else onPrevRef.current();
+    });
+  }, [book.id]);
 
   const handleRelease = useCallback(
     (e: GestureResponderEvent, g: TapGesture) => {

@@ -15,6 +15,7 @@ import { SELECTION_WATCHER_JS, SelectionPayload } from '@/services/reader/select
 import { READER_WEBVIEW_PROPS, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 import { logger } from '@/utils/logger';
+import { subscribePageNavigation } from '@/services/reader/pageNavigationBus';
 
 const TAG = 'DjvuReaderView';
 
@@ -121,6 +122,16 @@ export function DjvuReaderView({
     },
     [onToggleControls, onProgressChange, onSelectionChange, pages.length]
   );
+
+  useEffect(() => {
+    return subscribePageNavigation((cmd) => {
+      if (cmd.bookId !== book.id) return;
+      const sign = cmd.direction === 'next' ? 1 : -1;
+      webViewRef.current?.injectJavaScript(
+        `(function(){var h=Math.max(120,Math.round((window.innerHeight||600)*0.85));window.scrollBy({top:${sign}*h,behavior:'smooth'});})();true;`
+      );
+    });
+  }, [book.id]);
 
   if (isLoading) {
     return (

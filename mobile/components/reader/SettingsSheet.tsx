@@ -433,6 +433,71 @@ export function SettingsSheet({
               </TouchableOpacity>
             </View>
 
+            {/* Volume Keys Turn Pages */}
+            <View style={[styles.controlRow, { marginTop: 12 }]}>
+              <View style={styles.controlLabelGroup}>
+                <Text style={[styles.controlLabel, { color: textColor }]}>Volume Keys Turn Pages</Text>
+                <Text style={[styles.controlHint, { color: mutedColor }]}>
+                  Press volume down/up buttons to turn pages while reading.
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => onUpdateSettings({ volumeKeyPageTurn: !settings.volumeKeyPageTurn })}
+                accessibilityRole="switch"
+                accessibilityLabel="Volume Keys Turn Pages"
+                accessibilityState={{ checked: Boolean(settings.volumeKeyPageTurn) }}
+                style={[
+                  styles.switchTrack,
+                  {
+                    backgroundColor: settings.volumeKeyPageTurn
+                      ? activeAccent
+                      : (isThemeDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'),
+                  },
+                ]}
+                activeOpacity={0.8}
+              >
+                <View
+                  style={[
+                    styles.switchKnob,
+                    settings.volumeKeyPageTurn ? styles.switchKnobOn : styles.switchKnobOff,
+                  ]}
+                />
+              </TouchableOpacity>
+            </View>
+
+            {settings.volumeKeyPageTurn ? (
+              <View style={[styles.controlRow, { marginTop: 12 }]}>
+                <View style={styles.controlLabelGroup}>
+                  <Text style={[styles.controlLabel, { color: textColor }]}>Reverse Volume Keys</Text>
+                  <Text style={[styles.controlHint, { color: mutedColor }]}>
+                    Volume up moves forward instead of backward.
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => onUpdateSettings({ volumeKeyReverse: !settings.volumeKeyReverse })}
+                  accessibilityRole="switch"
+                  accessibilityLabel="Reverse Volume Keys"
+                  accessibilityState={{ checked: Boolean(settings.volumeKeyReverse) }}
+                  style={[
+                    styles.switchTrack,
+                    {
+                      backgroundColor: settings.volumeKeyReverse
+                        ? activeAccent
+                        : (isThemeDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'),
+                    },
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <View
+                    style={[
+                      styles.switchKnob,
+                      settings.volumeKeyReverse ? styles.switchKnobOn : styles.switchKnobOff,
+                    ]}
+                  />
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
             {/* 4. RICH TYPOGRAPHY */}
             <Text style={[styles.sectionTitle, { color: mutedColor, marginTop: 18 }]}>
               Typeface

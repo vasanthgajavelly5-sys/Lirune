@@ -787,6 +787,45 @@ export default function SettingsScreen() {
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
+          <View style={styles.infoRow}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>Volume Keys Turn Pages</Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                Use Android volume buttons to navigate while reading
+              </Text>
+            </View>
+            <Switch
+              value={Boolean(readerSettings.volumeKeyPageTurn)}
+              onValueChange={(val) => updateReaderSettings({ volumeKeyPageTurn: val })}
+              trackColor={{ false: colors.surfaceElevated, true: colors.accent }}
+              thumbColor={readerSettings.volumeKeyPageTurn ? colors.accentForeground : colors.surface}
+              accessibilityLabel="Volume Keys Turn Pages"
+            />
+          </View>
+
+          {readerSettings.volumeKeyPageTurn ? (
+            <>
+              <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+              <View style={styles.infoRow}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={[styles.rowLabel, { color: colors.text }]}>Reverse Volume Keys</Text>
+                  <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                    Volume up moves forward instead of backward
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(readerSettings.volumeKeyReverse)}
+                  onValueChange={(val) => updateReaderSettings({ volumeKeyReverse: val })}
+                  trackColor={{ false: colors.surfaceElevated, true: colors.accent }}
+                  thumbColor={readerSettings.volumeKeyReverse ? colors.accentForeground : colors.surface}
+                  accessibilityLabel="Reverse Volume Keys"
+                />
+              </View>
+            </>
+          ) : null}
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
           <TouchableOpacity
             style={styles.actionRow}
             onPress={() => {
@@ -1135,6 +1174,45 @@ export default function SettingsScreen() {
               <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
             </TouchableOpacity>
           ))}
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
+          <View style={styles.infoRow}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>Volume Keys Turn Pages</Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                Use Android volume buttons to navigate while reading
+              </Text>
+            </View>
+            <Switch
+              value={Boolean(readerSettings.volumeKeyPageTurn)}
+              onValueChange={(val) => updateReaderSettings({ volumeKeyPageTurn: val })}
+              trackColor={{ false: colors.surfaceElevated, true: colors.accent }}
+              thumbColor={readerSettings.volumeKeyPageTurn ? colors.accentForeground : colors.surface}
+              accessibilityLabel="Volume Keys Turn Pages"
+            />
+          </View>
+
+          {readerSettings.volumeKeyPageTurn ? (
+            <>
+              <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+              <View style={styles.infoRow}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={[styles.rowLabel, { color: colors.text }]}>Reverse Volume Keys</Text>
+                  <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                    Volume up moves forward instead of backward
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(readerSettings.volumeKeyReverse)}
+                  onValueChange={(val) => updateReaderSettings({ volumeKeyReverse: val })}
+                  trackColor={{ false: colors.surfaceElevated, true: colors.accent }}
+                  thumbColor={readerSettings.volumeKeyReverse ? colors.accentForeground : colors.surface}
+                  accessibilityLabel="Reverse Volume Keys"
+                />
+              </View>
+            </>
+          ) : null}
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 

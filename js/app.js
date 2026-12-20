@@ -243,6 +243,14 @@ const App = (() => {
       fsBtn.addEventListener('click', toggleFullscreen);
     }
 
+    // Print button
+    const printBtn = document.getElementById('print-reader-btn');
+    if (printBtn) {
+      printBtn.addEventListener('click', () => {
+        void printCurrentReader();
+      });
+    }
+
     // Page-fit controls (fixed-layout and image formats only)
     document.querySelectorAll('[data-fit]').forEach(button => {
       button.addEventListener('click', () => {
@@ -257,6 +265,25 @@ const App = (() => {
     const readerView = document.getElementById('reader-view');
     if (focusFloatingControls && readerView && focusFloatingControls.parentElement !== readerView) {
       readerView.appendChild(focusFloatingControls);
+    }
+  }
+
+  async function printCurrentReader() {
+    if (activeView !== 'reader') return;
+    if (typeof AutoScroll !== 'undefined') AutoScroll.pause?.('Paused for print');
+    if (typeof window.noveraDesktop?.printDocument === 'function') {
+      try {
+        const res = await window.noveraDesktop.printDocument();
+        if (res && !res.success && res.reason && String(res.reason).toLowerCase() !== 'cancelled') {
+          Utils?.toast?.(`Print could not complete: ${res.reason}`, 'error');
+        }
+      } catch (err) {
+        Utils?.toast?.(`Print failed: ${err?.message || 'Unknown error'}`, 'error');
+      }
+      return;
+    }
+    if (typeof window.print === 'function') {
+      window.print();
     }
   }
 
@@ -774,6 +801,7 @@ const App = (() => {
     { keys: ['Ctrl', '-'], description: 'Zoom out', contexts: ['library', 'reader'] },
     { keys: ['Ctrl', 'F'], description: 'Search inside the book', contexts: ['reader'] },
     { keys: ['/'], description: 'Search inside the book', contexts: ['reader'] },
+    { keys: ['Ctrl', 'P'], description: 'Print current book or document', contexts: ['reader'] },
     { keys: ['Ctrl', 'K'], description: 'Search the library', contexts: ['library'] },
     { keys: ['S'], description: 'Open reading settings', contexts: ['reader'] },
     { keys: ['T'], description: 'Toggle table of contents', contexts: ['reader'] },
@@ -866,6 +894,13 @@ const App = (() => {
         const input = document.getElementById('search-input');
         input?.focus();
         input?.select();
+        return;
+      }
+
+      // Reader print shortcut: Ctrl+P
+      if (activeView === 'reader' && mod && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        void printCurrentReader();
         return;
       }
 

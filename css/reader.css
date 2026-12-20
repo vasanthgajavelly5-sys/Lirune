@@ -1306,3 +1306,48 @@ body.focus-mode .focus-toc-btn {
   backdrop-filter: var(--blur-md);
   pointer-events: none;
 }
+
+/* Print layout: hide application chrome and print reading surface cleanly */
+@media print {
+  body,
+  html {
+    background: #ffffff !important;
+    color: #111111 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  .ambient-bg,
+  #library-view,
+  #reader-toolbar,
+  #focus-floating-controls,
+  #reader-footer-bar,
+  #pdf-zoom-controls,
+  #search-overlay,
+  #read-aloud-bar,
+  #autoscroll-bar,
+  .nav-arrow,
+  .panel,
+  .modal-backdrop,
+  .ctx-menu,
+  .toast-container,
+  .format-note {
+    display: none !important;
+  }
+
+  #reader-view,
+  #reader-stage,
+  #epub-container,
+  .doc-viewport {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+}

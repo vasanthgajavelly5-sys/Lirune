@@ -2321,6 +2321,22 @@ registerHandle('window:toggle-fullscreen', (event) => {
   return next;
 });
 
+registerHandle('reader:print', (event) => {
+  requireTrustedSender(event);
+  const targetWindow = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  if (!targetWindow || targetWindow.isDestroyed() || !targetWindow.webContents) {
+    return { success: false, reason: 'No active reader window' };
+  }
+  return new Promise((resolve) => {
+    targetWindow.webContents.print(
+      { silent: false, printBackground: true },
+      (success, failureReason) => {
+        resolve({ success: Boolean(success), reason: failureReason || null });
+      }
+    );
+  });
+});
+
 registerHandle('window:is-fullscreen', (event) => {
   requireTrustedSender(event);
   return Boolean(mainWindow?.isFullScreen());

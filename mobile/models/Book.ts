@@ -592,6 +592,16 @@ export interface ReaderSettings {
   volumeKeyPageTurn?: boolean;
   /** Swap volume up/down page-turn direction when volumeKeyPageTurn is active. */
   volumeKeyReverse?: boolean;
+  /** Warm / blue-light comfort overlay active state. */
+  warmFilterEnabled?: boolean;
+  /** Warm filter strength percentage (0 - 100). */
+  warmFilterIntensity?: number;
+  /** Enable automatic schedule for the warm filter. */
+  warmFilterScheduleEnabled?: boolean;
+  /** Schedule start time in minutes since midnight (0 - 1439). */
+  warmFilterStartMinutes?: number;
+  /** Schedule end time in minutes since midnight (0 - 1439). */
+  warmFilterEndMinutes?: number;
 }
 
 /** Narrowest brightness the edge gesture can dial down to. */
@@ -625,6 +635,11 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   autoScrollRememberSpeed: true,
   volumeKeyPageTurn: false,
   volumeKeyReverse: false,
+  warmFilterEnabled: false,
+  warmFilterIntensity: 35,
+  warmFilterScheduleEnabled: false,
+  warmFilterStartMinutes: 21 * 60,
+  warmFilterEndMinutes: 6 * 60,
 };
 
 const VALID_THEMES = new Set([
@@ -678,6 +693,15 @@ export function validateReaderSettings(raw: any): ReaderSettings {
     : (DEFAULT_READER_SETTINGS.autoScrollRememberSpeed ?? true);
   const volumeKeyPageTurn = typeof raw.volumeKeyPageTurn === 'boolean' ? raw.volumeKeyPageTurn : false;
   const volumeKeyReverse = typeof raw.volumeKeyReverse === 'boolean' ? raw.volumeKeyReverse : false;
+  const warmFilterEnabled = typeof raw.warmFilterEnabled === 'boolean' ? raw.warmFilterEnabled : false;
+  const warmFilterIntensity = typeof raw.warmFilterIntensity === 'number' && Number.isFinite(raw.warmFilterIntensity)
+    ? Math.max(0, Math.min(100, Math.round(raw.warmFilterIntensity)))
+    : (DEFAULT_READER_SETTINGS.warmFilterIntensity ?? 35);
+  const warmFilterScheduleEnabled = typeof raw.warmFilterScheduleEnabled === 'boolean' ? raw.warmFilterScheduleEnabled : false;
+  const normMins = (val: unknown, def: number) =>
+    typeof val === 'number' && Number.isFinite(val) ? ((Math.round(val) % 1440) + 1440) % 1440 : def;
+  const warmFilterStartMinutes = normMins(raw.warmFilterStartMinutes, DEFAULT_READER_SETTINGS.warmFilterStartMinutes ?? 21 * 60);
+  const warmFilterEndMinutes = normMins(raw.warmFilterEndMinutes, DEFAULT_READER_SETTINGS.warmFilterEndMinutes ?? 6 * 60);
 
   return {
     theme,
@@ -701,6 +725,11 @@ export function validateReaderSettings(raw: any): ReaderSettings {
     autoScrollRememberSpeed,
     volumeKeyPageTurn,
     volumeKeyReverse,
+    warmFilterEnabled,
+    warmFilterIntensity,
+    warmFilterScheduleEnabled,
+    warmFilterStartMinutes,
+    warmFilterEndMinutes,
   };
 }
 

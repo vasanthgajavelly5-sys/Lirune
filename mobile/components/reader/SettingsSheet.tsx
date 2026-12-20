@@ -25,6 +25,15 @@ import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { READER_FONTS, getNativeFontFamily } from '@/theme/Typography';
 import { useThemeContext } from '@/theme/ThemeContext';
 import { ProfileModal } from './ProfileModal';
+import { WarmFilterOverlay } from './WarmFilterOverlay';
+import {
+  DEFAULT_WARM_END_MINUTES,
+  DEFAULT_WARM_START_MINUTES,
+  clampClockMinutes,
+  clampWarmIntensity,
+  formatClockMinutes,
+  shiftClockMinutes,
+} from '@/services/reader/warmFilter';
 
 interface SettingsSheetProps {
   visible: boolean;
@@ -135,6 +144,7 @@ export function SettingsSheet({
       onRequestClose={onClose}
     >
       <View style={[styles.overlay, { paddingTop: safeTop + 4, paddingBottom: safeBottom + 4 }]}>
+        <WarmFilterOverlay settings={settings} />
         {/* Backdrop */}
         <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
@@ -497,6 +507,161 @@ export function SettingsSheet({
                 </TouchableOpacity>
               </View>
             ) : null}
+
+            {/* Warm / Blue-Light Filter */}
+            {(() => {
+              const warmIntensity = clampWarmIntensity(settings.warmFilterIntensity);
+              const startMins = clampClockMinutes(settings.warmFilterStartMinutes, DEFAULT_WARM_START_MINUTES);
+              const endMins = clampClockMinutes(settings.warmFilterEndMinutes, DEFAULT_WARM_END_MINUTES);
+              return (
+                <>
+                  <View style={[styles.controlRow, { marginTop: 14 }]}>
+                    <View style={styles.controlLabelGroup}>
+                      <Text style={[styles.controlLabel, { color: textColor }]}>Warm Light Filter</Text>
+                      <Text style={[styles.controlHint, { color: mutedColor }]}>
+                        Soften blue light for comfortable night reading.
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => onUpdateSettings({ warmFilterEnabled: !settings.warmFilterEnabled })}
+                      accessibilityRole="switch"
+                      accessibilityLabel="Warm Light Filter"
+                      accessibilityState={{ checked: Boolean(settings.warmFilterEnabled) }}
+                      style={[
+                        styles.switchTrack,
+                        {
+                          backgroundColor: settings.warmFilterEnabled
+                            ? activeAccent
+                            : (isThemeDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'),
+                        },
+                      ]}
+                      activeOpacity={0.8}
+                    >
+                      <View
+                        style={[
+                          styles.switchKnob,
+                          settings.warmFilterEnabled ? styles.switchKnobOn : styles.switchKnobOff,
+                        ]}
+                      />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={[styles.controlRow, { marginTop: 10 }]}>
+                    <Text style={[styles.controlLabel, { color: textColor }]}>Warmth Intensity</Text>
+                    <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
+                      <TouchableOpacity
+                        style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+                        accessibilityLabel="Decrease warmth intensity"
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        onPress={() => onUpdateSettings({ warmFilterIntensity: clampWarmIntensity(warmIntensity - 10) })}
+                      >
+                        <Ionicons name="remove" size={16} color={textColor} />
+                      </TouchableOpacity>
+                      <Text style={[styles.stepValue, { color: textColor }]}>{warmIntensity}%</Text>
+                      <TouchableOpacity
+                        style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+                        accessibilityLabel="Increase warmth intensity"
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        onPress={() => onUpdateSettings({ warmFilterIntensity: clampWarmIntensity(warmIntensity + 10) })}
+                      >
+                        <Ionicons name="add" size={16} color={textColor} />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  <View style={[styles.brightnessTrackWrap, { backgroundColor: surfaceBg, borderColor: borderColor }]}>
+                    <View style={styles.brightnessTrack}>
+                      <View
+                        style={[
+                          styles.brightnessFill,
+                          { width: `${warmIntensity}%`, backgroundColor: '#FFA84C' },
+                        ]}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={[styles.controlRow, { marginTop: 12 }]}>
+                    <View style={styles.controlLabelGroup}>
+                      <Text style={[styles.controlLabel, { color: textColor }]}>Night Schedule</Text>
+                      <Text style={[styles.controlHint, { color: mutedColor }]}>
+                        Automatically enable between start and end times.
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => onUpdateSettings({ warmFilterScheduleEnabled: !settings.warmFilterScheduleEnabled })}
+                      accessibilityRole="switch"
+                      accessibilityLabel="Night Schedule"
+                      accessibilityState={{ checked: Boolean(settings.warmFilterScheduleEnabled) }}
+                      style={[
+                        styles.switchTrack,
+                        {
+                          backgroundColor: settings.warmFilterScheduleEnabled
+                            ? activeAccent
+                            : (isThemeDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'),
+                        },
+                      ]}
+                      activeOpacity={0.8}
+                    >
+                      <View
+                        style={[
+                          styles.switchKnob,
+                          settings.warmFilterScheduleEnabled ? styles.switchKnobOn : styles.switchKnobOff,
+                        ]}
+                      />
+                    </TouchableOpacity>
+                  </View>
+
+                  {settings.warmFilterScheduleEnabled ? (
+                    <>
+                      <View style={[styles.controlRow, { marginTop: 10 }]}>
+                        <Text style={[styles.controlLabel, { color: textColor }]}>Start Time</Text>
+                        <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
+                          <TouchableOpacity
+                            style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+                            accessibilityLabel="Earlier start time"
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            onPress={() => onUpdateSettings({ warmFilterStartMinutes: shiftClockMinutes(startMins, -30) })}
+                          >
+                            <Ionicons name="remove" size={16} color={textColor} />
+                          </TouchableOpacity>
+                          <Text style={[styles.stepValue, { color: textColor }]}>{formatClockMinutes(startMins)}</Text>
+                          <TouchableOpacity
+                            style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+                            accessibilityLabel="Later start time"
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            onPress={() => onUpdateSettings({ warmFilterStartMinutes: shiftClockMinutes(startMins, 30) })}
+                          >
+                            <Ionicons name="add" size={16} color={textColor} />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                      <View style={[styles.controlRow, { marginTop: 8 }]}>
+                        <Text style={[styles.controlLabel, { color: textColor }]}>End Time</Text>
+                        <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
+                          <TouchableOpacity
+                            style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+                            accessibilityLabel="Earlier end time"
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            onPress={() => onUpdateSettings({ warmFilterEndMinutes: shiftClockMinutes(endMins, -30) })}
+                          >
+                            <Ionicons name="remove" size={16} color={textColor} />
+                          </TouchableOpacity>
+                          <Text style={[styles.stepValue, { color: textColor }]}>{formatClockMinutes(endMins)}</Text>
+                          <TouchableOpacity
+                            style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+                            accessibilityLabel="Later end time"
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            onPress={() => onUpdateSettings({ warmFilterEndMinutes: shiftClockMinutes(endMins, 30) })}
+                          >
+                            <Ionicons name="add" size={16} color={textColor} />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </>
+                  ) : null}
+                </>
+              );
+            })()}
 
             {/* 4. RICH TYPOGRAPHY */}
             <Text style={[styles.sectionTitle, { color: mutedColor, marginTop: 18 }]}>

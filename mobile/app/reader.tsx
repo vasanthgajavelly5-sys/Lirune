@@ -53,6 +53,7 @@ import { XpsReaderView } from '@/components/reader/XpsReaderView';
 import { ReaderControls } from '@/components/reader/ReaderControls';
 import { AutoScrollBar } from '@/components/reader/AutoScrollBar';
 import { BrightnessEdgeOverlay } from '@/components/reader/BrightnessEdgeOverlay';
+import { WarmFilterOverlay } from '@/components/reader/WarmFilterOverlay';
 import { ChapterSheet } from '@/components/reader/ChapterSheet';
 import { SearchSheet } from '@/components/reader/SearchSheet';
 import { SettingsSheet } from '@/components/reader/SettingsSheet';
@@ -1416,6 +1417,8 @@ export default function ReaderScreen() {
         accentColor={palette.link || colors.accent}
         textColor={palette.text}
       />
+
+      <WarmFilterOverlay settings={effectiveSettings} />
 
       {/* Floating Auto-Scroll Controller */}
       <AutoScrollBar

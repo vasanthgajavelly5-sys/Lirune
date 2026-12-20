@@ -135,6 +135,7 @@ export default [
         XPathResult: 'readonly',
         ZipSafety: 'readonly',
         MetadataOverrides: 'readonly',
+        LiruneI18n: 'readonly',
       },
     },
     rules: {

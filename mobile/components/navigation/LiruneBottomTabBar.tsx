@@ -26,6 +26,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useThemeContext } from '@/theme/ThemeContext';
 import { isNavRouteActive, useLiruneNavigation } from '@/components/navigation/NavigationContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useTranslation } from '@/i18n/useTranslation';
 
 export interface BottomTabItem {
   id: string;
@@ -73,6 +74,7 @@ const GLIDE_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 export function LiruneBottomTabBar() {
   const { isWideScreen } = useLiruneNavigation();
   const { colors, scheme } = useThemeContext();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
@@ -232,7 +234,7 @@ export function LiruneBottomTabBar() {
                 activeOpacity={0.78}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: isActive }}
-                accessibilityLabel={`${item.label} tab`}
+                accessibilityLabel={`${t(`nav.${item.id}`)} tab`}
               >
                 <Ionicons
                   name={isActive ? item.activeIcon : item.icon}
@@ -250,7 +252,7 @@ export function LiruneBottomTabBar() {
                   numberOfLines={1}
                   maxFontSizeMultiplier={1.25}
                 >
-                  {item.label}
+                  {t(`nav.${item.id}`)}
                 </Text>
               </TouchableOpacity>
             );

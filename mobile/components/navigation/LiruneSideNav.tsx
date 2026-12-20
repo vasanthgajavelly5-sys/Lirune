@@ -25,6 +25,7 @@ import { useThemeContext } from '@/theme/ThemeContext';
 import { LiruneBottomTabBar } from '@/components/navigation/LiruneBottomTabBar';
 import { AppThemeSwitch } from '@/components/navigation/AppThemeSwitch';
 import { NavigationContext, isNavRouteActive, useLiruneNavigation } from '@/components/navigation/NavigationContext';
+import { useTranslation } from '@/i18n/useTranslation';
 
 export { useLiruneNavigation, isNavRouteActive };
 
@@ -197,6 +198,7 @@ function LiruneSlideDrawer({
   onClose: () => void;
 }) {
   const { colors, scheme, appTheme, setAppThemeMode, toggleScheme } = useThemeContext();
+  const { t } = useTranslation();
   const isDark = scheme === 'dark';
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -325,7 +327,7 @@ function LiruneSlideDrawer({
                     },
                   ]}
                 >
-                  {item.label}
+                  {t(`nav.${item.id}`)}
                 </Text>
                 {isActive && (
                   <View style={[styles.activePill, { backgroundColor: colors.accent }]} />
@@ -363,6 +365,7 @@ function LiruneSlideDrawer({
  */
 function LiruneSideRail() {
   const { colors, scheme, appTheme, setAppThemeMode, toggleScheme } = useThemeContext();
+  const { t } = useTranslation();
   const isDark = scheme === 'dark';
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -414,7 +417,7 @@ function LiruneSideRail() {
               ]}
               onPress={() => handleNavigate(item.route)}
               activeOpacity={0.7}
-              accessibilityLabel={item.label}
+              accessibilityLabel={t(`nav.${item.id}`)}
             >
               <Ionicons
                 name={isActive ? item.activeIcon : item.icon}
@@ -430,7 +433,7 @@ function LiruneSideRail() {
                   },
                 ]}
               >
-                {item.label}
+                {t(`nav.${item.id}`)}
               </Text>
             </TouchableOpacity>
           );

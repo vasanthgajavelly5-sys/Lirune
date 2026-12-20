@@ -49,6 +49,8 @@ import {
   MIN_DAILY_GOAL_MINUTES,
   clampDailyGoalMinutes,
 } from '@/services/reading/readingStats';
+import { LANGUAGE_OPTIONS } from '@/i18n';
+import { useTranslation } from '@/i18n/useTranslation';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -58,14 +60,17 @@ export default function SettingsScreen() {
   const {
     appTheme,
     accentColor,
+    language,
     readerSettings,
     accessibility,
     setAppTheme,
     setAccentColor,
+    setLanguage,
     updateReaderSettings,
     resetReaderSettings,
     updateAccessibility,
   } = useSettingsStore();
+  const { t } = useTranslation();
 
   const { books, viewMode, setViewMode, sortCriterion, setSortCriterion, loadLibrary } =
     useLibraryStore();
@@ -391,13 +396,13 @@ export default function SettingsScreen() {
       <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>
         <View style={styles.headerLeft}>
           <LiruneNavButton />
-          <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
+          <Text style={[styles.title, { color: colors.text }]}>{t('settings.title')}</Text>
         </View>
       </View>
 
       <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* 1. GENERAL */}
-        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>General</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('settings.sectionGeneral')}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           <TouchableOpacity
             style={styles.actionRow}
@@ -407,7 +412,7 @@ export default function SettingsScreen() {
             <View style={styles.actionRowLeft}>
               <Ionicons name="sparkles-outline" size={20} color={colors.accent} />
               <View>
-                <Text style={[styles.rowLabel, { color: colors.text }]}>Welcome to Lirune Guide</Text>
+                <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settings.welcomeGuide')}</Text>
                 <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                   Revisit key features, formats, and reading modes
                 </Text>
@@ -415,10 +420,47 @@ export default function SettingsScreen() {
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </TouchableOpacity>
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
+          <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settings.languageLabel')}</Text>
+          <Text style={[styles.rowSubtitle, { color: colors.textSecondary, marginBottom: 8 }]}>
+            {t('settings.languageSubtitle')}
+          </Text>
+          <View style={styles.segmentedRow}>
+            {LANGUAGE_OPTIONS.map((opt) => {
+              const isSelected = language === opt.id;
+              return (
+                <TouchableOpacity
+                  key={opt.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isSelected }}
+                  style={[
+                    styles.segmentOption,
+                    isSelected && { backgroundColor: colors.accent },
+                  ]}
+                  onPress={() => void setLanguage(opt.id)}
+                >
+                  <Text
+                    style={[
+                      styles.segmentOptionText,
+                      {
+                        color: isSelected ? colors.accentForeground : colors.textSecondary,
+                        fontWeight: isSelected ? '700' : '500',
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {t(`common.${opt.labelKey}`)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
 
         {/* 2. APPEARANCE */}
-        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>Appearance</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('settings.sectionAppearance')}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           <Text style={[styles.rowLabel, { color: colors.text }]}>App Theme</Text>
           <View style={styles.segmentedRow}>
@@ -490,7 +532,7 @@ export default function SettingsScreen() {
         </View>
 
         {/* 3. READING DEFAULTS */}
-        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>Reader Defaults</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('settings.sectionReaderDefaults')}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           {/* Default Flow Mode */}
           <View style={styles.infoRow}>
@@ -889,7 +931,7 @@ export default function SettingsScreen() {
         </View>
 
         {/* 4. ACCESSIBILITY */}
-        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>Accessibility</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('settings.sectionAccessibility')}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           {/* High Contrast */}
           <View style={styles.toggleRow}>

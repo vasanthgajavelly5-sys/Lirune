@@ -17,7 +17,7 @@ const OFFLINE_BUNDLE_FORMAT = 'LIRUNE_OFFLINE_BACKUP_BUNDLE';
 const OFFLINE_BUNDLE_MAX_BYTES = 512 * 1024 * 1024;
 const MAX_FONT_BYTES = 20 * 1024 * 1024;
 const BACKUP_PREFERENCE_KEYS = new Set([
-  'appTheme', 'readerTheme', 'accentColor', 'readerSettings', 'libraryView',
+  'appTheme', 'appLanguage', 'readerTheme', 'accentColor', 'readerSettings', 'libraryView',
   'appPrefs', 'readingProfiles', 'accessibility', 'bookOverrides', 'savedVocabulary',
   'readingDailyTotals', 'readingDailyProgress', 'dailyGoalMinutes', 'dailyGoalCelebratedDate', 'userDictionaries',
 ]);

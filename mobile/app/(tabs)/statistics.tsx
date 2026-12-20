@@ -17,6 +17,7 @@ import {
   mergeReadingDays,
 } from '@/services/reading/readingStats';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n/useTranslation';
 
 type DailyTotals = Record<string, number>;
 type DailyProgress = Record<string, { pages: number; words: number }>;
@@ -29,6 +30,7 @@ function formatDurationSeconds(seconds: number): string {
 
 export default function StatisticsScreen() {
   const { colors } = useThemeContext();
+  const { t, tPlural } = useTranslation();
   const { books } = useLibraryStore();
   const [dailyRows, setDailyRows] = useState<ReadingDaySummary[]>([]);
   const [dailyTotals, setDailyTotals] = useState<DailyTotals>({});
@@ -95,8 +97,8 @@ export default function StatisticsScreen() {
       <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>
         <LiruneNavButton />
         <View style={styles.headerText}>
-          <Text style={[styles.title, { color: colors.text }]}>Reading Statistics</Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Your reading activity stays on this device</Text>
+          <Text style={[styles.title, { color: colors.text }]}>{t('statistics.title')}</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('statistics.subtitle')}</Text>
         </View>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
@@ -117,9 +119,9 @@ export default function StatisticsScreen() {
             </View>
           </View>
           <View style={styles.goalInfo}>
-            <Text style={[styles.goalTitle, { color: colors.text }]}>Daily reading goal</Text>
+            <Text style={[styles.goalTitle, { color: colors.text }]}>{t('statistics.dailyGoalTitle')}</Text>
             <Text style={[styles.goalSubtitle, { color: colors.textSecondary }]}>
-              {todayMinutes} / {dailyGoalMinutes} min today
+              {t('statistics.dailyGoalProgress', { today: todayMinutes, goal: dailyGoalMinutes })}
             </Text>
             <View style={[styles.goalBarTrack, { backgroundColor: colors.borderSubtle }]}>
               <View
@@ -158,12 +160,12 @@ export default function StatisticsScreen() {
 
         <View style={styles.metricGrid}>
           {[
-            ['Reading time', formatDurationSeconds(Math.floor(totalTime / 1000))],
-            ['Current streak', `${statsSummary.currentStreak} ${statsSummary.currentStreak === 1 ? 'day' : 'days'}`],
-            ['Best streak', `${statsSummary.bestStreak} ${statsSummary.bestStreak === 1 ? 'day' : 'days'}`],
-            ['Finished (year / all)', `${finishedThisYear} / ${finishedBooks}`],
-            ['Pages today / 30d', `${todayPages} / ${thirtyDayPages}`],
-            ['Words today', todayWords.toLocaleString()],
+            [t('statistics.readingTime'), formatDurationSeconds(Math.floor(totalTime / 1000))],
+            [t('statistics.currentStreak'), tPlural('statistics.dayStreak', statsSummary.currentStreak)],
+            [t('statistics.bestStreak'), tPlural('statistics.dayStreak', statsSummary.bestStreak)],
+            [t('statistics.finishedYearAll'), `${finishedThisYear} / ${finishedBooks}`],
+            [t('statistics.pagesToday30d'), `${todayPages} / ${thirtyDayPages}`],
+            [t('statistics.wordsToday'), todayWords.toLocaleString()],
           ].map(([label, value]) => (
             <View key={label} style={[styles.metric, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
               <Text style={[styles.metricValue, { color: colors.text }]}>{value}</Text>
@@ -174,9 +176,9 @@ export default function StatisticsScreen() {
 
         <View style={[styles.chartCard, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           <View style={styles.chartHeaderRow}>
-            <Text style={[styles.chartTitle, { color: colors.text }]}>Last 30 days</Text>
+            <Text style={[styles.chartTitle, { color: colors.text }]}>{t('statistics.last30Days')}</Text>
             <Text style={[styles.chartHint, { color: colors.textSecondary }]}>
-              Today: {formatDurationSeconds(statsSummary.todaySeconds)}
+              {t('statistics.todayPrefix', { duration: formatDurationSeconds(statsSummary.todaySeconds) })}
             </Text>
           </View>
           <View style={styles.chart}>

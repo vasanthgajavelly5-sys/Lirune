@@ -17,6 +17,11 @@ import {
 import { getBookRepository } from '@/repositories';
 import { logger } from '@/utils/logger';
 import { ttsService } from '@/services/tts/TtsService';
+import {
+  type LanguagePreference,
+  normalizeLanguagePreference,
+  setLanguagePreference,
+} from '@/i18n';
 
 const TAG = 'SettingsStore';
 
@@ -26,6 +31,7 @@ export { DEFAULT_ACCESSIBILITY, validateReaderSettings, validateAccessibilitySet
 interface SettingsState {
   appTheme: AppThemeOption;
   accentColor: string;
+  language: LanguagePreference;
   readerSettings: ReaderSettings;
   profiles: Record<string, ReaderSettings>;
   accessibility: AccessibilitySettings;
@@ -50,6 +56,7 @@ interface SettingsState {
   loadSettings: () => Promise<void>;
   setAppTheme: (theme: AppThemeOption) => Promise<void>;
   setAccentColor: (color: string) => Promise<void>;
+  setLanguage: (language: LanguagePreference) => Promise<void>;
   updateReaderSettings: (partial: Partial<ReaderSettings>) => Promise<void>;
   resetReaderSettings: () => Promise<void>;
   updateAccessibility: (partial: Partial<AccessibilitySettings>) => Promise<void>;
@@ -68,6 +75,7 @@ interface SettingsState {
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   appTheme: 'system',
   accentColor: '#EEECF8',
+  language: 'system',
   readerSettings: DEFAULT_READER_SETTINGS,
   accessibility: DEFAULT_ACCESSIBILITY,
   lastAuthorizedFolderUri: null,
@@ -84,6 +92,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const [
         savedAppTheme,
         savedAccent,
+        savedLanguage,
         savedReaderSettings,
         savedAccessibility,
         savedFolderUri,
@@ -95,6 +104,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       ] = await Promise.all([
         repo.getPreference?.('appTheme', 'system'),
         repo.getPreference?.('accentColor', '#EEECF8'),
+        repo.getPreference?.('appLanguage', 'system'),
         repo.getPreference?.('readerSettings', DEFAULT_READER_SETTINGS),
         repo.getPreference?.('accessibility', DEFAULT_ACCESSIBILITY),
         repo.getPreference?.('lastAuthorizedFolderUri', null),
@@ -109,10 +119,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const validatedReaderSettings = validateReaderSettings(savedReaderSettings);
       const validatedAccessibility = validateAccessibilitySettings(savedAccessibility);
       const validatedTheme = validateAppTheme(savedAppTheme);
+      const normalizedLanguage = normalizeLanguagePreference(savedLanguage);
+      setLanguagePreference(normalizedLanguage);
 
       set({
         appTheme: validatedTheme,
         accentColor: typeof savedAccent === 'string' && savedAccent.trim() ? savedAccent : '#EEECF8',
+        language: normalizedLanguage,
         readerSettings: validatedReaderSettings,
         accessibility: validatedAccessibility,
         lastAuthorizedFolderUri: savedFolderUri || folderUris[0] || null,
@@ -148,6 +161,18 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       await repo.setPreference?.('accentColor', accentColor);
     } catch (err) {
       logger.warn(TAG, 'Failed to persist accentColor', err);
+    }
+  },
+
+  setLanguage: async (language: LanguagePreference) => {
+    const normalized = normalizeLanguagePreference(language);
+    set({ language: normalized });
+    setLanguagePreference(normalized);
+    const repo = getBookRepository();
+    try {
+      await repo.setPreference?.('appLanguage', normalized);
+    } catch (err) {
+      logger.warn(TAG, 'Failed to persist appLanguage', err);
     }
   },
 

@@ -641,6 +641,12 @@ const SettingsUI = (() => {
         </button>
       </div>
       ` : ''}
+      ${selectRow('fs-language', 'Language', [
+        { value: 'system', label: 'System default' },
+        { value: 'en', label: 'English' },
+        { value: 'xx', label: 'Español (Preview)' },
+        { value: 'yy', label: 'العربية (Preview RTL)' },
+      ], prefs.language || 'system')}
       ${switchRow('fs-confirm-delete', 'Confirm book removal', 'Show a confirmation dialog before deleting books from your library', prefs.confirmDelete)}
       ${switchRow('fs-restore-last', 'Reopen last book on startup', 'Automatically open the most recently read book when Lirune launches', prefs.restoreLastBook)}
       ${switchRow('fs-save-progress', 'Auto-save reading position', 'Continuously record exact reading progress across reading sessions', prefs.saveProgress)}
@@ -1146,6 +1152,7 @@ const SettingsUI = (() => {
     setSwitch('fs-metadata', view.showMetadata);
 
     const prefs = AppPrefs.getAll();
+    setSelect('fs-language', prefs.language || 'system');
     setSwitch('fs-confirm-delete', prefs.confirmDelete);
     setSwitch('fs-restore-last', prefs.restoreLastBook);
     setSwitch('fs-save-progress', prefs.saveProgress);
@@ -1529,6 +1536,10 @@ const SettingsUI = (() => {
         }
         syncQuickControls();
         if (expanded) syncFullControls();
+        return;
+      }
+      if (id === 'fs-language') {
+        AppPrefs.set({ language: select.value });
         return;
       }
       if (id === 'fs-tts-voice') {

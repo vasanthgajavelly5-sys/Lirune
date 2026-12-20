@@ -142,7 +142,7 @@
       <div class="library-search-row">
         <div class="glass-input search-box" role="search">
           <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="lib-search-input" placeholder="Search title or author..." autocomplete="off" aria-label="Search library">
+          <input type="text" id="lib-search-input" placeholder="Search title or author..." data-i18n-placeholder="library.searchPlaceholder" autocomplete="off" aria-label="Search library">
           <kbd id="search-kbd-hint">Ctrl+K</kbd>
         </div>
         <div class="lib-controls">
@@ -573,7 +573,7 @@
       <button class="btn btn-glass icon-btn settings-back-btn hidden" id="settings-back-btn" type="button" aria-label="Back to quick settings">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
       </button>
-      <h3 id="settings-panel-title">Settings</h3>
+      <h3 id="settings-panel-title" data-i18n="settings.panelTitle">Settings</h3>
       <button class="btn btn-glass icon-btn" id="close-settings-btn" aria-label="Close settings">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
@@ -586,8 +586,8 @@
 
           <section class="full-settings-pane" data-section="general" hidden>
             <div class="settings-section-heading">
-              <div class="setting-section-title">General</div>
-              <p>Application behaviour that applies everywhere.</p>
+              <div class="setting-section-title" data-i18n="settings.generalTitle">General</div>
+              <p data-i18n="settings.generalDesc">Application behaviour that applies everywhere.</p>
             </div>
             <div class="settings-group" id="general-controls"></div>
 
@@ -608,8 +608,8 @@
 
           <section class="full-settings-pane" data-section="appearance" hidden>
             <div class="settings-section-heading">
-              <div class="setting-section-title">Appearance</div>
-              <p>Application theme, accent and the colours used inside books.</p>
+              <div class="setting-section-title" data-i18n="settings.appearanceTitle">Appearance</div>
+              <p data-i18n="settings.appearanceDesc">Application theme, accent and the colours used inside books.</p>
             </div>
             <div class="settings-group" id="app-theme-controls">
               <div class="setting-section-title">App theme</div>
@@ -995,8 +995,8 @@
 
           <section class="full-settings-pane" data-section="about" hidden>
             <div class="settings-section-heading">
-              <div class="setting-section-title">About</div>
-              <p>Project information and licences.</p>
+              <div class="setting-section-title" data-i18n="settings.aboutTitle">About</div>
+              <p data-i18n="settings.aboutDesc">Project information and licences.</p>
             </div>
             <div class="settings-group" id="about-extra"></div>
             <section class="settings-group about-card" aria-labelledby="about-title">
@@ -1568,6 +1568,7 @@
   <script src="js/db.js"></script>
   <script src="js/formats.js"></script>
 <script src="js/themes.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/appPrefs.js"></script>
 <script src="js/settings.js"></script>
   <script src="js/epubLoader.js"></script>

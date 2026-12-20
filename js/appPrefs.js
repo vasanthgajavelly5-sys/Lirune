@@ -20,6 +20,7 @@ const AppPrefs = (() => {
     largeControls: false,
     focusOutlines: false,
     // General
+    language: 'system',
     saveProgress: true,
     escToLibrary: true,
     windowTitleProgress: false,
@@ -66,6 +67,7 @@ const AppPrefs = (() => {
       largeControls: source.largeControls === true,
       focusOutlines: source.focusOutlines === true,
       saveProgress: source.saveProgress !== false,
+      language: source.language === 'en' || source.language === 'xx' || source.language === 'yy' ? source.language : 'system',
       escToLibrary: source.escToLibrary !== false,
       windowTitleProgress: source.windowTitleProgress === true,
       openShelfAfterImport: source.openShelfAfterImport !== false,
@@ -134,6 +136,9 @@ const AppPrefs = (() => {
     document.documentElement.dataset.footerBar = current.readingFooterBar ? 'on' : 'off';
     document.documentElement.dataset.smoothScroll = current.smoothScroll ? 'on' : 'off';
     document.documentElement.dataset.keyboardCues = current.keyboardNavCues ? 'on' : 'off';
+    if (typeof LiruneI18n !== 'undefined') {
+      LiruneI18n.applyDocumentLocale(document, current.language || 'system');
+    }
 
     if (typeof ThemeManager !== 'undefined') {
       if (current.followSystemTheme) {

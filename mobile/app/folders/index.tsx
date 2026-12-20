@@ -45,24 +45,12 @@ import { LiruneToast } from '@/components/LiruneToast';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
 import { logger } from '@/utils/logger';
 import { ImportQueuePill } from '@/components/ImportQueuePill';
+import { parseDirectoryLocation } from '@/services/storage/folderDisplay';
 
 const TAG = 'FoldersScreen';
 
 function getDirectoryLabel(uri: string): string {
-  try {
-    const decoded = decodeURIComponent(uri);
-    const idPart = decoded.includes('/tree/')
-      ? decoded.split('/tree/')[1]?.split('/')[0]
-      : decoded;
-    if (idPart) {
-      const cleanPath = idPart.split(':').pop() || '';
-      const segments = cleanPath.split('/').filter(Boolean);
-      if (segments.length > 0) {
-        return segments[segments.length - 1];
-      }
-    }
-  } catch {}
-  return 'Selected Folder';
+  return parseDirectoryLocation(uri).label;
 }
 
 interface SafSourceRow {
@@ -1685,7 +1673,9 @@ export default function FoldersScreen() {
               </Text>
             </>
           }
-          renderItem={({ item }) => (
+          renderItem={({ item }) => {
+            const locationDisplay = parseDirectoryLocation(item.tree_uri, item.label);
+            return (
             <TouchableOpacity
               style={[
                 styles.sourceCard,
@@ -1693,7 +1683,7 @@ export default function FoldersScreen() {
               ]}
               onPress={() => openLocation(item)}
               accessibilityRole="button"
-              accessibilityLabel={`Location ${item.label}`}
+              accessibilityLabel={`Location ${locationDisplay.label}`}
             >
               <View style={[styles.sourceIconBox, { backgroundColor: colors.accent + '15' }]}>
                 <Ionicons
@@ -1704,10 +1694,10 @@ export default function FoldersScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.sourceLabel, { color: colors.text }]} numberOfLines={1}>
-                  {item.label}
+                  {locationDisplay.label}
                 </Text>
                 <Text style={[styles.sourceUri, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {item.tree_uri}
+                  {locationDisplay.subtitle}
                 </Text>
               </View>
 
@@ -1715,7 +1705,7 @@ export default function FoldersScreen() {
                 style={{ padding: 8, marginRight: 6 }}
                 onPress={() => handleRemoveLocation(item)}
                 accessibilityRole="button"
-                accessibilityLabel={`Remove location ${item.label}`}
+                accessibilityLabel={`Remove location ${locationDisplay.label}`}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
@@ -1732,7 +1722,8 @@ export default function FoldersScreen() {
                 <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
               )}
             </TouchableOpacity>
-          )}
+            );
+          }}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Ionicons name="folder-open-outline" size={48} color={colors.textMuted} />

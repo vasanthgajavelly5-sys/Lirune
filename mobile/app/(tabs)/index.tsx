@@ -164,7 +164,7 @@ export default function LibraryScreen() {
       result = result.filter((b) => Array.isArray(b.metadata?.tags) && b.metadata.tags.map(String).includes(selectedTag));
     }
 
-    // 2. Status filter — All, Reading, Favorites, Finished
+    // 2. Status filter — All, Reading, Favorites
     switch (filter) {
       case 'favorites':
         result = result.filter((b) => b.isFavorite);
@@ -173,8 +173,6 @@ export default function LibraryScreen() {
         result = result.filter((b) => !b.finishedAt && b.progress > 0 && b.progress < 100);
         break;
       case 'finished':
-        result = result.filter((b) => Boolean(b.finishedAt) || b.progress >= 100);
-        break;
       case 'all':
       default:
         break;
@@ -489,10 +487,6 @@ export default function LibraryScreen() {
       () => books.filter((b) => !b.finishedAt && b.progress > 0 && b.progress < 100).length,
       [books]
     );
-    const finishedCount = useMemo(
-      () => books.filter((b) => Boolean(b.finishedAt) || b.progress >= 100).length,
-      [books]
-    );
     const continueBooks = useMemo(
       () => books
         .filter((book) =>
@@ -556,7 +550,6 @@ export default function LibraryScreen() {
       { id: 'all', label: 'All', count: books.length },
       { id: 'reading', label: 'Reading', count: readingCount },
       { id: 'favorites', label: 'Favorites', count: favoritesCount },
-      { id: 'finished', label: 'Finished', count: finishedCount },
     ];
 
     return (

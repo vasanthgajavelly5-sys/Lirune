@@ -20,8 +20,7 @@ test('3.2 Mobile Finished filter, Continue Reading exclusion, context/details ac
   assert.match(modelsSrc, /finishedAt\?: number/);
   assert.match(modelsSrc, /'all' \| 'reading' \| 'favorites' \| 'finished'/);
 
-  assert.match(indexSrc, /case 'finished':/);
-  assert.match(indexSrc, /id: 'finished', label: 'Finished'/);
+  assert.doesNotMatch(indexSrc, /id:\s*'finished',\s*label:\s*'Finished'/);
   assert.match(indexSrc, /!b\.finishedAt[\s\S]*?b\.progress < 100/);
   assert.match(indexSrc, /label: 'Undo'/);
 

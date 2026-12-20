@@ -16,6 +16,7 @@ import type { ReaderLayout } from '../reader/readerLayout.ts';
 import { SELECTION_WATCHER_JS } from '../reader/selectionBridge.ts';
 import { readingPositionScript, type ReaderMode } from '../reader/readingPosition.ts';
 import { continuousScriptV2 } from './scrollEngineV2.ts';
+import { createReaderNonce, readerScript } from '../security/webviewPolicy.ts';
 import { annotateAndChunkChapterBlocks } from '../../utils/scrollEngineV2Utils.ts';
 
 export interface ReaderPalette {
@@ -54,6 +55,8 @@ export interface ReaderDocumentInput {
   currentChapterIndex?: number;
   /** Id of the chapter the continuous shell should render content into. */
   activeChapterBodyId?: string;
+  /** Per-document CSP script nonce shared with withReaderCsp. */
+  scriptNonce?: string;
 }
 
 function escapeHtml(value: string): string {
@@ -852,6 +855,7 @@ export function buildReaderDocument(input: ReaderDocumentInput): string {
   const isDev = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production';
   const bookCss = input.bookCss ? `<style id="book-css">${input.bookCss}</style>` : '';
   const script = input.mode === 'paginated' ? paginatedScript(input) : continuousScriptV2(input);
+  const nonce = input.scriptNonce || createReaderNonce();
 
   return `<!DOCTYPE html>
 <html>
@@ -866,14 +870,17 @@ export function buildReaderDocument(input: ReaderDocumentInput): string {
       ? `<div id="viewport"><div id="book-content" class="epub-content">${input.body}</div></div>`
       : input.body
   }
-  <script>
+  ${readerScript(
+    `
     ${script}
     ${readingPositionScript(input.mode)}
     ${SELECTION_WATCHER_JS}
     ${LINK_INTERCEPTOR_JS}
     ${FIRST_PAINT_JS}
     ${isDev ? DEBUG_HELPER_JS : ''}
-  </script>
+  `,
+    nonce
+  )}
 </body>
 </html>`;
 }

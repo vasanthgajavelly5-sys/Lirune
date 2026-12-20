@@ -391,9 +391,10 @@ function nav(url: string) {
   } as unknown as Parameters<typeof allowReaderNavigation>[0];
 }
 
-test('allowReaderNavigation: permits the reader\'s own document origins', () => {
+test('allowReaderNavigation: permits the reader\'s own document origins and blocks data:text/html', () => {
   assert.equal(allowReaderNavigation(nav('about:blank')), true);
-  assert.equal(allowReaderNavigation(nav('data:text/html,<p>hi')), true);
+  assert.equal(allowReaderNavigation(nav('data:text/html,<p>hi')), false);
+  assert.equal(allowReaderNavigation(nav('data:image/png;base64,iVBORw0KGgo=')), true);
   assert.equal(allowReaderNavigation(nav('blob:null/1234')), true);
   assert.equal(allowReaderNavigation(nav('')), true);
 });

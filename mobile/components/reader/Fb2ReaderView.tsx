@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { READER_WEBVIEW_PROPS, withReaderCsp} from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 import { SELECTION_WATCHER_JS, parseSelectionMessage, type SelectionPayload } from '@/services/reader/selectionBridge';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
@@ -213,6 +213,7 @@ export function Fb2ReaderView({
     `);
   }, [palette.bg, palette.text, palette.link]);
 
+  const scriptNonce = createReaderNonce();
   const styledHtml = `
     <!DOCTYPE html>
     <html>
@@ -271,7 +272,8 @@ export function Fb2ReaderView({
     </head>
     <body>
       ${sanitizeHtml(renderedHtml)}
-      <script>
+      ${readerScript(
+        `
         // Throttled: the native side persists progress with two SQL writes per
         // call, so an unthrottled 'scroll' event produced heavy DB churn.
         var lastSentPercent = -1;
@@ -302,7 +304,9 @@ export function Fb2ReaderView({
         });
       
       ${SELECTION_WATCHER_JS}
-      </script>
+      `,
+        scriptNonce
+      )}
     </body>
     </html>
   `;
@@ -370,7 +374,7 @@ export function Fb2ReaderView({
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: withReaderCsp(styledHtml) }}
+        source={{ html: withReaderCsp(styledHtml, scriptNonce) }}
         style={{ backgroundColor: palette.bg }}
         onMessage={handleAutoScrollMessage}
         onLoadEnd={syncAutoScrollOnLoad}

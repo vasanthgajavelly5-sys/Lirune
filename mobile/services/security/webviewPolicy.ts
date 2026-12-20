@@ -19,37 +19,85 @@ const ALLOWED_SCHEMES = ['about:', 'data:', 'blob:', 'about:blank'];
 /** The reader never navigates anywhere; it re-renders instead. */
 export const READER_HTML_SOURCE = { html: '' } as const;
 
-const OFFLINE_CSP =
-  "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline' data:; script-src 'unsafe-inline' blob:; worker-src blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; media-src 'none'; base-uri 'none'; form-action 'none'\">";
+/** Generates a random alphanumeric CSP nonce for reader-owned inline scripts. */
+export function createReaderNonce(): string {
+  const cryptoObj = (globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => Uint8Array } }).crypto;
+  if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    cryptoObj.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}${Math.random().toString(36).slice(2, 12)}`;
+}
+
+// Per-process marker token so untrusted chapter markup can never spoof our marker.
+const LIRUNE_CSP_SESSION_TOKEN = createReaderNonce();
+const LIRUNE_CSP_MARKER = `<meta name="lirune-csp" content="${LIRUNE_CSP_SESSION_TOKEN}">`;
+
+/** Wraps reader-owned inline JS in a nonce-authorized script element. */
+export function readerScript(code: string, nonce: string): string {
+  const safeNonce = String(nonce || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeNonce) {
+    throw new Error('readerScript requires a valid nonce');
+  }
+  return `<script nonce="${safeNonce}">${code}</script>`;
+}
+
+/** Strips any untrusted CSP meta or spoofed lirune-csp meta before injection. */
+export function stripForeignCspMeta(html: string): string {
+  return html
+    .replace(/<meta\b[^>]*http-equiv\s*=\s*(?:"Content-Security-Policy"|'Content-Security-Policy'|Content-Security-Policy\b)[^>]*>/gi, '')
+    .replace(/<meta\b[^>]*name\s*=\s*(?:"lirune-csp"|'lirune-csp'|lirune-csp\b)[^>]*>/gi, (tag) =>
+      tag === LIRUNE_CSP_MARKER ? tag : ''
+    );
+}
+
+function buildOfflineCspMeta(nonce: string): string {
+  const safeNonce = String(nonce || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  return (
+    LIRUNE_CSP_MARKER +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline' data:; script-src 'nonce-${safeNonce}' blob:; worker-src blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; media-src 'none'; base-uri 'none'; form-action 'none'">`
+  );
+}
 
 /** Adds the subresource boundary that WebView navigation callbacks do not enforce. */
-export function withReaderCsp(html: string): string {
+export function withReaderCsp(html: string, nonce?: string): string {
   const customFontCss = getCustomFontCssForHtml(html);
-  if (/http-equiv\s*=\s*["']?Content-Security-Policy/i.test(html)) {
+  const resolvedNonce = nonce ? String(nonce).replace(/[^a-zA-Z0-9_-]/g, '') : createReaderNonce();
+
+  if (html.includes(LIRUNE_CSP_MARKER)) {
     if (!customFontCss || !/<head\b[^>]*>/i.test(html)) return html;
     return html.replace(/<head\b[^>]*>/i, (head) => `${head}${customFontCss}`);
   }
-  if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, (head) => `${head}${customFontCss}${OFFLINE_CSP}`);
-  if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, (root) => `${root}<head>${customFontCss}${OFFLINE_CSP}</head>`);
-  return `${customFontCss}${OFFLINE_CSP}${html}`;
+
+  const sanitizedHtml = stripForeignCspMeta(html);
+  const cspHeader = buildOfflineCspMeta(resolvedNonce);
+
+  if (/<head\b[^>]*>/i.test(sanitizedHtml)) {
+    return sanitizedHtml.replace(/<head\b[^>]*>/i, (head) => `${head}${customFontCss}${cspHeader}`);
+  }
+  if (/<html\b[^>]*>/i.test(sanitizedHtml)) {
+    return sanitizedHtml.replace(/<html\b[^>]*>/i, (root) => `${root}<head>${customFontCss}${cspHeader}</head>`);
+  }
+  return `${customFontCss}${cspHeader}${sanitizedHtml}`;
 }
 
 /**
  * Returns true only for the document origins the reader itself creates.
  *
- * Because the source is always an in-memory `{ html }` string it resolves to
- * `about:blank` or `data:`, so an external `https://` (or `file://`, `intent://`) request
- * from inside a book is always rejected.
+ * All reader WebViews load via Android/iOS `loadDataWithBaseURL` (`{ html }`)
+ * rather than top-level `data:text/html` navigations; `data:image/` remains
+ * allowed for inline image previews while `data:text/html` links are blocked.
  */
 export function allowReaderNavigation(request: WebViewNavigation): boolean {
   const url = request.url ?? '';
   if (!url) return true; // initial about:blank handshake
   const lower = url.toLowerCase();
-  // Strictly reject hostile external, executable, scheme-relative, or system-level navigation attempts
+  // Strictly reject hostile external, executable, top-level HTML data URIs, scheme-relative, or system-level navigation
   if (
     lower.startsWith('javascript:') ||
     lower.startsWith('vbscript:') ||
-    (lower.startsWith('data:') && !lower.startsWith('data:text/html') && !lower.startsWith('data:image/')) ||
+    (lower.startsWith('data:') && !lower.startsWith('data:image/')) ||
     lower.startsWith('intent:') ||
     lower.startsWith('content:') ||
     lower.startsWith('file:') ||

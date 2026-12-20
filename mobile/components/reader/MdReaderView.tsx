@@ -14,7 +14,7 @@ import { getCssFontFamily } from '@/theme/Typography';
 import { SELECTION_WATCHER_JS, parseSelectionMessage, type SelectionPayload } from '@/services/reader/selectionBridge';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
 import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp } from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 import { logger } from '@/utils/logger';
 
@@ -359,6 +359,7 @@ export function MdReaderView({
   );
 
   const cardBg = palette.surface || palette.bg;
+  const scriptNonce = createReaderNonce();
   const fullHtml = `<!DOCTYPE html>
 <html>
 <head>
@@ -500,7 +501,8 @@ export function MdReaderView({
       </div>
     </article>
   </div>
-  <script>
+  ${readerScript(
+    `
     var lastSentPercent = -1;
     var lastSentAt = 0;
     window.addEventListener('scroll', function() {
@@ -528,10 +530,10 @@ export function MdReaderView({
       }
       window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' }));
     });
-  </script>
-  <script>
     ${SELECTION_WATCHER_JS}
-  </script>
+  `,
+    scriptNonce
+  )}
 </body>
 </html>`;
 
@@ -563,7 +565,7 @@ export function MdReaderView({
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: withReaderCsp(fullHtml) }}
+        source={{ html: withReaderCsp(fullHtml, scriptNonce) }}
         style={[styles.webview, { backgroundColor: palette.bg }]}
         onMessage={handleAutoScrollMessage}
         onLoadEnd={syncAutoScrollOnLoad}

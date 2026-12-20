@@ -29,7 +29,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Book, Highlight, ReaderSettings, SearchResult } from '@/models/Book';
 import { PDFJS_SOURCE, PDFJS_WORKER } from '@/services/pdf/pdfjsAssets';
 import { escapeForInlineScript } from '@/services/pdf/escapeForTemplateLiteral';
-import { READER_WEBVIEW_PROPS, withReaderCsp } from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { DEFAULT_HIGHLIGHT_COLOR, READER_THEMES } from '@/theme/Colors';
 import { useLibraryStore } from '@/state/libraryStore';
 import { SelectionPayload } from '@/services/reader/selectionBridge';
@@ -353,13 +353,15 @@ export function PdfReaderView({
 
   // Reader controls do not change these: stable insets plus a stable window size
   // mean toggling the chrome cannot re-render the page.
-  const pdfViewerHtml = useMemo(
-    () => `
+  const pdfViewerHtml = useMemo(() => {
+    const scriptNonce = createReaderNonce();
+    const rawViewerHtml = `
 <!DOCTYPE html>
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.75, maximum-scale=4.0, user-scalable=yes">
-  <script>
+  ${readerScript(
+    `
     window.onerror = function(msg, url, line, col, err) {
       if (msg === 'Script error.' && !line) return;
       try {
@@ -475,17 +477,25 @@ export function PdfReaderView({
         };
       }
     })();
-  </script>
-  <script>
+  `,
+    scriptNonce
+  )}
+  ${readerScript(
+    `
     try {
       (function(){\n` + getPdfjsInlineAssets().source + `\n}).call(window);
     } catch (e) { console.error('PDFJS_SOURCE init error:', e); }
-  </script>
-  <script>
+  `,
+    scriptNonce
+  )}
+  ${readerScript(
+    `
     try {
       (function(){\n` + getPdfjsInlineAssets().worker + `\n}).call(window);
     } catch (e) { console.error('PDFJS_WORKER init error:', e); }
-  </script>
+  `,
+    scriptNonce
+  )}
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -546,7 +556,8 @@ export function PdfReaderView({
 <body>
   <div id="canvas-container"></div>
 
-  <script>
+  ${readerScript(
+    `
     try {
       if (window.pdfjsWorker && window.pdfjsWorker.WorkerMessageHandler) {
         try { pdfjsLib.PDFWorker._mainThreadWorkerMessageHandler = window.pdfjsWorker.WorkerMessageHandler; } catch (e) {}
@@ -1207,12 +1218,14 @@ export function PdfReaderView({
 
     // The host is told the page exists before any bytes arrive.
     post({ type: 'ready' });
-  </script>
+  `,
+    scriptNonce
+  )}
 </body>
 </html>
-  `,
-    [palette.bg]
-  );
+  `;
+    return withReaderCsp(rawViewerHtml, scriptNonce);
+  }, [palette.bg]);
 
   if (renderError) {
     return (
@@ -1237,7 +1250,7 @@ export function PdfReaderView({
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
         {...recovery.recoveryProps}
-        source={{ html: withReaderCsp(pdfViewerHtml), baseUrl: 'about:blank' }}
+        source={{ html: pdfViewerHtml, baseUrl: 'about:blank' }}
         style={{ backgroundColor: palette.bg }}
         onMessage={handleMessage}
         onLoadEnd={() => {

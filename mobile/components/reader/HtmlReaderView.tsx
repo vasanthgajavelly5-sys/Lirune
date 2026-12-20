@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, ActivityIndicator, Text } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { READER_WEBVIEW_PROPS, withReaderCsp} from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 import { SELECTION_WATCHER_JS, parseSelectionMessage, type SelectionPayload } from '@/services/reader/selectionBridge';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
@@ -176,6 +176,7 @@ export function HtmlReaderView({
 
   // Generate styled, secure wrapper HTML
   const cardBg = palette.surface || palette.bg;
+  const scriptNonce = createReaderNonce();
   const styledHtml = `
     <!DOCTYPE html>
     <html>
@@ -299,7 +300,8 @@ export function HtmlReaderView({
           </div>
         </article>
       </div>
-      <script>
+      ${readerScript(
+        `
         // Track scroll progress and tap zones.
         // Throttled: the native side persists progress with two SQL writes per
         // call, so an unthrottled 'scroll' event (dozens per second) produced
@@ -349,7 +351,9 @@ export function HtmlReaderView({
         });
       
       ${SELECTION_WATCHER_JS}
-      </script>
+      `,
+        scriptNonce
+      )}
     </body>
     </html>
   `;
@@ -415,7 +419,7 @@ export function HtmlReaderView({
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: withReaderCsp(styledHtml) }}
+        source={{ html: withReaderCsp(styledHtml, scriptNonce) }}
         style={{ backgroundColor: palette.bg }}
         onMessage={handleAutoScrollMessage}
         onLoadEnd={syncAutoScrollOnLoad}

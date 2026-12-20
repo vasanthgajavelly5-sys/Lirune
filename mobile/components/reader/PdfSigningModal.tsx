@@ -18,7 +18,7 @@ import { WebView } from 'react-native-webview';
 import { useRouter } from 'expo-router';
 import { Book, createDirectOpenBook } from '@/models/Book';
 import { useThemeContext } from '@/theme/ThemeContext';
-import { READER_WEBVIEW_PROPS, withReaderCsp } from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import {
   base64ToUint8Array,
   uint8ArrayToBase64,
@@ -48,7 +48,10 @@ interface SignatureAsset {
 const MAX_PDF_SIGN_BYTES = 100 * 1024 * 1024;
 const MAX_SIG_IMAGE_BYTES = 10 * 1024 * 1024;
 
-const SIGNATURE_PAD_HTML = withReaderCsp(`<!DOCTYPE html>
+const SIGNATURE_PAD_NONCE = createReaderNonce();
+
+const SIGNATURE_PAD_HTML = withReaderCsp(
+  `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
@@ -60,7 +63,8 @@ const SIGNATURE_PAD_HTML = withReaderCsp(`<!DOCTYPE html>
 </head>
 <body>
 <canvas id="pad"></canvas>
-<script>
+${readerScript(
+  `
 (function() {
   var canvas = document.getElementById('pad');
   var ctx = canvas.getContext('2d');
@@ -138,10 +142,13 @@ const SIGNATURE_PAD_HTML = withReaderCsp(`<!DOCTYPE html>
   window.__undoPad = function() { strokes.pop(); redraw(); emit(); };
   window.addEventListener('resize', resize);
   resize();
-})();
-</script>
+})();`,
+  SIGNATURE_PAD_NONCE
+)}
 </body>
-</html>`);
+</html>`,
+  SIGNATURE_PAD_NONCE
+);
 
 export function PdfSigningModal({
   visible,

@@ -16,7 +16,7 @@ import { MobiParser } from '@/services/mobi/MobiParser';
 import { SELECTION_WATCHER_JS, SelectionPayload } from '@/services/reader/selectionBridge';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
 import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { logger } from '@/utils/logger';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 
@@ -218,6 +218,7 @@ export function MobiReaderView({
     );
   }
 
+  const scriptNonce = createReaderNonce();
   const injectedHtml = `
     <!DOCTYPE html>
     <html>
@@ -302,7 +303,8 @@ export function MobiReaderView({
     </head>
     <body>
       ${sanitizeHtml(htmlContent)}
-      <script>
+      ${readerScript(
+        `
         document.body.addEventListener('click', function(e) {
           if (e.target.tagName !== 'A') {
             window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'toggleControls' }));
@@ -320,7 +322,9 @@ export function MobiReaderView({
         }, { passive: true });
 
         ${SELECTION_WATCHER_JS}
-      </script>
+      `,
+        scriptNonce
+      )}
     </body>
     </html>
   `;
@@ -330,7 +334,7 @@ export function MobiReaderView({
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: withReaderCsp(injectedHtml) }}
+        source={{ html: withReaderCsp(injectedHtml, scriptNonce) }}
         style={{ backgroundColor: palette.bg }}
         onMessage={handleAutoScrollMessage}
         onLoadEnd={syncAutoScrollOnLoad}

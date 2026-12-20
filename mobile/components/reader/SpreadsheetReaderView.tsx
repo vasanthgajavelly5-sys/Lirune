@@ -13,7 +13,7 @@ import { Book, ReaderSettings, SearchResult } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { getCssFontFamily } from '@/theme/Typography';
 import { SpreadsheetParser, ParsedSpreadsheet } from '@/services/spreadsheet/SpreadsheetParser';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
 import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
 import { logger } from '@/utils/logger';
@@ -169,6 +169,7 @@ export function SpreadsheetReaderView({
   const selectedSheetHtml = parsedData && selectedSheet
     ? SpreadsheetParser.renderHtml([selectedSheet], parsedData.title)
     : parsedData?.html;
+  const scriptNonce = createReaderNonce();
   const injectedHtml = parsedData && selectedSheetHtml
     ? `<!DOCTYPE html>
 <html>
@@ -225,8 +226,9 @@ export function SpreadsheetReaderView({
     }
   </style>
 </head>
-<body onclick="window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' }))">
+<body>
   ${selectedSheetHtml}
+  ${readerScript("document.body.addEventListener('click', function() { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' })); });", scriptNonce)}
 </body>
 </html>`
     : '';
@@ -286,7 +288,7 @@ export function SpreadsheetReaderView({
       )}
       <WebView
         ref={webViewRef}
-        source={{ html: withReaderCsp(injectedHtml) }}
+        source={{ html: withReaderCsp(injectedHtml, scriptNonce) }}
         {...READER_WEBVIEW_PROPS}
         onShouldStartLoadWithRequest={allowReaderNavigation}
         onLoadEnd={() => {

@@ -12,7 +12,7 @@ import { toFileUri } from '@/services/storage/FileStorage';
 import { Book, ReaderSettings, SearchResult } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { StructuredTextParser, ParsedStructuredText } from '@/services/structured/StructuredTextParser';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
 import { useStableInsets } from '@/hooks/useStableInsets';
 import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
@@ -102,6 +102,7 @@ export function StructuredTextReaderView({
     };
   }, [book.filePath, book.uri, book.format, book.originalName, book.title, onProgressChange]);
 
+  const scriptNonce = createReaderNonce();
   const injectedHtml = parsedText
     ? `<!DOCTYPE html>
 <html>
@@ -184,9 +185,15 @@ export function StructuredTextReaderView({
     .log-debug { color: ${palette.muted}; }
   </style>
 </head>
-<body onclick="if (!event.target.closest('.json-tree-leaf, summary, details, .json-page-pathbar')) window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' }))">
+<body>
   ${parsedText.html}
-  <script>
+  ${readerScript(
+    `
+    document.body.addEventListener('click', function(event) {
+      if (!event.target.closest('.json-tree-leaf, summary, details, .json-page-pathbar')) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' }));
+      }
+    });
     document.addEventListener('click', function(event) {
       var target = event.target.closest('[data-path]');
       if (!target) return;
@@ -256,7 +263,9 @@ export function StructuredTextReaderView({
     }
     window.addEventListener('message', handleJsonHostMessage);
     document.addEventListener('message', handleJsonHostMessage);
-  </script>
+  `,
+    scriptNonce
+  )}
 </body>
 </html>`
     : '';
@@ -358,7 +367,7 @@ export function StructuredTextReaderView({
       )}
       <WebView
         ref={webViewRef}
-        source={{ html: withReaderCsp(injectedHtml) }}
+        source={{ html: withReaderCsp(injectedHtml, scriptNonce) }}
         {...READER_WEBVIEW_PROPS}
         onShouldStartLoadWithRequest={allowReaderNavigation}
         onLoadEnd={syncAutoScrollOnLoad}

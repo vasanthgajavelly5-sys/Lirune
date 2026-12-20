@@ -10,7 +10,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { READER_WEBVIEW_PROPS, allowReaderNavigation } from '../services/security/webviewPolicy.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  READER_WEBVIEW_PROPS,
+  allowReaderNavigation,
+  createReaderNonce,
+  readerScript,
+  withReaderCsp,
+} from '../services/security/webviewPolicy.ts';
 import { logger, redactSensitive } from '../utils/logger.ts';
 import { sanitizeHtml } from '../services/security/sanitizeHtml.ts';
 
@@ -51,8 +59,43 @@ test('allowReaderNavigation rejects untrusted and malicious navigation requests'
   // Allow legitimate in-memory / about:blank reader document lifecycles
   assert.equal(allowReaderNavigation({ url: 'about:blank' } as any), true);
   assert.equal(allowReaderNavigation({ url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUA' } as any), true);
+  assert.equal(allowReaderNavigation({ url: 'data:text/html,<script>alert(1)</script>' } as any), false);
   assert.equal(allowReaderNavigation({ url: 'blob:http://localhost/uuid-1234' } as any), true);
   assert.equal(allowReaderNavigation({ url: '' } as any), true);
+});
+
+test('2.1: withReaderCsp injects per-document nonce CSP even when book text mentions Content-Security-Policy', () => {
+  const nonce = createReaderNonce();
+  const chapterHtml = `<!DOCTYPE html><html><head>${readerScript('window.__ok=1;', nonce)}</head>` +
+    `<body><p>Example header: http-equiv="Content-Security-Policy"</p>` +
+    `<meta http-equiv="Content-Security-Policy" content="script-src 'unsafe-inline'">` +
+    `<meta name="lirune-csp" content="spoofed">` +
+    `<script>alert('untrusted')</script></body></html>`;
+
+  const secured = withReaderCsp(chapterHtml, nonce);
+  assert.match(secured, /<meta name="lirune-csp" content="[^"]+"/);
+  assert.match(secured, new RegExp(`script-src 'nonce-${nonce}' blob:`));
+  assert.doesNotMatch(secured, /script-src[^"]*unsafe-inline/);
+  assert.doesNotMatch(secured, /content="spoofed"/);
+  assert.ok(secured.includes(`<script nonce="${nonce}">window.__ok=1;</script>`));
+
+  // Verify untrusted script without nonce does not match the policy nonce and script-src excludes unsafe-inline
+  const scriptSrcMatch = secured.match(/script-src\s+([^;"]+)/i);
+  assert.ok(scriptSrcMatch, 'CSP must contain script-src directive');
+  assert.ok(scriptSrcMatch[1].includes(`'nonce-${nonce}'`));
+  assert.ok(!scriptSrcMatch[1].includes("'unsafe-inline'"), 'script-src must not permit unsafe-inline');
+});
+
+test('2.1: every mobile reader view and readerDocument uses readerScript helper with zero raw <script> tags or inline body onclick', () => {
+  const readerDir = path.resolve(import.meta.dirname, '../components/reader');
+  const files = fs.readdirSync(readerDir).filter((f) => f.endsWith('.tsx')).map((f) => path.join(readerDir, f));
+  files.push(path.resolve(import.meta.dirname, '../services/epub/readerDocument.ts'));
+
+  for (const file of files) {
+    const src = fs.readFileSync(file, 'utf8');
+    assert.equal(/<script\b/i.test(src), false, `${path.basename(file)} must use readerScript() instead of raw <script>`);
+    assert.equal(/<body\b[^>]*\bonclick=/i.test(src), false, `${path.basename(file)} must not use inline <body onclick=...> under strict nonce CSP`);
+  }
 });
 
 // ---------------------------------------------------------------------------

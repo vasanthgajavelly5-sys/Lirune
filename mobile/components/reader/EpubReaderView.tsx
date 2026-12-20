@@ -20,7 +20,7 @@ import { useStableInsets } from '@/hooks/useStableInsets';
 import { useWebViewRecovery } from '@/hooks/useWebViewRecovery';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
-import { READER_WEBVIEW_PROPS, withReaderCsp } from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, createReaderNonce, withReaderCsp } from '@/services/security/webviewPolicy';
 import { parseSelectionMessage, type SelectionPayload } from '@/services/reader/selectionBridge';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
 import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
@@ -1682,8 +1682,9 @@ export function EpubReaderView({
   const bookCss =
     geometry.mode === 'continuous' ? (continuousSeed?.css ?? '') : (activeChapter?.css ?? '');
 
-  const renderedHtml = useMemo(() => {
-    return buildReaderDocument({
+  const { renderedHtml, webViewSource } = useMemo(() => {
+    const scriptNonce = createReaderNonce();
+    const doc = buildReaderDocument({
       mode: geometry.mode,
       bookCss,
       body: bodyHtml,
@@ -1705,7 +1706,12 @@ export function EpubReaderView({
       twoColumn: geometry.twoColumn,
       startAtEnd,
       initialScrollY,
+      scriptNonce,
     });
+    return {
+      renderedHtml: doc,
+      webViewSource: { html: withReaderCsp(doc, scriptNonce) },
+    };
   }, [
     geometry.mode,
     geometry.layout,
@@ -1724,8 +1730,6 @@ export function EpubReaderView({
     initialScrollY,
     initialPalette,
   ]);
-
-  const webViewSource = useMemo(() => ({ html: withReaderCsp(renderedHtml) }), [renderedHtml]);
 
   const { onMessage: handleAutoScrollMessage, syncAutoScrollOnLoad } = useWebViewAutoScroll(
     webViewRef,

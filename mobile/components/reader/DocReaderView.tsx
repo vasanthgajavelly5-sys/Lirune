@@ -16,7 +16,7 @@ import { LegacyOfficeParser, LegacyOfficeFormat } from '@/services/legacy/Legacy
 import { SELECTION_WATCHER_JS, SelectionPayload } from '@/services/reader/selectionBridge';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
 import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { logger } from '@/utils/logger';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 
@@ -193,6 +193,7 @@ export function DocReaderView({
   }
 
   const cardBg = palette.surface || palette.bg;
+  const scriptNonce = createReaderNonce();
   const injectedHtml = `
     <!DOCTYPE html>
     <html>
@@ -311,7 +312,8 @@ export function DocReaderView({
           </div>
         </article>
       </div>
-      <script>
+      ${readerScript(
+        `
         document.body.addEventListener('click', function(e) {
           window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'toggleControls' }));
         });
@@ -327,7 +329,9 @@ export function DocReaderView({
         }, { passive: true });
 
         ${SELECTION_WATCHER_JS}
-      </script>
+      `,
+        scriptNonce
+      )}
     </body>
     </html>
   `;
@@ -337,7 +341,7 @@ export function DocReaderView({
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: withReaderCsp(injectedHtml) }}
+        source={{ html: withReaderCsp(injectedHtml, scriptNonce) }}
         style={{ backgroundColor: palette.bg }}
         onMessage={handleAutoScrollMessage}
         onLoadEnd={syncAutoScrollOnLoad}

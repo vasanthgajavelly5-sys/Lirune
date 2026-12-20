@@ -13,7 +13,7 @@ import { Book, ReaderSettings, SearchResult } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { getCssFontFamily } from '@/theme/Typography';
 import { IWorkParser, ParsedIWork } from '@/services/iwork/IWorkParser';
-import { READER_WEBVIEW_PROPS, allowReaderNavigation, withReaderCsp} from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, allowReaderNavigation, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
 import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
 import { logger } from '@/utils/logger';
@@ -85,6 +85,7 @@ export function IWorkReaderView({
   }, [book.filePath, book.uri, book.originalName, book.title, onProgressChange]);
 
   const cssFont = getCssFontFamily(settings.fontFamily);
+  const scriptNonce = createReaderNonce();
   const injectedHtml = parsedDoc
     ? `<!DOCTYPE html>
 <html>
@@ -126,8 +127,9 @@ export function IWorkReaderView({
     }
   </style>
 </head>
-<body onclick="window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' }))">
+<body>
   ${parsedDoc.html}
+  ${readerScript("document.body.addEventListener('click', function() { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' })); });", scriptNonce)}
 </body>
 </html>`
     : '';
@@ -166,7 +168,7 @@ export function IWorkReaderView({
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       <WebView
         ref={webViewRef}
-        source={{ html: withReaderCsp(injectedHtml) }}
+        source={{ html: withReaderCsp(injectedHtml, scriptNonce) }}
         {...READER_WEBVIEW_PROPS}
         onShouldStartLoadWithRequest={allowReaderNavigation}
         onLoadEnd={syncAutoScrollOnLoad}

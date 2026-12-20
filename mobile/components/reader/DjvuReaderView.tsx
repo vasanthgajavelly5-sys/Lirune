@@ -12,7 +12,7 @@ import { Book, ReaderSettings, TOCItem, SearchResult } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { DjvuParser, DjvuPage } from '@/services/djvu/DjvuParser';
 import { SELECTION_WATCHER_JS, SelectionPayload } from '@/services/reader/selectionBridge';
-import { READER_WEBVIEW_PROPS, withReaderCsp} from '@/services/security/webviewPolicy';
+import { READER_WEBVIEW_PROPS, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 import { logger } from '@/utils/logger';
 
@@ -158,6 +158,7 @@ export function DjvuReaderView({
     return !Number.isNaN(n) && n >= 1 && n <= pages.length ? n - 1 : 0;
   })();
 
+  const scriptNonce = createReaderNonce();
   const injectedHtml = `
     <!DOCTYPE html>
     <html>
@@ -197,7 +198,8 @@ export function DjvuReaderView({
     </head>
     <body>
       ${renderedPagesHtml}
-      <script>
+      ${readerScript(
+        `
         (function() {
           var lastPage = ${initialPageIdx};
           var initEl = document.querySelector('.djvu-page[data-page="${initialPageIdx}"]');
@@ -230,7 +232,9 @@ export function DjvuReaderView({
         })();
 
         ${SELECTION_WATCHER_JS}
-      </script>
+      `,
+        scriptNonce
+      )}
     </body>
     </html>
   `;
@@ -240,7 +244,7 @@ export function DjvuReaderView({
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: withReaderCsp(injectedHtml) }}
+        source={{ html: withReaderCsp(injectedHtml, scriptNonce) }}
         style={{ backgroundColor: palette.bg }}
         onMessage={handleMessage}
         scrollEnabled={true}

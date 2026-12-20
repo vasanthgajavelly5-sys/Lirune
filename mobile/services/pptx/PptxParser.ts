@@ -15,6 +15,7 @@
 import JSZip from 'jszip';
 import { validateZipArchive } from '../security/archiveBudget.ts';
 import { escapeHtml, decodeXmlEntities } from '../security/sanitizeHtml.ts';
+import PptxCanvas from '../../../shared/pptxCanvas.js';
 
 export interface PptxMetadata {
   title: string;
@@ -79,6 +80,9 @@ export class PptxParser {
     if (!presFile) throw new Error('Invalid PPTX: missing ppt/presentation.xml');
 
     const presXml = await presFile.async('text');
+    const themeFile = zip.file('ppt/theme/theme1.xml');
+    const themeColors = themeFile ? PptxCanvas.parseThemeColors(await themeFile.async('text')) : undefined;
+    const slideSize = PptxCanvas.parseSlideSize(presXml);
 
     // Extract slide IDs in order: <p:sldIdLst><p:sldId id="..." r:id="rId2"/></p:sldIdLst>
     const rIds: string[] = [];
@@ -93,15 +97,17 @@ export class PptxParser {
     const slidePathMap: Record<string, string> = {};
     if (relsFile) {
       const relsXml = await relsFile.async('text');
-      const relRegex =
-        /<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"[^>]*>/gi;
+      const relRegex = /<Relationship\b[^>]*>/gi;
       let relMatch: RegExpExecArray | null;
       while ((relMatch = relRegex.exec(relsXml)) !== null) {
+        const idM = relMatch[0].match(/\bId="([^"]+)"/i);
+        const tgtM = relMatch[0].match(/\bTarget="([^"]+)"/i);
+        if (!idM || !tgtM) continue;
         // Target is relative to ppt/ — normalize
-        const target = relMatch[2].startsWith('/')
-          ? relMatch[2].slice(1)
-          : `ppt/${relMatch[2]}`;
-        slidePathMap[relMatch[1]] = target;
+        const target = tgtM[1].startsWith('/')
+          ? tgtM[1].slice(1)
+          : `ppt/${tgtM[1]}`;
+        slidePathMap[idM[1]] = normalizeZipPath(target);
       }
     }
 
@@ -144,19 +150,26 @@ export class PptxParser {
       );
       const slideRelsFile = zip.file(slideRelPath);
       const slideImageMap: Record<string, string> = {};
+      let layoutPath = '';
       let notesText: string[] = [];
       if (slideRelsFile) {
         const relsXml = await slideRelsFile.async('text');
-        const relRegex =
-          /<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"[^>]*>/gi;
+        const relRegex = /<Relationship\b[^>]*>/gi;
         let rm: RegExpExecArray | null;
         while ((rm = relRegex.exec(relsXml)) !== null) {
-          const target = rm[2];
+          const idM = rm[0].match(/\bId="([^"]+)"/i);
+          const tgtM = rm[0].match(/\bTarget="([^"]+)"/i);
+          if (!tgtM) continue;
+          const target = tgtM[1];
           // Only embed internal media entries
           if (!target.startsWith('http') && !target.startsWith('//')) {
             const mediaPath = target.startsWith('/')
               ? target.slice(1)
               : normalizeZipPath(slidePath.replace(/[^/]+$/, '') + target);
+            if (/slideLayouts\/slideLayout/i.test(mediaPath)) {
+              layoutPath = mediaPath;
+              continue;
+            }
             if (/notesSlides\/notesSlide/i.test(mediaPath)) {
               const notesFile = zip.file(mediaPath);
               if (notesFile) {
@@ -168,8 +181,8 @@ export class PptxParser {
               continue;
             }
             const mediaFile = zip.file(mediaPath);
-            if (mediaFile) {
-              const ext = mediaPath.split('.').pop()?.toLowerCase() ?? 'png';
+            if (mediaFile && idM) {
+              const ext = mediaPath.split('.').pop()?.toLowerCase() ?? '';
               const mimeMap: Record<string, string> = {
                 png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
                 gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp',
@@ -179,7 +192,7 @@ export class PptxParser {
               if (mime) {
                 try {
                   const b64 = (await mediaFile.async('base64')).replace(/\s+/g, '');
-                  slideImageMap[rm[1]] = `data:${mime};base64,${b64}`;
+                  slideImageMap[idM[1]] = `data:${mime};base64,${b64}`;
                 } catch {
                   // skip
                 }
@@ -187,6 +200,52 @@ export class PptxParser {
             }
           }
         }
+      }
+
+      let layoutXml = '';
+      let masterXml = '';
+      if (layoutPath) {
+        const layoutFile = zip.file(layoutPath);
+        if (layoutFile) {
+          layoutXml = await layoutFile.async('text');
+          const layoutRelsFile = zip.file(layoutPath.replace(/([^/]+)$/, '_rels/$1.rels'));
+          if (layoutRelsFile) {
+            const mRel = (await layoutRelsFile.async('text')).match(/\bTarget="([^"]*slideMaster[^"]*)"/i);
+            if (mRel) {
+              const masterPath = normalizeZipPath(
+                mRel[1].startsWith('/')
+                  ? mRel[1].slice(1)
+                  : `${layoutPath.replace(/[^/]+$/, '')}${mRel[1]}`
+              );
+              const masterFile = zip.file(masterPath);
+              if (masterFile) masterXml = await masterFile.async('text');
+            }
+          }
+        }
+      }
+
+      const stageHtml = PptxCanvas.renderSlideHtml({
+        slideXml,
+        slideSize,
+        themeColors,
+        slideImageMap,
+        layoutXml,
+        masterXml,
+      });
+
+      if (stageHtml) {
+        htmlParts.length = 0;
+        htmlParts.push(
+          `<div class="lirune-slide lirune-slide-canvas" data-slide="${slideIndex}">`,
+          `<div class="lirune-slide-caption">Slide ${slideIndex}</div>`,
+          stageHtml
+        );
+        if (notesText.length) {
+          htmlParts.push(`<aside class="lirune-slide-notes"><strong>Speaker Notes:</strong> ${escapeHtml(notesText.join(' '))}</aside>`);
+        }
+        htmlParts.push('</div>');
+        slides.push({ index: slideIndex, html: htmlParts.join('\n') });
+        continue;
       }
 
       // Extract structured tables <a:tbl> before paragraphs

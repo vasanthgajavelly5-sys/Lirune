@@ -123,6 +123,67 @@ export function PresentationReaderView({
       box-shadow: 0 4px 12px rgba(0,0,0,0.1);
       position: relative;
     }
+    .lirune-slide-canvas {
+      background: transparent;
+      border: none;
+      padding: 0;
+      margin: 0 auto 20px;
+      box-shadow: none;
+    }
+    .lirune-slide-caption {
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0.65;
+      margin: 0 0 6px 2px;
+    }
+    .pptx-stage {
+      position: relative;
+      width: 100%;
+      container-type: inline-size;
+      overflow: hidden;
+      border-radius: 8px;
+      border: 1px solid ${palette.border};
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+      font-size: 0.5cqw;
+      line-height: 1.15;
+      font-family: system-ui, -apple-system, Roboto, Arial, sans-serif;
+    }
+    .pptx-shape {
+      position: absolute;
+      box-sizing: border-box;
+      overflow: visible;
+    }
+    .pptx-pic {
+      overflow: hidden;
+    }
+    .pptx-img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .pptx-p {
+      margin: 0;
+      padding: 0;
+      line-height: 1.18;
+      overflow-wrap: break-word;
+    }
+    .pptx-p-empty {
+      line-height: 0.8;
+    }
+    .pptx-table-frame {
+      overflow: auto;
+    }
+    .pptx-table {
+      width: 100%;
+      height: 100%;
+      border-collapse: collapse;
+    }
+    .pptx-table td {
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      padding: 0.3cqw 0.5cqw;
+      vertical-align: middle;
+    }
     .lirune-slide-number {
       position: absolute;
       top: 12px;
@@ -196,6 +257,8 @@ export function PresentationReaderView({
         ref={webViewRef}
         source={{ html: withReaderCsp(injectedHtml, scriptNonce) }}
         {...READER_WEBVIEW_PROPS}
+        textZoom={100}
+        minimumFontSize={1}
         onShouldStartLoadWithRequest={allowReaderNavigation}
         onLoadEnd={syncAutoScrollOnLoad}
         onMessage={handleAutoScrollMessage}

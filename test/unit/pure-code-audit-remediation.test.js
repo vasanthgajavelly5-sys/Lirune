@@ -318,6 +318,47 @@ test('PresentationAdapter ignores layout/unsupported relationships, renders vali
   assert.ok(sections[0].html.includes('data:image/png;base64,iVBORw0KGgo'));
 });
 
+test('PresentationAdapter renders positioned PPTX slide canvas with backgrounds, shapes, line breaks, and sanitizer preservation', async () => {
+  const Utils = createMockUtils();
+  const PptxCanvas = require('../../shared/pptxCanvas');
+  const presSrc = fs.readFileSync(path.join(__dirname, '../../js/reader/presentationAdapter.js'), 'utf8');
+  const PresentationAdapter = new Function(`
+    const Utils = arguments[0];
+    const DocumentAdapter = arguments[1];
+    const JSZip = arguments[2];
+    const PptxCanvas = arguments[3];
+    ${presSrc}
+    return PresentationAdapter;
+  `)(Utils, DocumentAdapter, JSZip, PptxCanvas);
+
+  const zip = new JSZip();
+  zip.file('ppt/presentation.xml', '<p:presentation><p:sldSz cx="12191695" cy="6858000"/><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>');
+  zip.file('ppt/_rels/presentation.xml.rels', '<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/></Relationships>');
+  zip.file(
+    'ppt/slides/slide1.xml',
+    `<p:sld><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="E8F2F5"/></a:solidFill></p:bgPr></p:bg><p:spTree>
+      <p:sp><p:nvSpPr><p:cNvPr id="2" name="Card"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="500000" y="500000"/><a:ext cx="3000000" cy="1000000"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 12000"/></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val="F9EEEA"/></a:solidFill></p:spPr></p:sp>
+      <p:sp><p:nvSpPr><p:cNvPr id="3" name="Txt"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="600000" y="600000"/><a:ext cx="2800000" cy="800000"/></a:xfrm><a:noFill/></p:spPr><p:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="ctr"/><a:r><a:rPr sz="2400" b="1"><a:solidFill><a:srgbClr val="223948"/></a:solidFill></a:rPr><a:t>Line 1\nLine 2</a:t></a:r></a:p></p:txBody></p:sp>
+      <p:pic><p:nvPicPr><p:cNvPr id="4" name="Pic"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/></p:blipFill><p:spPr><a:xfrm><a:off x="4000000" y="500000"/><a:ext cx="2000000" cy="2000000"/></a:xfrm></p:spPr></p:pic>
+    </p:spTree></p:cSld></p:sld>`
+  );
+  zip.file('ppt/slides/_rels/slide1.xml.rels', '<Relationships><Relationship Id="rId1" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Target="../media/pic.png"/></Relationships>');
+  zip.file('ppt/slideLayouts/slideLayout1.xml', '<p:sldLayout/>');
+  zip.file('ppt/media/pic.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
+
+  const adapter = new PresentationAdapter.Adapter({}, { format: 'pptx', title: 'Deck' });
+  adapter.loadBytes = async () => zip.generateAsync({ type: 'uint8array' });
+  const sections = await adapter.buildSections();
+  assert.equal(sections.length, 1);
+  const sanitized = DocumentAdapter.sanitizeHtml(sections[0].html, { allowRemote: false });
+  assert.ok(sanitized.includes('pptx-stage'));
+  assert.ok(sanitized.includes('#e8f2f5'));
+  assert.ok(sanitized.includes('#f9eeea'));
+  assert.ok(sanitized.includes('cqw'));
+  assert.ok(/Line 1<br\s*\/?>Line 2/.test(sanitized));
+  assert.equal((sanitized.match(/<img\b/g) || []).length, 1);
+});
+
 test('EmailAdapter decodes multipart Quoted-Printable UTF-8, cid images, and MBOX messages', async () => {
   const Utils = createMockUtils();
   const expSrc = fs.readFileSync(path.join(__dirname, '../../js/reader/expansionAdapters.js'), 'utf8');

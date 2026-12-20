@@ -51,14 +51,21 @@ const PresentationAdapter = (() => {
     const rels = zip.file('ppt/_rels/presentation.xml.rels');
     const presentation = zip.file('ppt/presentation.xml');
     if (!presentation) throw new Error('Invalid presentation: missing presentation.xml.');
+    const presXml = await presentation.async('text');
+    const relsXml = rels ? await rels.async('text') : '';
     const relMap = {};
-    if (rels) {
-      for (const match of (await rels.async('text')).matchAll(/<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"/gi)) {
-        const target = match[2].startsWith('/') ? match[2].slice(1) : `ppt/${match[2]}`;
-        relMap[match[1]] = normalizeZipPath(target);
-      }
+    for (const relTag of relsXml.matchAll(/<Relationship\b[^>]*>/gi)) {
+      const idM = relTag[0].match(/\bId="([^"]+)"/i);
+      const tgtM = relTag[0].match(/\bTarget="([^"]+)"/i);
+      if (!idM || !tgtM) continue;
+      const target = tgtM[1].startsWith('/') ? tgtM[1].slice(1) : `ppt/${tgtM[1]}`;
+      relMap[idM[1]] = normalizeZipPath(target);
     }
-    const ids = [...(await presentation.async('text')).matchAll(/<p:sldId\b[^>]*\br:id="([^"]+)"/gi)].map(match => match[1]);
+    const canvas = typeof PptxCanvas !== 'undefined' ? PptxCanvas : null;
+    const themeFile = zip.file('ppt/theme/theme1.xml');
+    const themeColors = canvas && themeFile ? canvas.parseThemeColors(await themeFile.async('text')) : null;
+    const slideSize = canvas ? canvas.parseSlideSize(presXml) : null;
+    const ids = [...presXml.matchAll(/<p:sldId\b[^>]*\br:id="([^"]+)"/gi)].map(match => match[1]);
     const slides = [];
     for (let index = 0; index < Math.min(ids.length, MAX_SLIDES); index++) {
       const path = relMap[ids[index]];
@@ -69,14 +76,23 @@ const PresentationAdapter = (() => {
       const xmlWithoutTables = xml.replace(/<a:tbl\b[\s\S]*?<\/a:tbl>/gi, '');
       const text = extractPptxParagraphs(xmlWithoutTables);
       const images = [];
+      const slideImageMap = {};
+      let layoutPath = '';
       let notesText = [];
       const slideDir = path.replace(/[^/]+$/, '');
       const slideRels = zip.file(path.replace(/([^/]+)$/, '_rels/$1.rels'));
       if (slideRels) {
-        for (const match of (await slideRels.async('text')).matchAll(/<Relationship\b[^>]*\bTarget="([^"]+)"[^>]*>/gi)) {
-          const target = match[1];
+        for (const relTag of (await slideRels.async('text')).matchAll(/<Relationship\b[^>]*>/gi)) {
+          const idM = relTag[0].match(/\bId="([^"]+)"/i);
+          const tgtM = relTag[0].match(/\bTarget="([^"]+)"/i);
+          if (!tgtM) continue;
+          const target = tgtM[1];
           if (/^(https?:|data:|\/\/)/i.test(target)) continue;
           const resolved = normalizeZipPath(target.startsWith('/') ? target.slice(1) : `${slideDir}${target}`);
+          if (/slideLayouts\/slideLayout/i.test(resolved)) {
+            layoutPath = resolved;
+            continue;
+          }
           if (/notesSlides\/notesSlide/i.test(resolved)) {
             const notesFile = zip.file(resolved);
             if (notesFile) {
@@ -88,14 +104,34 @@ const PresentationAdapter = (() => {
           }
           const media = zip.file(resolved) || zip.file(`ppt/media/${target.split('/').pop()}`);
           const mime = media && safeRasterMime(media.name);
-          if (mime) images.push(`data:${mime};base64,${(await media.async('base64')).replace(/\s+/g, '')}`);
+          if (mime) {
+            const dataUri = `data:${mime};base64,${(await media.async('base64')).replace(/\s+/g, '')}`;
+            images.push(dataUri);
+            if (idM) slideImageMap[idM[1]] = dataUri;
+          }
         }
       }
-      const notesHtml = notesText.length ? `<aside class="slide-notes"><strong>Speaker Notes:</strong> ${escape(notesText.join(' '))}</aside>` : '';
+      let layoutXml = '';
+      let masterXml = '';
+      if (canvas && layoutPath && zip.file(layoutPath)) {
+        layoutXml = await zip.file(layoutPath).async('text');
+        const layoutRels = zip.file(layoutPath.replace(/([^/]+)$/, '_rels/$1.rels'));
+        if (layoutRels) {
+          const mRel = (await layoutRels.async('text')).match(/\bTarget="([^"]*slideMaster[^"]*)"/i);
+          if (mRel) {
+            const masterPath = normalizeZipPath(mRel[1].startsWith('/') ? mRel[1].slice(1) : `${layoutPath.replace(/[^/]+$/, '')}${mRel[1]}`);
+            if (zip.file(masterPath)) masterXml = await zip.file(masterPath).async('text');
+          }
+        }
+      }
+      const notesHtml = notesText.length ? `<div class="slide-notes"><strong>Speaker Notes:</strong> ${escape(notesText.join(' '))}</div>` : '';
       const heading = text[0] ? `Slide ${index + 1}: ${text[0].slice(0, 60)}` : `Slide ${index + 1}`;
+      const stageHtml = canvas ? canvas.renderSlideHtml({ slideXml: xml, slideSize, themeColors, slideImageMap, layoutXml, masterXml }) : null;
       slides.push({
         label: heading,
-        html: `<section class="presentation-slide"><h3>Slide ${index + 1}</h3>${text.map(value => `<p>${escape(value)}</p>`).join('')}${tablesHtml}${images.map(src => `<img src="${src}" alt="Slide image">`).join('')}${notesHtml}</section>`
+        html: stageHtml
+          ? `<section class="presentation-slide presentation-slide-canvas"><div class="pptx-slide-caption">Slide ${index + 1}</div>${stageHtml}${notesHtml}</section>`
+          : `<section class="presentation-slide"><h3>Slide ${index + 1}</h3>${text.map(value => `<p>${escape(value)}</p>`).join('')}${tablesHtml}${images.map(src => `<img src="${src}" alt="Slide image">`).join('')}${notesHtml}</section>`
       });
     }
     if (!slides.length) throw new Error('This presentation contains no readable slides.');
@@ -143,6 +179,17 @@ const PresentationAdapter = (() => {
       super(host, record);
       this.format = record.format;
       this.flow = 'scrolled';
+      this.capabilities = { ...this.capabilities, paginate: false };
+    }
+
+    _mount() {
+      super._mount();
+      this.viewport?.classList.add('is-presentation-deck');
+    }
+
+    _applyTypography() {
+      super._applyTypography();
+      this.element?.style.setProperty('--pptx-zoom', String((Number(this.zoom) || 100) / 100));
     }
 
     async buildSections() {

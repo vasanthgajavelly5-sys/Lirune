@@ -4,8 +4,11 @@
  * Does NOT export binary book files — only metadata and preferences.
  */
 import JSZip from 'jszip';
+import zipSafety from '../../../shared/zipSafety.js';
 import { logger } from '../../utils/logger.ts';
 import { type Book, type BookFormat, type Collection, SUPPORTED_FORMATS } from '../../models/Book.ts';
+
+const { readZipEntryBounded, validateZipEntriesBounded, validateZipStructure } = zipSafety;
 
 const TAG = 'BackupService';
 const BACKUP_VERSION = 1;
@@ -31,42 +34,84 @@ const SHA256_K = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-export function sha256Hex(bytes: Uint8Array): string {
-  const bitLenHi = Math.floor((bytes.length * 8) / 0x100000000);
-  const bitLenLo = (bytes.length * 8) >>> 0;
-  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
-  const padded = new Uint8Array(paddedLen);
-  padded.set(bytes);
-  padded[bytes.length] = 0x80;
-  const view = new DataView(padded.buffer);
-  view.setUint32(paddedLen - 8, bitLenHi, false);
-  view.setUint32(paddedLen - 4, bitLenLo, false);
+function compressSha256Block(h: Uint32Array, w: Uint32Array, block: Uint8Array, offset: number): void {
+  const view = new DataView(block.buffer, block.byteOffset + offset, 64);
+  for (let i = 0; i < 16; i++) w[i] = view.getUint32(i * 4, false);
+  for (let i = 16; i < 64; i++) {
+    const s0 = ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3);
+    const s1 = ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10);
+    w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+  }
+  let [a, b, c, d, e, f, g, hh] = h;
+  for (let i = 0; i < 64; i++) {
+    const s1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+    const ch = (e & f) ^ (~e & g);
+    const temp1 = (hh + s1 + ch + SHA256_K[i] + w[i]) >>> 0;
+    const s0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+    const maj = (a & b) ^ (a & c) ^ (b & c);
+    const temp2 = (s0 + maj) >>> 0;
+    hh = g; g = f; f = e; e = (d + temp1) >>> 0;
+    d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+  }
+  h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+  h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+}
 
+/** Incremental RFC 6234 SHA-256 hasher so large backup entries do not need full-buffer hashing. */
+export function createSha256(): { update: (chunk: Uint8Array) => void; digest: () => string } {
   const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
   const w = new Uint32Array(64);
-  const rotr = (value: number, bits: number) => (value >>> bits) | (value << (32 - bits));
-  for (let offset = 0; offset < paddedLen; offset += 64) {
-    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
-    for (let i = 16; i < 64; i++) {
-      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
-      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
-    let [a, b, c, d, e, f, g, hh] = h;
-    for (let i = 0; i < 64; i++) {
-      const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
-      const ch = (e & f) ^ (~e & g);
-      const temp1 = (hh + s1 + ch + SHA256_K[i] + w[i]) >>> 0;
-      const s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const temp2 = (s0 + maj) >>> 0;
-      hh = g; g = f; f = e; e = (d + temp1) >>> 0;
-      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
-    }
-    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
-    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
-  }
-  return Array.from(h).map((word) => word.toString(16).padStart(8, '0')).join('');
+  const block = new Uint8Array(64);
+  let blockLen = 0;
+  let totalBytes = 0;
+  let finalized = false;
+
+  return {
+    update(chunk: Uint8Array): void {
+      if (finalized) throw new Error('SHA-256 instance already finalized');
+      let pos = 0;
+      totalBytes += chunk.byteLength;
+      if (blockLen > 0) {
+        const needed = Math.min(64 - blockLen, chunk.byteLength);
+        block.set(chunk.subarray(0, needed), blockLen);
+        blockLen += needed;
+        pos += needed;
+        if (blockLen === 64) {
+          compressSha256Block(h, w, block, 0);
+          blockLen = 0;
+        }
+      }
+      while (pos + 64 <= chunk.byteLength) {
+        compressSha256Block(h, w, chunk, pos);
+        pos += 64;
+      }
+      if (pos < chunk.byteLength) {
+        block.set(chunk.subarray(pos), 0);
+        blockLen = chunk.byteLength - pos;
+      }
+    },
+    digest(): string {
+      if (!finalized) {
+        finalized = true;
+        const pad = new Uint8Array(blockLen >= 56 ? 128 : 64);
+        pad.set(block.subarray(0, blockLen), 0);
+        pad[blockLen] = 0x80;
+        const view = new DataView(pad.buffer);
+        view.setUint32(pad.length - 8, Math.floor((totalBytes * 8) / 0x100000000), false);
+        view.setUint32(pad.length - 4, (totalBytes * 8) >>> 0, false);
+        for (let offset = 0; offset < pad.length; offset += 64) {
+          compressSha256Block(h, w, pad, offset);
+        }
+      }
+      return Array.from(h).map((word) => word.toString(16).padStart(8, '0')).join('');
+    },
+  };
+}
+
+export function sha256Hex(bytes: Uint8Array): string {
+  const hasher = createSha256();
+  hasher.update(bytes);
+  return hasher.digest();
 }
 
 export interface OfflineBundleManifest {
@@ -90,6 +135,145 @@ export interface LiruneBackup {
 
 function isRecord(value: unknown): value is Record<string, any> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+interface ImportedRecordTracker {
+  bookIds: string[];
+  collectionIds: string[];
+  annotations: { id: string; kind: 'bookmark' | 'highlight' | 'note' }[];
+  previousPreferences: Map<string, { existed: boolean; value: unknown }>;
+}
+
+interface BookStreamWriter {
+  writeChunk: (chunk: Uint8Array) => Promise<void>;
+  commit: () => Promise<{ destPath: string; fileSize: number }>;
+  abort: () => Promise<void>;
+}
+
+const MISSING_PREF_SENTINEL = Symbol('missing_pref');
+
+function encodeUint8Base64(bytes: Uint8Array): string {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+  }
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function streamEntryToBookFile(
+  zipEntry: JSZip.JSZipObject,
+  originalName: string,
+  expectedFingerprint: string | null | undefined,
+  writer: BookStreamWriter
+): Promise<{ destPath: string; fileSize: number }> {
+  const hasher = createSha256();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const streamable = zipEntry as JSZip.JSZipObject & {
+        internalStream?: (type: 'uint8array') => {
+          on: (event: string, listener: (...args: any[]) => void) => void;
+          pause: () => void;
+          resume: () => void;
+        };
+      };
+      if (typeof streamable.internalStream !== 'function') {
+        reject(new Error(`Archive entry does not support bounded stream extraction: ${originalName}`));
+        return;
+      }
+      const stream = streamable.internalStream('uint8array');
+      let settled = false;
+      let bytesRead = 0;
+      let queue: Promise<void> = Promise.resolve();
+
+      const fail = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        try { stream.pause(); } catch { /* ignore pause failure */ }
+        reject(err instanceof Error ? err : new Error(String(err)));
+      };
+
+      stream.on('data', (rawChunk: Uint8Array | ArrayBuffer) => {
+        if (settled) return;
+        const chunk = rawChunk instanceof Uint8Array ? rawChunk : new Uint8Array(rawChunk);
+        bytesRead += chunk.byteLength;
+        if (bytesRead > OFFLINE_BUNDLE_MAX_BYTES) {
+          fail(new Error(`Portable backup entry exceeds the 512 MB limit: ${originalName}`));
+          return;
+        }
+        hasher.update(chunk);
+        stream.pause();
+        queue = queue
+          .then(() => writer.writeChunk(chunk))
+          .then(() => {
+            if (!settled) stream.resume();
+          })
+          .catch(fail);
+      });
+
+      stream.on('error', fail);
+      stream.on('end', () => {
+        queue
+          .then(() => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          })
+          .catch(fail);
+      });
+
+      stream.resume();
+    });
+
+    const actualSha = hasher.digest();
+    if (expectedFingerprint && actualSha !== String(expectedFingerprint).toLowerCase()) {
+      throw new Error(`Checksum mismatch while restoring ${originalName}.`);
+    }
+    return await writer.commit();
+  } catch (err) {
+    await writer.abort().catch((abortErr) => logger.warn(TAG, 'Failed to abort restored book writer', abortErr));
+    throw err;
+  }
+}
+
+async function rollbackBundleImport(
+  repo: any,
+  tracker: ImportedRecordTracker,
+  createdPaths: string[],
+  createdFontIds: string[],
+  options: { deleteBookFile?: (destPath: string) => Promise<void>; deleteCustomFont?: (id: string) => Promise<void> }
+): Promise<void> {
+  for (const path of createdPaths) {
+    if (!options.deleteBookFile) break;
+    await options.deleteBookFile(path).catch((err) => logger.warn(TAG, `Rollback failed for file ${path}`, err));
+  }
+  for (const fontId of createdFontIds) {
+    if (!options.deleteCustomFont) break;
+    await options.deleteCustomFont(fontId).catch((err) => logger.warn(TAG, `Rollback failed for font ${fontId}`, err));
+  }
+  for (const ann of tracker.annotations) {
+    try {
+      if (ann.kind === 'bookmark') await repo.removeBookmark?.(ann.id);
+      else if (ann.kind === 'highlight') await repo.removeHighlight?.(ann.id);
+      else if (ann.kind === 'note') await repo.removeNote?.(ann.id);
+    } catch (err) {
+      logger.warn(TAG, `Rollback failed for annotation ${ann.id}`, err);
+    }
+  }
+  for (const collectionId of tracker.collectionIds) {
+    await repo.removeCollection?.(collectionId).catch((err: unknown) => logger.warn(TAG, `Rollback failed for collection ${collectionId}`, err));
+  }
+  for (const bookId of tracker.bookIds) {
+    await repo.removeBook?.(bookId).catch((err: unknown) => logger.warn(TAG, `Rollback failed for book ${bookId}`, err));
+  }
+  if (repo.setPreference) {
+    for (const [key, prev] of tracker.previousPreferences.entries()) {
+      await repo.setPreference(key, prev.existed ? prev.value : null).catch((err: unknown) => logger.warn(TAG, `Rollback failed for pref ${key}`, err));
+    }
+  }
 }
 
 export const BackupService = {
@@ -196,6 +380,14 @@ export const BackupService = {
    * Returns a summary of what was restored.
    */
   async importLibrary(json: string, customRepo?: any): Promise<{ books: number; collections: number; annotations: number }> {
+    return await this._importLibraryTracked(json, customRepo);
+  },
+
+  async _importLibraryTracked(
+    json: string,
+    customRepo?: any,
+    tracker?: ImportedRecordTracker
+  ): Promise<{ books: number; collections: number; annotations: number }> {
     let backup: LiruneBackup;
     try {
       backup = JSON.parse(json);
@@ -224,6 +416,13 @@ export const BackupService = {
     if (importedSettings) {
       for (const [key, value] of Object.entries(importedSettings)) {
         if (BACKUP_PREFERENCE_KEYS.has(key) && value !== null && value !== undefined) {
+          if (tracker && !tracker.previousPreferences.has(key)) {
+            const prev = repo.getPreference ? await repo.getPreference(key, MISSING_PREF_SENTINEL) : MISSING_PREF_SENTINEL;
+            tracker.previousPreferences.set(key, {
+              existed: prev !== MISSING_PREF_SENTINEL && prev !== undefined,
+              value: prev === MISSING_PREF_SENTINEL ? null : prev,
+            });
+          }
           await repo.setPreference?.(key, value);
         }
       }
@@ -265,8 +464,11 @@ export const BackupService = {
           await repo.addBook(book);
           restoredBookIds.add(book.id);
           existingBooks.add(book.id);
+          tracker?.bookIds.push(book.id);
           restoredBooks++;
-        } catch { /* continue restoring independent records */ }
+        } catch (err) {
+          logger.warn(TAG, `Skipped restoring book record ${value.id}`, err);
+        }
       }
     }
 
@@ -287,9 +489,12 @@ export const BackupService = {
         try {
           await repo.addCollection(collection);
           existingCollections.add(collection.id);
+          tracker?.collectionIds.push(collection.id);
           restoredCollectionRecords.push(value);
           restoredCollections++;
-        } catch { /* continue restoring independent records */ }
+        } catch (err) {
+          logger.warn(TAG, `Skipped restoring collection record ${value.id}`, err);
+        }
       }
     }
     if (repo.addBookToCollection) {
@@ -310,10 +515,13 @@ export const BackupService = {
         try {
           if (ann.type === 'bookmark' && repo.addBookmark) {
             await repo.addBookmark({ id: ann.id, bookId: ann.bookId, cfi: ann.cfi || '', chapter: ann.chapter || 'Reading', previewText: ann.text, dateCreated: ann.dateCreated || Date.now() });
+            tracker?.annotations.push({ id: ann.id, kind: 'bookmark' });
           } else if (ann.type === 'highlight' && repo.addHighlight) {
             await repo.addHighlight({ id: ann.id, bookId: ann.bookId, cfiRange: ann.cfi || ann.cfiRange || '', text: ann.text || '', color: ann.color || '#FFEB3B', note: ann.noteText || ann.note, dateCreated: ann.dateCreated || Date.now() });
+            tracker?.annotations.push({ id: ann.id, kind: 'highlight' });
           } else if (ann.type === 'note' && repo.addNote) {
             await repo.addNote({ id: ann.id, bookId: ann.bookId, cfi: ann.cfi || '', text: ann.noteText || ann.text || '', chapter: ann.chapter, dateCreated: ann.dateCreated || Date.now(), dateModified: ann.dateModified || ann.dateCreated || Date.now() });
+            tracker?.annotations.push({ id: ann.id, kind: 'note' });
           } else if (repo.saveAnnotation) {
             await repo.saveAnnotation(ann);
           } else {
@@ -416,47 +624,49 @@ export const BackupService = {
       throw new Error('Portable backup exceeds the 512 MB limit.');
     }
     const zip = await JSZip.loadAsync(zipBytes);
+    validateZipStructure(zip, { maxEntries: 10002 });
     const entries = Object.entries(zip.files).filter(([, entry]) => !entry.dir);
-    if (entries.length > 10002) throw new Error('Portable backup contains too many ZIP entries.');
-    let total = 0;
-    for (const [name, entry] of entries) {
+    for (const [name] of entries) {
       const normalized = name.replace(/\\/g, '/');
       if (normalized !== 'manifest.json' && !/^books\/\d{6}\.[a-z0-9]{1,12}$/i.test(normalized) && !/^fonts\/\d{2}\.(?:ttf|otf|woff2)$/i.test(normalized)) {
         throw new Error('Portable backup contains an unexpected file path.');
-      }
-      const meta = (entry as any)._data || {};
-      const uncompressed = Number(meta.uncompressedSize) || 0;
-      const compressed = Number(meta.compressedSize) || 0;
-      if (uncompressed > OFFLINE_BUNDLE_MAX_BYTES || (compressed > 0 && uncompressed / compressed > 100)) {
-        throw new Error('Portable backup contains an unsafe compressed entry.');
-      }
-      total += uncompressed;
-      if (total > OFFLINE_BUNDLE_MAX_BYTES + 16 * 1024 * 1024) {
-        throw new Error('Portable backup exceeds the 512 MB expanded size limit.');
       }
     }
 
     const manifestFile = zip.file('manifest.json');
     if (!manifestFile) throw new Error('Portable backup manifest is missing.');
-    const manifestMeta = (manifestFile as any)._data || {};
-    if (Number(manifestMeta.uncompressedSize) > 16 * 1024 * 1024) {
-      throw new Error('Portable backup manifest is too large.');
-    }
-    const bundle = JSON.parse(await manifestFile.async('text')) as OfflineBundleManifest;
+    const manifestJson = await readZipEntryBounded(manifestFile, {
+      type: 'text',
+      maxEntryBytes: 16 * 1024 * 1024,
+      maxAggregateBytes: OFFLINE_BUNDLE_MAX_BYTES + 16 * 1024 * 1024,
+    });
+    const bundle = JSON.parse(manifestJson) as OfflineBundleManifest;
     if (!bundle || bundle.format !== OFFLINE_BUNDLE_FORMAT || bundle.version !== BACKUP_VERSION || !isRecord(bundle.metadata) || !Array.isArray(bundle.bookFiles) || !Array.isArray(bundle.fontFiles)) {
       throw new Error('This ZIP is not a supported Lirune full backup.');
     }
     if (bundle.bookFiles.length > 10000 || bundle.fontFiles.length > 12) {
       throw new Error('Portable backup contains too many files.');
     }
+
+    const { entrySizes: rawSizes } = await validateZipEntriesBounded(zip, {
+      maxEntries: 10002,
+      maxEntryBytes: OFFLINE_BUNDLE_MAX_BYTES,
+      maxAggregateBytes: OFFLINE_BUNDLE_MAX_BYTES + 16 * 1024 * 1024,
+      skipEntry: (entry: { name: string }) => entry.name.replace(/\\/g, '/') === 'manifest.json',
+    });
+    const normalizedSizes = new Map<string, number>();
+    for (const [name, byteLen] of rawSizes.entries()) {
+      normalizedSizes.set(name.replace(/\\/g, '/'), byteLen);
+    }
+
     const referenced = new Set(['manifest.json']);
     const metadataBooks = new Map((Array.isArray(bundle.metadata.books) ? bundle.metadata.books : []).map((book: any) => [book?.id, book]));
     for (const item of bundle.bookFiles) {
       const book = metadataBooks.get(item?.bookId);
       const expected = /^books\/(\d{6})\.([a-z0-9]{1,12})$/i.exec(item?.entry || '');
       const zipFile = item?.entry ? zip.file(item.entry) : null;
-      const size = Number((zipFile as any)?._data?.uncompressedSize) || 0;
-      if (!book || !expected || !zipFile || !Number.isFinite(item.size) || item.size !== size || referenced.has(item.entry)) {
+      const size = item?.entry ? normalizedSizes.get(item.entry) : undefined;
+      if (!book || !expected || !zipFile || size === undefined || !Number.isFinite(item.size) || item.size !== size || referenced.has(item.entry)) {
         throw new Error(`Portable backup file failed metadata validation: ${item?.originalName || item?.entry}`);
       }
       referenced.add(item.entry);
@@ -464,8 +674,8 @@ export const BackupService = {
     for (const item of bundle.fontFiles) {
       const expected = /^fonts\/\d{2}\.(ttf|otf|woff2)$/i.exec(item?.entry || '');
       const zipFile = item?.entry ? zip.file(item.entry) : null;
-      const size = Number((zipFile as any)?._data?.uncompressedSize) || 0;
-      if (!item || !expected || !zipFile || size > MAX_FONT_BYTES || item.size !== size || referenced.has(item.entry)) {
+      const size = item?.entry ? normalizedSizes.get(item.entry) : undefined;
+      if (!item || !expected || !zipFile || size === undefined || size > MAX_FONT_BYTES || item.size !== size || referenced.has(item.entry)) {
         throw new Error('Portable backup custom font failed validation.');
       }
       referenced.add(item.entry);
@@ -480,9 +690,12 @@ export const BackupService = {
     zipBytes: Uint8Array,
     options: {
       repo?: any;
+      createBookStreamWriter?: (bookId: string, extension: string) => Promise<BookStreamWriter>;
+      saveBookBytes?: (bookId: string, extension: string, bytes: Uint8Array) => Promise<{ destPath: string; fileSize: number }>;
       saveBookBase64?: (bookId: string, extension: string, base64: string, bytes: Uint8Array) => Promise<{ destPath: string; fileSize: number }>;
       deleteBookFile?: (destPath: string) => Promise<void>;
       saveCustomFont?: (id: string, name: string, extension: string, base64: string) => Promise<void>;
+      deleteCustomFont?: (id: string) => Promise<void>;
     } = {}
   ): Promise<{ books: number; collections: number; annotations: number; filesRestored: number; fontsRestored: number }> {
     const { zip, bundle } = await this.inspectOfflineBundleZip(zipBytes);
@@ -493,30 +706,53 @@ export const BackupService = {
     }
     const existingBooks = new Map<string, any>(((await repo.getBooks?.()) ?? []).map((item: any) => [item.id, item]));
     const createdPaths: string[] = [];
+    const createdFontIds: string[] = [];
     const restoredPaths = new Map<string, { destPath: string; fileSize: number }>();
-    let committed = false;
+    const tracker: ImportedRecordTracker = {
+      bookIds: [],
+      collectionIds: [],
+      annotations: [],
+      previousPreferences: new Map(),
+    };
 
     try {
       for (const item of bundle.bookFiles) {
         if (existingBooks.has(item.bookId)) continue;
         const zipEntry = zip.file(item.entry);
         if (!zipEntry) continue;
-        const rawBytes = await zipEntry.async('uint8array');
+        const ext = item.entry.split('.').pop()?.toLowerCase() || 'epub';
+
+        if (options.createBookStreamWriter) {
+          const writer = await options.createBookStreamWriter(item.bookId, ext);
+          const saved = await streamEntryToBookFile(zipEntry, item.originalName, item.fingerprint, writer);
+          createdPaths.push(saved.destPath);
+          restoredPaths.set(item.bookId, saved);
+          continue;
+        }
+
+        let rawBytes: Uint8Array | null = await readZipEntryBounded(zipEntry, {
+          type: 'uint8array',
+          maxEntryBytes: OFFLINE_BUNDLE_MAX_BYTES,
+          maxAggregateBytes: OFFLINE_BUNDLE_MAX_BYTES,
+        });
         const actualSha = sha256Hex(rawBytes);
         if (item.fingerprint && actualSha !== String(item.fingerprint).toLowerCase()) {
           throw new Error(`Checksum mismatch while restoring ${item.originalName}.`);
         }
-        const ext = item.entry.split('.').pop()?.toLowerCase() || 'epub';
-        const base64 = await zipEntry.async('base64');
-        if (options.saveBookBase64) {
+        if (options.saveBookBytes) {
+          const saved = await options.saveBookBytes(item.bookId, ext, rawBytes);
+          createdPaths.push(saved.destPath);
+          restoredPaths.set(item.bookId, saved);
+        } else if (options.saveBookBase64) {
+          const base64 = encodeUint8Base64(rawBytes);
           const saved = await options.saveBookBase64(item.bookId, ext, base64, rawBytes);
           createdPaths.push(saved.destPath);
           restoredPaths.set(item.bookId, saved);
         }
+        rawBytes = null;
       }
 
-      const summary = await this.importLibrary(JSON.stringify(bundle.metadata), repo);
-      committed = true;
+      const summary = await this._importLibraryTracked(JSON.stringify(bundle.metadata), repo, tracker);
 
       let filesRestored = 0;
       for (const [bookId, saved] of restoredPaths.entries()) {
@@ -539,18 +775,21 @@ export const BackupService = {
           if (font.format === 'woff2') continue; // Android FontService expects .ttf / .otf
           const zipEntry = zip.file(font.entry);
           if (!zipEntry) continue;
-          const base64 = await zipEntry.async('base64');
+          const base64 = await readZipEntryBounded(zipEntry, {
+            type: 'base64',
+            maxEntryBytes: MAX_FONT_BYTES,
+            maxAggregateBytes: OFFLINE_BUNDLE_MAX_BYTES,
+          });
           const ext = font.format === 'opentype' ? '.otf' : '.ttf';
           await options.saveCustomFont(font.id, font.name, ext, base64);
+          createdFontIds.push(font.id);
           fontsRestored++;
         }
       }
 
       return { ...summary, filesRestored, fontsRestored };
     } catch (error) {
-      if (!committed && options.deleteBookFile) {
-        await Promise.all(createdPaths.map((path) => options.deleteBookFile!(path).catch(() => undefined)));
-      }
+      await rollbackBundleImport(repo, tracker, createdPaths, createdFontIds, options);
       throw error;
     }
   },

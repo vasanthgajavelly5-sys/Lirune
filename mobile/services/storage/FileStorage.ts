@@ -289,6 +289,89 @@ export class FileStorageService {
     return destPath;
   }
 
+  private getRestoredBookPaths(bookId: string, extension: string): { destPath: string; stagingPath: string } {
+    const safeId = bookId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 96) || `book_${Date.now()}`;
+    const safeExt = extension.replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12) || 'epub';
+    const destPath = `${BOOKS_DIR}${safeId}.${safeExt}`;
+    return { destPath, stagingPath: `${destPath}.part` };
+  }
+
+  private async finalizeRestoredStagingFile(stagingPath: string, destPath: string): Promise<{ destPath: string; fileSize: number }> {
+    const staged = await FileSystem.getInfoAsync(stagingPath);
+    const fileSize = staged.exists && !staged.isDirectory ? staged.size ?? 0 : 0;
+    if (!staged.exists || staged.isDirectory || fileSize <= 0) {
+      throw new Error('Could not restore book file into managed storage.');
+    }
+    await FileSystem.moveAsync({ from: stagingPath, to: destPath });
+    return { destPath, fileSize };
+  }
+
+  /**
+   * Opens a chunked binary staging writer in managed storage so large backup entries stream without full JS heap buffering.
+   */
+  async createRestoredBookWriter(
+    bookId: string,
+    extension: string
+  ): Promise<{
+    writeChunk: (chunk: Uint8Array) => Promise<void>;
+    commit: () => Promise<{ destPath: string; fileSize: number }>;
+    abort: () => Promise<void>;
+  }> {
+    await this.ensureDirectories();
+    const { destPath, stagingPath } = this.getRestoredBookPaths(bookId, extension);
+    const stagingFile = new ExpoFile(stagingPath);
+    stagingFile.create({ overwrite: true });
+    const handle = stagingFile.open();
+    let closed = false;
+    const closeHandle = () => {
+      if (closed) return;
+      closed = true;
+      handle.close();
+    };
+    return {
+      writeChunk: async (chunk: Uint8Array) => {
+        if (chunk.byteLength > 0) {
+          await handle.writeBytes(chunk);
+        }
+      },
+      commit: async () => {
+        try {
+          closeHandle();
+          return await this.finalizeRestoredStagingFile(stagingPath, destPath);
+        } catch (error) {
+          await FileSystem.deleteAsync(stagingPath, { idempotent: true }).catch(() => undefined);
+          throw error;
+        }
+      },
+      abort: async () => {
+        try {
+          closeHandle();
+        } catch (err) {
+          logger.warn(TAG, 'Failed to close staging handle on abort', err);
+        }
+        await FileSystem.deleteAsync(stagingPath, { idempotent: true }).catch(() => undefined);
+      },
+    };
+  }
+
+  /**
+   * Saves raw binary book bytes atomically into managed storage without base64 conversion.
+   */
+  async saveRestoredBookBytes(
+    bookId: string,
+    extension: string,
+    bytes: Uint8Array
+  ): Promise<{ destPath: string; fileSize: number }> {
+    const writer = await this.createRestoredBookWriter(bookId, extension);
+    try {
+      await writer.writeChunk(bytes);
+      return await writer.commit();
+    } catch (error) {
+      await writer.abort();
+      throw error;
+    }
+  }
+
   /**
    * Saves raw base64 book bytes atomically into managed storage during ZIP backup restore.
    */
@@ -298,21 +381,12 @@ export class FileStorageService {
     base64Data: string
   ): Promise<{ destPath: string; fileSize: number }> {
     await this.ensureDirectories();
-    const safeId = bookId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 96) || `book_${Date.now()}`;
-    const safeExt = extension.replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12) || 'epub';
-    const destPath = `${BOOKS_DIR}${safeId}.${safeExt}`;
-    const stagingPath = `${destPath}.part`;
+    const { destPath, stagingPath } = this.getRestoredBookPaths(bookId, extension);
     try {
       await FileSystem.writeAsStringAsync(stagingPath, base64Data, {
         encoding: FileSystem.EncodingType.Base64,
       });
-      const staged = await FileSystem.getInfoAsync(stagingPath);
-      const fileSize = staged.exists && !staged.isDirectory ? staged.size ?? 0 : 0;
-      if (!staged.exists || staged.isDirectory || fileSize <= 0) {
-        throw new Error('Could not restore book file into managed storage.');
-      }
-      await FileSystem.moveAsync({ from: stagingPath, to: destPath });
-      return { destPath, fileSize };
+      return await this.finalizeRestoredStagingFile(stagingPath, destPath);
     } catch (error) {
       await FileSystem.deleteAsync(stagingPath, { idempotent: true }).catch(() => undefined);
       throw error;

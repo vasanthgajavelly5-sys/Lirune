@@ -245,11 +245,12 @@ export default function SettingsScreen() {
       if (/\.zip$/i.test(asset.name || '')) {
         const bytes = new Uint8Array(await fileStorage.readAsArrayBuffer(asset.uri));
         const restored = await BackupService.importOfflineBundleZip(bytes, {
-          saveBookBase64: (bookId, ext, base64) => fileStorage.saveRestoredBookBase64(bookId, ext, base64),
+          createBookStreamWriter: (bookId, ext) => fileStorage.createRestoredBookWriter(bookId, ext),
           deleteBookFile: (destPath) => fileStorage.deleteBookFiles(destPath),
           saveCustomFont: async (id, name, ext, base64) => {
             await fontService.importFontFromBase64(id, name, ext, base64);
           },
+          deleteCustomFont: (id) => fontService.removeFont(id),
         });
         setCustomFonts(await fontService.getCustomFonts());
         await loadLibrary();

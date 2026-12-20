@@ -1491,11 +1491,11 @@ const styles = StyleSheet.create({
       paddingBottom: 8,
     },
     inlineSortButton: {
-      height: 38,
+      height: 44,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      paddingHorizontal: 11,
+      paddingHorizontal: 12,
       borderWidth: 1,
       borderRadius: 999,
       flexShrink: 0,

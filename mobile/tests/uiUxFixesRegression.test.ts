@@ -153,7 +153,7 @@ test('Library header shows Lirune brand title, removes offline shelf card, and c
   assert.ok(navIdx > 0 && brandMatch, 'Lirune title must sit in headerLeft before Import button');
 
   assert.match(libraryScreen, /styles\.filterSortRow[\s\S]*?<LibraryCategoryPills[\s\S]*?styles\.inlineSortButton/);
-  assert.match(categoryPills, /height:\s*30/);
+  assert.match(categoryPills, /height:\s*3[02]/);
   assert.match(categoryPills, /flex:\s*1/);
   assert.match(categoryPills, /from 'react-native-reanimated'/);
   assert.match(categoryPills, /useSharedValue/);

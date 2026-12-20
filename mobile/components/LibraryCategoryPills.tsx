@@ -36,6 +36,7 @@ interface LibraryCategoryPillsProps {
 }
 
 const GLIDE_EASING = Easing.bezier(0.22, 1, 0.36, 1);
+const PILL_GAP = 6;
 
 export function LibraryCategoryPills({
   options,
@@ -62,7 +63,8 @@ export function LibraryCategoryPills({
 
   const activeId = optimisticId;
   const selectedIndex = Math.max(0, options.findIndex((opt) => opt.id === activeId));
-  const slotWidth = trackWidth > 0 && options.length > 0 ? trackWidth / options.length : 0;
+  const totalGapsWidth = PILL_GAP * Math.max(0, options.length - 1);
+  const slotWidth = trackWidth > 0 && options.length > 0 ? Math.max(0, (trackWidth - totalGapsWidth) / options.length) : 0;
 
   const translateX = useSharedValue(0);
   const glideScaleX = useSharedValue(1);
@@ -82,7 +84,7 @@ export function LibraryCategoryPills({
 
   useEffect(() => {
     if (slotWidth <= 0) return;
-    const targetX = selectedIndex * slotWidth;
+    const targetX = selectedIndex * (slotWidth + PILL_GAP);
 
     if (!hasPositionedRef.current || reducedMotion) {
       hasPositionedRef.current = true;
@@ -244,13 +246,15 @@ const styles = StyleSheet.create({
     width: '100%',
     borderRadius: 999,
     borderWidth: 1,
-    padding: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 5,
   },
   trackRow: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    height: 30,
+    gap: PILL_GAP,
+    height: 32,
   },
   activePillBg: {
     position: 'absolute',
@@ -261,14 +265,14 @@ const styles = StyleSheet.create({
   },
   pillButton: {
     flex: 1,
-    height: 30,
+    height: 32,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 10,
   },
   pillIcon: {
-    marginRight: 4,
+    marginRight: 5,
   },
   pillLabel: {
     fontSize: 12,
@@ -277,11 +281,11 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   countBadge: {
-    marginLeft: 4,
-    paddingHorizontal: 5,
+    marginLeft: 5,
+    paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 8,
-    minWidth: 16,
+    minWidth: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },

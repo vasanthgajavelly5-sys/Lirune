@@ -594,12 +594,28 @@ const App = (() => {
     // Copy text button
     const copyBtn = document.getElementById('sel-copy');
     if (copyBtn) {
-      copyBtn.addEventListener('click', () => {
+      copyBtn.addEventListener('click', async () => {
         const sel = EpubLoader.getActiveSelection();
-        if (sel && sel.text) {
-          navigator.clipboard.writeText(sel.text).then(() => {
-            Utils.toast('Copied to clipboard', 'info');
-          });
+        if (!sel || !sel.text) return;
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(sel.text);
+          } else {
+            const desktop = window.liruneDesktop || window.noveraDesktop;
+            const res = await desktop?.writeClipboardText?.(sel.text);
+            if (!res?.success) throw new Error(res?.error || 'Clipboard unavailable');
+          }
+          Utils.toast('Copied to clipboard', 'info');
+        } catch (_err) {
+          try {
+            const desktop = window.liruneDesktop || window.noveraDesktop;
+            const res = await desktop?.writeClipboardText?.(sel.text);
+            if (res?.success) {
+              Utils.toast('Copied to clipboard', 'info');
+              return;
+            }
+          } catch (_fallbackErr) { /* handled below */ }
+          Utils.toast('Could not copy to clipboard', 'error');
         }
       });
     }

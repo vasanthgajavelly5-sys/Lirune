@@ -537,11 +537,13 @@ const RENDER_BATCH_SIZE = 50;
     card.setAttribute('role', 'listitem');
     card.setAttribute('tabindex', '0');
 
-    const pct = book.progressPercent || 0;
+    const pct = Math.max(0, Math.min(100, Math.round(Number(book.progressPercent ?? book.progress) || 0)));
     const unavailable = book.availability === 'unavailable';
     const formatLabel = BookFormat.describe(book.format || 'epub');
-    const chapterText = Number.isFinite(Number(book.chapterCount))
-      ? `${book.chapterCount} ${book.format === 'cbz' || book.format === 'pdf' ? (book.chapterCount === 1 ? 'page' : 'pages') : (book.chapterCount === 1 ? 'chapter' : 'chapters')}`
+    const numericChapterCount = Number(book.chapterCount);
+    const hasChapterCount = Number.isFinite(numericChapterCount);
+    const chapterText = hasChapterCount
+      ? `${Math.max(0, Math.round(numericChapterCount))} ${book.format === 'cbz' || book.format === 'pdf' ? (numericChapterCount === 1 ? 'page' : 'pages') : (numericChapterCount === 1 ? 'chapter' : 'chapters')}`
       : (book.format === 'epub' ? 'Chapters' : 'Pages');
 
     const safeCoverUrl = Utils.sanitizeCoverUrl ? Utils.sanitizeCoverUrl(book.coverDataUrl) : null;
@@ -576,7 +578,7 @@ const RENDER_BATCH_SIZE = 50;
           <span class="card-progress-pct">${pct > 0 ? `${pct}%` : 'Unread'}</span>
         </div>
       </div>
-      <div class="card-chapter-count ${Number.isFinite(Number(book.chapterCount)) ? '' : 'is-loading'}">${chapterText}</div>
+      <div class="card-chapter-count ${hasChapterCount ? '' : 'is-loading'}">${chapterText}</div>
       <div class="card-actions">
         <button class="card-fav-btn ${book.favorite ? 'is-fav' : ''}" type="button" aria-label="${book.favorite ? 'Remove from favorites' : 'Add to favorites'}" title="${book.favorite ? 'Remove from favorites' : 'Add to favorites'}">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="${book.favorite ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="M20.8 8.8c0 5.5-8.8 10.2-8.8 10.2S3.2 14.3 3.2 8.8A4.6 4.6 0 0 1 12 6.1a4.6 4.6 0 0 1 8.8 2.7Z"/></svg>

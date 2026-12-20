@@ -435,16 +435,51 @@ function getWindowStatePath() {
   return path.join(app.getPath('userData'), 'window-state.json');
 }
 
+function normalizeWindowState(state, displays) {
+  const defaults = { width: 1280, height: 850, isMaximized: false };
+  if (!state || typeof state !== 'object') return defaults;
+  const width = Math.max(960, Number(state.width) || 1280);
+  const height = Math.max(640, Number(state.height) || 850);
+  const isMaximized = Boolean(state.isMaximized);
+  const hasPos = Number.isFinite(state.x) && Number.isFinite(state.y);
+  if (!hasPos) {
+    return { width, height, isMaximized };
+  }
+  const displayList = Array.isArray(displays) ? displays : [];
+  if (displayList.length > 0) {
+    const winLeft = state.x;
+    const winTop = state.y;
+    const winRight = winLeft + width;
+    const winBottom = winTop + height;
+    const onScreen = displayList.some((d) => {
+      const area = d?.workArea || d?.bounds;
+      if (!area) return false;
+      const overlapX = Math.min(winRight, area.x + area.width) - Math.max(winLeft, area.x);
+      const overlapY = Math.min(winBottom, area.y + area.height) - Math.max(winTop, area.y);
+      return overlapX >= 100 && overlapY >= 50;
+    });
+    if (!onScreen) {
+      return { ...defaults };
+    }
+  }
+  return { x: state.x, y: state.y, width, height, isMaximized };
+}
+
 function loadWindowState() {
+  let raw = null;
   try {
     const file = getWindowStatePath();
     if (fs.existsSync(file)) {
-      return JSON.parse(fs.readFileSync(file, 'utf-8'));
+      raw = JSON.parse(fs.readFileSync(file, 'utf-8'));
     }
   } catch (e) {
     console.warn('Could not load window state:', e.message);
   }
-  return { width: 1280, height: 850, isMaximized: false };
+  let displays = [];
+  try {
+    displays = typeof electron.screen?.getAllDisplays === 'function' ? electron.screen.getAllDisplays() : [];
+  } catch (_) { }
+  return normalizeWindowState(raw, displays);
 }
 
 function saveWindowState(win) {
@@ -876,7 +911,7 @@ async function validateBookBuffer(buffer, extension = '') {
   if (['mobi', 'azw', 'azw3'].includes(ext)) {
     if (buffer.length < 68) throw new Error('Not a valid Kindle/MOBI file: header too short');
     const name = buffer.slice(60, 68).toString('latin1');
-    const isPalm = name === 'BOOKMOBI' || name.startsWith('TEXt') || (buffer[0] === 0x00 && buffer[1] === 0x00 && buffer[2] === 0x00 && buffer[3] === 0x60);
+    const isPalm = name === 'BOOKMOBI' || name === 'TEXtREAd';
     if (!isPalm) throw new Error('Not a valid Kindle/MOBI document');
     return true;
   }
@@ -890,8 +925,13 @@ async function validateBookBuffer(buffer, extension = '') {
     if (buffer.length < 128) throw new Error('Not a valid Word (.doc) document: file too small');
     const isOle = buffer.length >= 8 && buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0 &&
       buffer[4] === 0xa1 && buffer[5] === 0xb1 && buffer[6] === 0x1a && buffer[7] === 0xe1;
-    const isWordBinary = buffer.length >= 2 && ((buffer[0] === 0xdb && buffer[1] === 0xa5) || (buffer[0] === 0x00 && buffer[1] === 0x05));
-    if (!isOle && !isWordBinary && buffer.length < 512) throw new Error('Not a valid Word (.doc) document');
+    const isWordBinary = buffer.length >= 2 && (
+      (buffer[0] === 0xdb && buffer[1] === 0xa5) ||
+      (buffer[0] === 0xdc && buffer[1] === 0xa5) ||
+      (buffer[0] === 0xfe && buffer[1] === 0x37) ||
+      (buffer[0] === 0x00 && buffer[1] === 0x05)
+    );
+    if (!isOle && !isWordBinary) throw new Error('Not a valid Word (.doc) document');
     return true;
   }
   if (ext === 'chm') {
@@ -1544,6 +1584,7 @@ async function inspectManagedArchiveFile(managedPath, ext) {
 registerHandle('archive:import-managed', async (event, { filePath, fileName, buffer } = {}) => {
   requireTrustedSender(event);
   let tempStaging = null;
+  let tempManagedCopy = null;
   try {
     const resolvedInput = filePath ? path.resolve(filePath) : null;
     const rawName = resolvedInput ? path.basename(resolvedInput) : path.basename(String(fileName || 'archive.zip'));
@@ -1563,14 +1604,18 @@ registerHandle('archive:import-managed', async (event, { filePath, fileName, buf
       const stat = fs.statSync(resolvedInput);
       size = stat.size;
       if (size === 0) throw new Error('Archive file is empty.');
-      if (size > 2 * 1024 * 1024 * 1024) throw new Error('Archive exceeds 2 GB maximum file size.');
+      if (size > MAX_BOOK_FILE_SIZE) {
+        throw new Error(`Archive exceeds maximum supported size (${MAX_BOOK_FILE_SIZE / 1024 / 1024}MB).`);
+      }
       fingerprint = await streamFileFingerprint(resolvedInput);
       sourceForCopy = resolvedInput;
     } else if (buffer) {
       const buf = Buffer.from(buffer);
       size = buf.length;
       if (size === 0) throw new Error('Archive buffer is empty.');
-      if (size > MAX_BOOK_FILE_SIZE) throw new Error('Archive exceeds maximum supported size.');
+      if (size > MAX_BOOK_FILE_SIZE) {
+        throw new Error(`Archive exceeds maximum supported size (${MAX_BOOK_FILE_SIZE / 1024 / 1024}MB).`);
+      }
       fingerprint = fingerprintBuffer(buf);
       tempStaging = path.join(getArchiveTempDir(), `stage_${Date.now()}_${fingerprint.slice(0, 8)}.${ext}`);
       fs.writeFileSync(tempStaging, buf);
@@ -1582,7 +1627,10 @@ registerHandle('archive:import-managed', async (event, { filePath, fileName, buf
     const storageId = `${fingerprint}.${ext}`;
     const managedPath = getManagedArchivePath(storageId);
     if (!fs.existsSync(managedPath)) {
-      fs.copyFileSync(sourceForCopy, managedPath);
+      tempManagedCopy = `${managedPath}.${process.pid}.${Date.now()}.tmp`;
+      fs.copyFileSync(sourceForCopy, tempManagedCopy);
+      fs.renameSync(tempManagedCopy, managedPath);
+      tempManagedCopy = null;
     }
 
     let summary;
@@ -1622,6 +1670,7 @@ registerHandle('archive:import-managed', async (event, { filePath, fileName, buf
   } catch (err) {
     return { success: false, error: err?.message || 'Failed to import archive.' };
   } finally {
+    if (tempManagedCopy) safeRemovePath(tempManagedCopy);
     if (tempStaging) safeRemovePath(tempStaging);
   }
 });
@@ -1863,11 +1912,91 @@ async function parseDesktopDictionaryPack(fileName, bytes) {
   return { id: `dict_${Date.now()}`, name: bookName.slice(0, 80), entryCount: count, entries };
 }
 
-registerHandle('dictionary:lookup', async (event, rawWord) => {
+const MAX_CLIPBOARD_TEXT_LENGTH = 262144;
+
+registerHandle('clipboard:write-text', (event, rawText) => {
   requireTrustedSender(event);
+  if (typeof rawText !== 'string' || !rawText || rawText.length > MAX_CLIPBOARD_TEXT_LENGTH) {
+    return { success: false, error: 'Invalid clipboard text' };
+  }
+  if (typeof electron.clipboard?.writeText !== 'function') {
+    return { success: false, error: 'Clipboard service unavailable' };
+  }
+  electron.clipboard.writeText(rawText);
+  return { success: true };
+});
+
+const MIN_DICT_STEM_LEN = 3;
+
+function buildDictionaryCandidates(word) {
+  const candidates = [];
+  const push = (stem, label) => {
+    if (stem && stem.length >= MIN_DICT_STEM_LEN) {
+      candidates.push({ stem, label });
+    }
+  };
+  if (word.endsWith('ies')) {
+    push(`${word.slice(0, -3)}y`, 'Plural');
+  }
+  if (word.endsWith('es')) {
+    push(word.slice(0, -2), 'Plural');
+  }
+  if (word.endsWith('s') && !(word.endsWith('ss') || word.endsWith('is') || word.endsWith('us'))) {
+    push(word.slice(0, -1), 'Plural');
+  }
+  if (word.endsWith('ied')) {
+    push(`${word.slice(0, -3)}y`, 'Past tense');
+  }
+  const doubledEd = /^(.+?)([bcdfghjklmnpqrstvwxyz])\2ed$/.exec(word);
+  if (doubledEd) {
+    push(`${doubledEd[1]}${doubledEd[2]}`, 'Past tense');
+  }
+  if (word.endsWith('ed')) {
+    push(word.slice(0, -2), 'Past tense');
+  }
+  if (word.endsWith('d')) {
+    push(word.slice(0, -1), 'Past tense');
+  }
+  const doubledIng = /^(.+?)([bcdfghjklmnpqrstvwxyz])\2ing$/.exec(word);
+  if (doubledIng) {
+    push(`${doubledIng[1]}${doubledIng[2]}`, 'Present participle');
+  }
+  if (word.endsWith('ing')) {
+    push(word.slice(0, -3), 'Present participle');
+    push(`${word.slice(0, -3)}e`, 'Present participle');
+  }
+  return candidates;
+}
+
+function lookupDictionaryWord(rawWord, findRaw) {
   if (typeof rawWord !== 'string' || rawWord.length > 120) return null;
   const word = normalizeDictKey(rawWord);
   if (!word || !/^[\p{L}\p{M}0-9][\p{L}\p{M}0-9'-]*$/u.test(word)) return null;
+
+  let entry = findRaw(word);
+  let matchedRule = '';
+  if (!entry) {
+    for (const { stem, label } of buildDictionaryCandidates(word)) {
+      const candidate = findRaw(stem);
+      if (candidate && typeof candidate.definition === 'string') {
+        entry = candidate;
+        matchedRule = label;
+        break;
+      }
+    }
+  }
+  if (!entry || typeof entry.definition !== 'string') return null;
+  return {
+    word: matchedRule ? word : (typeof entry.word === 'string' ? entry.word : word),
+    partOfSpeech: typeof entry.partOfSpeech === 'string' ? entry.partOfSpeech : '',
+    definition: matchedRule ? `(${matchedRule}) ${entry.definition}` : entry.definition,
+    matchedRule: matchedRule || 'Exact',
+    synonyms: Array.isArray(entry.synonyms) ? entry.synonyms.filter((value) => typeof value === 'string').slice(0, 12) : [],
+  };
+}
+
+registerHandle('dictionary:lookup', async (event, rawWord) => {
+  requireTrustedSender(event);
   dictionaryPromise ||= fs.promises.readFile(path.join(__dirname, 'assets', 'dictionary.json'), 'utf8')
     .then((contents) => JSON.parse(contents));
   const [dictionary, userPacks] = await Promise.all([dictionaryPromise, loadUserDictionaries()]);
@@ -1877,18 +2006,7 @@ registerHandle('dictionary:lookup', async (event, rawWord) => {
     }
     return dictionary[key];
   };
-  let entry = findRaw(word);
-  let prefix = '';
-  if (!entry && word.endsWith('s')) { entry = findRaw(word.slice(0, -1)); prefix = '(Plural) '; }
-  if (!entry && word.endsWith('ed')) { entry = findRaw(word.slice(0, -2)); prefix = '(Past tense) '; }
-  if (!entry && word.endsWith('ing')) { entry = findRaw(word.slice(0, -3)); prefix = '(Present participle) '; }
-  if (!entry || typeof entry.definition !== 'string') return null;
-  return {
-    word: prefix ? word : (typeof entry.word === 'string' ? entry.word : word),
-    partOfSpeech: typeof entry.partOfSpeech === 'string' ? entry.partOfSpeech : '',
-    definition: prefix ? `${prefix}${entry.definition}` : entry.definition,
-    synonyms: Array.isArray(entry.synonyms) ? entry.synonyms.filter((value) => typeof value === 'string').slice(0, 12) : [],
-  };
+  return lookupDictionaryWord(rawWord, findRaw);
 });
 
 registerHandle('dictionary:list-packs', async (event) => {
@@ -2433,6 +2551,9 @@ if (typeof module !== 'undefined' && module.exports) {
     },
     authorizeSignedPdfSave,
     ensureWindowsRegistryAssociation,
+    normalizeWindowState,
+    lookupDictionaryWord,
+    buildDictionaryCandidates,
     MAX_AUTHORIZED_PATHS,
     isTrustedSender,
     SUPPORTED_EXTENSIONS,

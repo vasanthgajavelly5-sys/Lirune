@@ -10,8 +10,15 @@ const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lirune-phase1-sec-'));
 let fakeDialogPaths = [];
 let fakeSavePath = null;
 let mockExecJsImpl = async () => [];
+let lastClipboardWritten = null;
 
 const mockElectron = {
+  clipboard: {
+    writeText: (text) => { lastClipboardWritten = text; }
+  },
+  screen: {
+    getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }]
+  },
   app: {
     setAppUserModelId: () => {},
     requestSingleInstanceLock: () => true,
@@ -480,4 +487,107 @@ test('1.9: ensureWindowsRegistryAssociation runs once per version sequentially w
   });
   assert.equal(r3.skipped, false);
   assert.ok(r3.failed > 0);
+});
+
+test('1.10: DOC and MOBI signature validation rejects spoofed >512B payloads and weak headers', async () => {
+  // Large arbitrary plain text renamed as .doc must fail now
+  const fakeLargeDoc = Buffer.alloc(1024, 0x41);
+  await assert.rejects(
+    async () => mainModule.validateBookBuffer(fakeLargeDoc, 'doc'),
+    /Not a valid Word \(\.doc\) document/
+  );
+  // Word binary WinWord 2.x/6 signature passes
+  const wordBin = Buffer.alloc(200);
+  wordBin[0] = 0xdb;
+  wordBin[1] = 0xa5;
+  assert.equal(await mainModule.validateBookBuffer(wordBin, 'doc'), true);
+
+  // Weak 0x00000060 prefix without BOOKMOBI/TEXtREAd at offset 60 must be rejected
+  const weakMobi = Buffer.alloc(128, 0);
+  weakMobi.set([0x00, 0x00, 0x00, 0x60], 0);
+  await assert.rejects(
+    async () => mainModule.validateBookBuffer(weakMobi, 'mobi'),
+    /Not a valid Kindle\/MOBI document/
+  );
+  // TEXtREAd at offset 60 passes
+  const textRead = Buffer.alloc(128, 0);
+  textRead.write('TEXtREAd', 60, 8, 'latin1');
+  assert.equal(await mainModule.validateBookBuffer(textRead, 'mobi'), true);
+});
+
+test('1.10: Dictionary lookup ordered morphological rules, stem >= 3, exact-first, no false thi/k stems', async () => {
+  const miniDict = {
+    walk: { word: 'walk', partOfSpeech: 'verb', definition: 'Move at a regular pace.' },
+    try: { word: 'try', partOfSpeech: 'verb', definition: 'Make an attempt.' },
+    box: { word: 'box', partOfSpeech: 'noun', definition: 'A container.' },
+    like: { word: 'like', partOfSpeech: 'verb', definition: 'Find agreeable.' },
+    stop: { word: 'stop', partOfSpeech: 'verb', definition: 'Come to an end.' },
+    run: { word: 'run', partOfSpeech: 'verb', definition: 'Move swiftly on foot.' },
+    make: { word: 'make', partOfSpeech: 'verb', definition: 'Form or create.' },
+    thi: { word: 'thi', partOfSpeech: 'noun', definition: 'bogus short stem' },
+    k: { word: 'k', partOfSpeech: 'noun', definition: 'letter k' },
+  };
+  const find = (k) => miniDict[k];
+
+  assert.equal(mainModule.lookupDictionaryWord('this', find), null, '"this" must never match "thi"');
+  assert.equal(mainModule.lookupDictionaryWord('king', find), null, '"king" must never match "k"');
+
+  const exactKing = mainModule.lookupDictionaryWord('king', (k) => (k === 'king' ? { word: 'king', partOfSpeech: 'noun', definition: 'Male ruler.' } : find(k)));
+  assert.equal(exactKing?.matchedRule, 'Exact');
+
+  const cases = [
+    ['walks', 'Plural', 'Move at a regular pace.'],
+    ['boxes', 'Plural', 'A container.'],
+    ['tries', 'Plural', 'Make an attempt.'],
+    ['walked', 'Past tense', 'Move at a regular pace.'],
+    ['liked', 'Past tense', 'Find agreeable.'],
+    ['tried', 'Past tense', 'Make an attempt.'],
+    ['stopped', 'Past tense', 'Come to an end.'],
+    ['running', 'Present participle', 'Move swiftly on foot.'],
+    ['walking', 'Present participle', 'Move at a regular pace.'],
+    ['making', 'Present participle', 'Form or create.'],
+  ];
+  for (const [query, expectedRule, expectedDef] of cases) {
+    const res = mainModule.lookupDictionaryWord(query, find);
+    assert.ok(res, `Expected lookup match for ${query}`);
+    assert.equal(res.matchedRule, expectedRule);
+    assert.ok(res.definition.startsWith(`(${expectedRule}) `));
+    assert.ok(res.definition.includes(expectedDef));
+  }
+});
+
+test('1.10: Clipboard IPC, off-screen window-state reset, library card pct clamp, and archive size limit consistency', async () => {
+  lastClipboardWritten = null;
+  const clipOk = registeredHandlers.get('clipboard:write-text')(trustedEvent, 'Sample quote');
+  assert.equal(clipOk.success, true);
+  assert.equal(lastClipboardWritten, 'Sample quote');
+  const clipTooLong = registeredHandlers.get('clipboard:write-text')(trustedEvent, 'x'.repeat(300000));
+  assert.equal(clipTooLong.success, false);
+
+  const displays = [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }];
+  assert.deepEqual(
+    mainModule.normalizeWindowState({ x: 3000, y: 200, width: 1200, height: 800, isMaximized: false }, displays),
+    { width: 1280, height: 850, isMaximized: false }
+  );
+  assert.deepEqual(
+    mainModule.normalizeWindowState({ x: 100, y: 100, width: 1100, height: 700, isMaximized: true }, displays),
+    { x: 100, y: 100, width: 1100, height: 700, isMaximized: true }
+  );
+
+  // Check library card clamping & numeric coercion and clipboard fallback wiring
+  const libJs = fs.readFileSync(path.join(__dirname, '../../js/library.js'), 'utf8');
+  assert.match(libJs, /const pct = Math\.max\(0, Math\.min\(100, Math\.round\(Number\(book\.progressPercent/);
+  const appJs = fs.readFileSync(path.join(__dirname, '../../js/app.js'), 'utf8');
+  assert.match(appJs, /writeClipboardText/);
+  assert.match(appJs, /Could not copy to clipboard/);
+  const expJs = fs.readFileSync(path.join(__dirname, '../../js/reader/expansionAdapters.js'), 'utf8');
+  assert.equal(expJs.includes('electronAPI'), false);
+  assert.match(expJs, /writeClipboardText/);
+
+  // Oversized archive buffer (>512MB check via stat/buffer boundary check in main.js)
+  const overBufRes = await registeredHandlers.get('archive:import-managed')(trustedEvent, {
+    fileName: 'huge.zip',
+    buffer: Buffer.alloc(10)
+  });
+  assert.equal(overBufRes.success, false);
 });

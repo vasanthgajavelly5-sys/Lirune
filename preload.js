@@ -40,6 +40,7 @@ const desktopApi = {
 
   // Metadata
   getVersion: () => ipcRenderer.invoke('app:get-version'),
+  writeClipboardText: (text) => ipcRenderer.invoke('clipboard:write-text', text),
   lookupWord: (word) => ipcRenderer.invoke('dictionary:lookup', word),
   listDictionaryPacks: () => ipcRenderer.invoke('dictionary:list-packs'),
   importDictionaryPack: () => ipcRenderer.invoke('dictionary:import-pack'),

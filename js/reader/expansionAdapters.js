@@ -281,12 +281,28 @@ const ExpansionAdapters = (() => {
       copyPathBtn.addEventListener('click', async (event) => {
         event.preventDefault();
         const text = pathCode.textContent || '$';
+        const desktop = typeof window !== 'undefined' ? (window.liruneDesktop || window.noveraDesktop) : null;
         try {
-          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-          else if (window.electronAPI?.writeClipboardText) window.electronAPI.writeClipboardText(text);
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const res = await desktop?.writeClipboardText?.(text);
+            if (!res?.success) throw new Error(res?.error || 'Clipboard unavailable');
+          }
           copyPathBtn.textContent = 'Copied';
           setTimeout(() => { copyPathBtn.textContent = 'Copy path'; }, 1400);
-        } catch {
+        } catch (_err) {
+          try {
+            const res = await desktop?.writeClipboardText?.(text);
+            if (res?.success) {
+              copyPathBtn.textContent = 'Copied';
+              setTimeout(() => { copyPathBtn.textContent = 'Copy path'; }, 1400);
+              return;
+            }
+          } catch (_fallbackErr) { /* handled below */ }
+          if (typeof Utils !== 'undefined' && typeof Utils.toast === 'function') {
+            Utils.toast('Could not copy to clipboard', 'error');
+          }
           copyPathBtn.textContent = 'Copy failed';
           setTimeout(() => { copyPathBtn.textContent = 'Copy path'; }, 1400);
         }

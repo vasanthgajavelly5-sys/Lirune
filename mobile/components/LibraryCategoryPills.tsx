@@ -186,6 +186,14 @@ export function LibraryCategoryPills({
                     style={styles.pillIcon}
                   />
                 )}
+                {chip.id === 'finished' && (
+                  <Ionicons
+                    name={isSelected ? 'checkmark-done' : 'checkmark-done-outline'}
+                    size={12}
+                    color={isSelected ? colors.accentForeground : colors.textSecondary}
+                    style={styles.pillIcon}
+                  />
+                )}
                 <Text
                   style={[
                     styles.pillLabel,
@@ -230,7 +238,7 @@ const styles = StyleSheet.create({
   trackWrapper: {
     flex: 1,
     minWidth: 0,
-    maxWidth: 440,
+    maxWidth: 490,
   },
   trackShell: {
     width: '100%',

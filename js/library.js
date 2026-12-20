@@ -265,6 +265,58 @@ const Library = (() => {
     }
   }
 
+  function isBookFinished(book) {
+    if (!book) return false;
+    const progress = Number(book.progressPercent ?? book.progress) || 0;
+    return Boolean(book.finishedAt) || progress >= 100;
+  }
+
+  async function toggleBookFinished(bookId, nextFinished) {
+    const book = (await NoveraDB.getBook(bookId)) || allBooks.find(b => b.id === bookId);
+    if (!book) return null;
+    const prevSnapshot = {
+      progressPercent: Number(book.progressPercent) || 0,
+      finishedAt: book.finishedAt ?? null,
+      lastReadDate: book.lastReadDate ?? null,
+    };
+    const finished = typeof nextFinished === 'boolean' ? nextFinished : !isBookFinished(book);
+    const now = Date.now();
+    const patch = finished
+      ? { progressPercent: 100, finishedAt: now, lastReadDate: book.lastReadDate || now }
+      : { progressPercent: 0, finishedAt: null };
+    const updated = await NoveraDB.updateBookMetadata(book.id, patch);
+    if (updated) {
+      allBooks = allBooks.map(item => (item.id === book.id ? updated : item));
+      await loadAndRenderBooks();
+      if (activeContextBook?.id === book.id && !document.getElementById('book-details-modal')?.classList.contains('hidden')) {
+        openBookDetails(updated);
+      }
+      document.dispatchEvent(new CustomEvent('lirune:reading-stats-updated'));
+      Utils.toast(
+        finished ? `Marked "${book.title || 'book'}" as finished` : `Marked "${book.title || 'book'}" as unread`,
+        'success',
+        5000,
+        {
+          label: 'Undo',
+          onClick: () => {
+            void (async () => {
+              const reverted = await NoveraDB.updateBookMetadata(book.id, prevSnapshot);
+              if (reverted) {
+                allBooks = allBooks.map(item => (item.id === book.id ? reverted : item));
+              }
+              await loadAndRenderBooks();
+              if (activeContextBook?.id === book.id && reverted && !document.getElementById('book-details-modal')?.classList.contains('hidden')) {
+                openBookDetails(reverted);
+              }
+              document.dispatchEvent(new CustomEvent('lirune:reading-stats-updated'));
+            })();
+          },
+        }
+      );
+    }
+    return updated;
+  }
+
   function renderLibraryUI() {
     if (isLoading) return;
     refreshGreeting();
@@ -279,8 +331,10 @@ const Library = (() => {
     // Filter books by search query
     let filtered = allBooks.filter(book => {
       const progress = Number(book.progressPercent) || 0;
+      const finished = isBookFinished(book);
       if (currentCollection !== 'all' && !book.collectionIds?.includes(currentCollection)) return false;
-      if (currentFilter === 'reading' && (progress <= 0 || progress >= 100)) return false;
+      if (currentFilter === 'reading' && (finished || progress <= 0 || progress >= 100)) return false;
+      if (currentFilter === 'finished' && !finished) return false;
       if (currentFilter === 'favorites' && !book.favorite) return false;
       if (!searchQuery) return true;
       const q = searchQuery.toLowerCase();
@@ -374,12 +428,11 @@ const Library = (() => {
     if (!continueSection) return;
 
     const readBooks = allBooks.filter(b => {
-      const progress = Number(b.progressPercent ?? b.progress) || 0;
       const lastRead = Number(b.lastReadDate) || 0;
       return b.availability !== 'missing'
         && b.availability !== 'unavailable'
         && !b.isArchiveEntry
-        && progress < 100
+        && !isBookFinished(b)
         && lastRead > 0;
     });
     if (readBooks.length === 0) {
@@ -2759,6 +2812,7 @@ const RENDER_BATCH_SIZE = 50;
       collectionIds: Array.isArray(book.collectionIds) ? [...book.collectionIds] : [],
       dateAdded: book.dateAdded || null,
       lastReadDate: book.lastReadDate || null,
+      finishedAt: book.finishedAt || null,
       currentCfi: book.currentCfi || null,
       progressPercent: Number(book.progressPercent) || 0,
       currentChapter: book.currentChapter || '',
@@ -3093,6 +3147,7 @@ const RENDER_BATCH_SIZE = 50;
       collectionIds,
       dateAdded,
       lastReadDate,
+      finishedAt: Number.isFinite(Number(raw.finishedAt)) ? Number(raw.finishedAt) : null,
       currentCfi,
       progressPercent,
       currentChapter,
@@ -3464,6 +3519,18 @@ const RENDER_BATCH_SIZE = 50;
       openAddToCollectionModal();
     });
 
+    const ctxToggleRead = document.getElementById('ctx-toggle-read');
+    ctxToggleRead?.addEventListener('click', async () => {
+      if (!activeContextBook) return;
+      await toggleBookFinished(activeContextBook.id);
+    });
+
+    const detailsToggleReadBtn = document.getElementById('details-toggle-read-btn');
+    detailsToggleReadBtn?.addEventListener('click', async () => {
+      if (!activeContextBook) return;
+      await toggleBookFinished(activeContextBook.id);
+    });
+
     // Handle submenu item clicks
     const submenu = document.getElementById('ctx-collection-submenu');
     submenu?.addEventListener('click', async (event) => {
@@ -3627,6 +3694,10 @@ const RENDER_BATCH_SIZE = 50;
     const ctxMenu = document.getElementById('context-menu');
     if (!ctxMenu) return;
 
+    const toggleReadLabel = ctxMenu.querySelector('#ctx-toggle-read span');
+    if (toggleReadLabel) {
+      toggleReadLabel.textContent = isBookFinished(book) ? 'Mark as Unread' : 'Mark as Finished';
+    }
     ctxMenu.style.left = `${Math.min(window.innerWidth - 180, x)}px`;
     ctxMenu.style.top = `${Math.min(window.innerHeight - 150, y)}px`;
     ctxMenu.classList.remove('hidden');
@@ -3690,6 +3761,10 @@ const RENDER_BATCH_SIZE = 50;
     if (resetCoverBtn) resetCoverBtn.disabled = !book.coverDataUrl;
     const coverNameEl = document.getElementById('details-edit-cover-name');
     if (coverNameEl) coverNameEl.textContent = 'Keep current cover';
+    const detailsToggleReadBtn = document.getElementById('details-toggle-read-btn');
+    if (detailsToggleReadBtn) {
+      detailsToggleReadBtn.textContent = isBookFinished(book) ? 'Mark as Unread' : 'Mark as Finished';
+    }
     setBookDetailsEditing(false);
 
     modal.classList.remove('hidden');
@@ -3700,6 +3775,7 @@ const RENDER_BATCH_SIZE = 50;
     const editButton = document.getElementById('details-edit-btn');
     const cancelButton = document.getElementById('details-cancel-btn');
     const saveButton = document.getElementById('details-save-btn');
+    const toggleReadButton = document.getElementById('details-toggle-read-btn');
     const deleteButton = document.getElementById('details-delete-btn');
     const readButton = document.getElementById('details-read-btn');
     for (const id of ['details-book-title', 'details-book-author', 'details-book-desc', 'details-book-extras']) {
@@ -3709,6 +3785,7 @@ const RENDER_BATCH_SIZE = 50;
     editButton?.classList.toggle('hidden', editing);
     cancelButton?.classList.toggle('hidden', !editing);
     saveButton?.classList.toggle('hidden', !editing);
+    toggleReadButton?.classList.toggle('hidden', editing);
     deleteButton?.classList.toggle('hidden', editing);
     readButton?.classList.toggle('hidden', editing);
   }
@@ -4435,6 +4512,8 @@ a { color: inherit; text-decoration: underline; }
     importArchiveContainers,
     openVirtualArchiveFolder,
     deleteArchiveFolder,
+    isBookFinished,
+    toggleBookFinished,
     mergeMetadataRespectingOverrides: (existing, extracted) => {
       const helper = typeof MetadataOverrides !== 'undefined' ? MetadataOverrides : require('../shared/metadataOverrides.js');
       return helper.mergeExtractedMetadata(existing, extracted);

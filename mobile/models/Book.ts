@@ -385,6 +385,7 @@ export interface Book {
   collectionIds: string[];
   dateAdded: number; // Timestamp ms
   lastReadDate?: number; // Timestamp ms
+  finishedAt?: number; // Timestamp ms when marked finished
   availability: 'available' | 'missing';
   isDirectOpen?: boolean;
   isArchiveEntry?: boolean;
@@ -529,7 +530,7 @@ export interface SearchResult {
 export type ViewMode = 'grid' | 'list' | 'compact';
 export type SortCriterion = 'recent' | 'title' | 'author' | 'progress' | 'added' | 'format' | 'series';
 export type SortDirection = 'asc' | 'desc';
-export type FilterType = 'all' | 'reading' | 'favorites';
+export type FilterType = 'all' | 'reading' | 'favorites' | 'finished';
 
 export interface LibraryPreferences {
   viewMode: ViewMode;

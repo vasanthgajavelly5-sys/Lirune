@@ -8,6 +8,7 @@ import {
   Animated,
   Text,
   StyleSheet,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +22,8 @@ export interface LiruneToastProps {
   variant?: 'info' | 'success' | 'warning' | 'error';
   onDismiss?: () => void;
   duration?: number;
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 export function LiruneToast({
@@ -30,6 +33,8 @@ export function LiruneToast({
   variant = 'info',
   onDismiss,
   duration = 3000,
+  actionLabel,
+  onAction,
 }: LiruneToastProps) {
   const { colors } = useThemeContext();
   const [opacity] = useState(() => new Animated.Value(0));
@@ -83,7 +88,7 @@ export function LiruneToast({
 
   return (
     <Animated.View
-      pointerEvents="none"
+      pointerEvents={actionLabel && onAction ? 'auto' : 'none'}
       style={[
         styles.container,
         {
@@ -97,9 +102,23 @@ export function LiruneToast({
       <View style={styles.iconWrap}>
         <Ionicons name={icon} size={18} color={accentColor} />
       </View>
-      <Text style={[styles.text, { color: colors.text }]} numberOfLines={2}>
+      <Text style={[styles.text, { color: colors.text, flexShrink: 1 }]} numberOfLines={2}>
         {message}
       </Text>
+      {actionLabel && onAction ? (
+        <TouchableOpacity
+          onPress={() => {
+            onAction();
+            onDismiss?.();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
+          style={[styles.actionBtn, { borderColor: colors.borderSubtle }]}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Text style={[styles.actionText, { color: accentColor }]}>{actionLabel}</Text>
+        </TouchableOpacity>
+      ) : null}
     </Animated.View>
   );
 }
@@ -131,5 +150,16 @@ const styles = StyleSheet.create({
     ...Typography.labelMedium,
     fontWeight: '600',
     letterSpacing: 0.1,
+  },
+  actionBtn: {
+    marginLeft: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+  },
+  actionText: {
+    ...Typography.labelMedium,
+    fontWeight: '700',
   },
 });

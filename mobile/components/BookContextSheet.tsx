@@ -24,6 +24,7 @@ export interface BookContextSheetProps {
   onClose: () => void;
   onOpen: (book: Book) => void;
   onToggleFavorite: (book: Book) => void;
+  onToggleFinished?: (book: Book) => void;
   onAddToCollection: (book: Book) => void;
   onViewDetails: (book: Book) => void;
   onDelete: (book: Book) => void;
@@ -35,6 +36,7 @@ export function BookContextSheet({
   onClose,
   onOpen,
   onToggleFavorite,
+  onToggleFinished,
   onAddToCollection,
   onViewDetails,
   onDelete,
@@ -45,6 +47,8 @@ export function BookContextSheet({
   const insets = useSafeAreaInsets();
 
   if (!visible || !book) return null;
+
+  const isFinished = Boolean(book.finishedAt) || book.progress >= 100;
 
   const actions = [
     {
@@ -67,6 +71,20 @@ export function BookContextSheet({
         onToggleFavorite(book);
       },
     },
+    ...(onToggleFinished
+      ? [
+          {
+            id: 'toggleFinished',
+            label: isFinished ? 'Mark as Unread' : 'Mark as Finished',
+            icon: (isFinished ? 'refresh-outline' : 'checkmark-done-outline') as keyof typeof Ionicons.glyphMap,
+            color: isFinished ? colors.accent : colors.text,
+            onPress: () => {
+              onClose();
+              onToggleFinished(book);
+            },
+          },
+        ]
+      : []),
     {
       id: 'collection',
       label: 'Add to Collection',

@@ -325,6 +325,7 @@ export const BackupService = {
         collectionIds: Array.isArray(book.collectionIds) ? book.collectionIds : [],
         dateAdded: book.dateAdded || null,
         lastReadDate: book.lastReadDate || null,
+        finishedAt: Number.isFinite(Number(book.finishedAt ?? book.metadata?.finishedAt)) ? Number(book.finishedAt ?? book.metadata?.finishedAt) : null,
         currentCfi: book.currentCfi || null,
         progressPercent: Number(book.progressPercent ?? book.progress) || 0,
         currentChapter: book.currentChapter || '',
@@ -340,6 +341,7 @@ export const BackupService = {
           ...(Array.isArray(book.metadata?.tags) ? { tags: book.metadata.tags.filter((tag: unknown) => typeof tag === 'string').slice(0, 100) } : {}),
           ...(book.metadata?.isMetadataEdited === true ? { isMetadataEdited: true } : {}),
           ...(isRecord(book.metadata?.metadataOverrides) ? { metadataOverrides: book.metadata.metadataOverrides } : {}),
+          ...(Number.isFinite(Number(book.finishedAt ?? book.metadata?.finishedAt)) ? { finishedAt: Number(book.finishedAt ?? book.metadata?.finishedAt) } : {}),
         },
         availability: 'needs-file',
       }));
@@ -459,6 +461,9 @@ export const BackupService = {
           collectionIds: [],
           dateAdded: Number.isFinite(value.dateAdded) ? value.dateAdded : restoredAt,
           lastReadDate: Number.isFinite(value.lastReadDate) ? value.lastReadDate : undefined,
+          finishedAt: Number.isFinite(Number(value.finishedAt ?? (isRecord(value.metadata) ? value.metadata.finishedAt : undefined)))
+            ? Number(value.finishedAt ?? (isRecord(value.metadata) ? value.metadata.finishedAt : undefined))
+            : undefined,
           availability: 'missing',
           metadata: isRecord(value.metadata) ? value.metadata : undefined,
         };

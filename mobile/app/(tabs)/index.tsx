@@ -83,6 +83,8 @@ export default function LibraryScreen() {
     deleteBook,
     updateBook,
     toggleFavorite,
+    toggleFinished,
+    restoreFinishedSnapshot,
     setViewMode,
     setFilter,
     setSortCriterion,
@@ -113,6 +115,7 @@ export default function LibraryScreen() {
   const [isWelcomeGuideVisible, setIsWelcomeGuideVisible] = useState(false);
   const [isPermissionModalVisible, setIsPermissionModalVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<{ label: string; onPress: () => void } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSortSheetVisible, setIsSortSheetVisible] = useState(false);
   const [activeArchive, setActiveArchive] = useState<ArchiveContainer | null>(null);
@@ -152,13 +155,16 @@ export default function LibraryScreen() {
       result = result.filter((b) => b.collectionIds.includes(selectedCollectionId));
     }
 
-    // 2. Status filter — ONLY All, Reading, Favorites
+    // 2. Status filter — All, Reading, Favorites, Finished
     switch (filter) {
       case 'favorites':
         result = result.filter((b) => b.isFavorite);
         break;
       case 'reading':
-        result = result.filter((b) => b.progress > 0 && b.progress < 100);
+        result = result.filter((b) => !b.finishedAt && b.progress > 0 && b.progress < 100);
+        break;
+      case 'finished':
+        result = result.filter((b) => Boolean(b.finishedAt) || b.progress >= 100);
         break;
       case 'all':
       default:
@@ -265,10 +271,37 @@ export default function LibraryScreen() {
 
     const handleToggleFavorite = useCallback(async (book: Book) => {
       await toggleFavorite(book.id);
+      setToastAction(null);
       setToastMessage(
         book.isFavorite ? 'Removed from favorites' : 'Added to favorites'
       );
     }, [toggleFavorite]);
+
+    const handleToggleFinished = useCallback(async (book: Book) => {
+      const outcome = await toggleFinished(book.id);
+      if (!outcome) return;
+      setSelectedBook((prev) => (prev?.id === book.id ? outcome.updated : prev));
+      const markedFinished = Boolean(outcome.updated.finishedAt) || outcome.updated.progress >= 100;
+      setToastAction({
+        label: 'Undo',
+        onPress: () => {
+          void restoreFinishedSnapshot(book.id, {
+            progress: outcome.previousProgress,
+            finishedAt: outcome.previousFinishedAt,
+            lastReadDate: outcome.previousLastReadDate,
+          }).then((reverted) => {
+            if (reverted) {
+              setSelectedBook((prev) => (prev?.id === book.id ? reverted : prev));
+            }
+          });
+        },
+      });
+      setToastMessage(
+        markedFinished
+          ? `Marked "${book.title}" as finished`
+          : `Marked "${book.title}" as unread`
+      );
+    }, [toggleFinished, restoreFinishedSnapshot]);
 
     const handleSaveBookMetadata = useCallback(async (updatedBook: Book) => {
       try {
@@ -420,7 +453,11 @@ export default function LibraryScreen() {
     const activeSortLabel = LIBRARY_SORT_OPTIONS.find((option) => option.id === sortCriterion)?.label || 'Recently read';
 
     const readingCount = useMemo(
-      () => books.filter((b) => b.progress > 0 && b.progress < 100).length,
+      () => books.filter((b) => !b.finishedAt && b.progress > 0 && b.progress < 100).length,
+      [books]
+    );
+    const finishedCount = useMemo(
+      () => books.filter((b) => Boolean(b.finishedAt) || b.progress >= 100).length,
       [books]
     );
     const continueBooks = useMemo(
@@ -429,6 +466,7 @@ export default function LibraryScreen() {
           book.availability === 'available'
           && !book.isArchiveEntry
           && Number(book.lastReadDate) > 0
+          && !book.finishedAt
           && book.progress < 100
         )
         .sort((a, b) => (b.lastReadDate || 0) - (a.lastReadDate || 0))
@@ -447,6 +485,7 @@ export default function LibraryScreen() {
       { id: 'all', label: 'All', count: books.length },
       { id: 'reading', label: 'Reading', count: readingCount },
       { id: 'favorites', label: 'Favorites', count: favoritesCount },
+      { id: 'finished', label: 'Finished', count: finishedCount },
     ];
 
     return (
@@ -891,6 +930,7 @@ export default function LibraryScreen() {
           onClose={() => setIsContextSheetVisible(false)}
           onOpen={(b) => handleOpenBook(b)}
           onToggleFavorite={(b) => handleToggleFavorite(b)}
+          onToggleFinished={(b) => handleToggleFinished(b)}
           onAddToCollection={(b) => {
             setSelectedBook(b);
             setIsCollectionModalVisible(true);
@@ -909,6 +949,7 @@ export default function LibraryScreen() {
           onClose={() => setIsDetailsModalVisible(false)}
           onRead={(b) => handleOpenBook(b)}
           onToggleFavorite={(b) => handleToggleFavorite(b)}
+          onToggleFinished={(b) => handleToggleFinished(b)}
           onDelete={(b) => setBookToDelete(b)}
           onSaveMetadata={handleSaveBookMetadata}
           onChangeCover={handleChangeBookCover}
@@ -981,7 +1022,13 @@ export default function LibraryScreen() {
         <LiruneToast
           visible={!!toastMessage}
           message={toastMessage || ''}
-          onDismiss={() => setToastMessage(null)}
+          actionLabel={toastAction?.label}
+          onAction={toastAction?.onPress}
+          duration={toastAction ? 5000 : 3000}
+          onDismiss={() => {
+            setToastMessage(null);
+            setToastAction(null);
+          }}
         />
 
         {/* Import Queue Floating Pill */}

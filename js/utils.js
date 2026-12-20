@@ -138,7 +138,7 @@ const Utils = {
   },
 
   // Toast Notification System
-  toast: (message, type = 'info', duration = 3200) => {
+  toast: (message, type = 'info', duration = 3200, action = null) => {
     const container = document.getElementById('toast-container');
     if (!container) return;
 
@@ -159,15 +159,28 @@ const Utils = {
       <div class="toast-msg">${Utils.escapeHTML(message)}</div>
     `;
 
-    container.appendChild(toast);
-
-    // Auto remove
-    setTimeout(() => {
+    const dismiss = () => {
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(-10px)';
       toast.style.transition = 'all 0.3s ease';
       setTimeout(() => toast.remove(), 300);
-    }, duration);
+    };
+
+    if (action && typeof action.label === 'string' && typeof action.onClick === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action-btn';
+      btn.textContent = action.label;
+      btn.addEventListener('click', () => {
+        try { action.onClick(); } finally { dismiss(); }
+      });
+      toast.appendChild(btn);
+    }
+
+    container.appendChild(toast);
+
+    // Auto remove
+    setTimeout(dismiss, duration);
   },
 
   // Custom Glass Dropdown enhancement for HTML select elements

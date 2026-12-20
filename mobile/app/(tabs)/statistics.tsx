@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
+import type { Book } from '@/models/Book';
 import { useLibraryStore } from '@/state/libraryStore';
 import { getBookRepository } from '@/repositories';
 import { useThemeContext } from '@/theme/ThemeContext';
@@ -64,9 +65,15 @@ export default function StatisticsScreen() {
   const todayWords = dailyProgress[todayKey]?.words || 0;
   const weeklyPages = recentDays.reduce((sum, day) => sum + (dailyProgress[day.key]?.pages || 0), 0);
   const currentYear = new Date().getFullYear();
-  const finishedBooks = books.filter((book) => book.progress >= 100).length;
+  const isFinished = (book: Book) => Boolean(book.finishedAt) || book.progress >= 100;
+  const finishTs = (book: Book) => book.finishedAt || book.lastReadDate;
+  const finishedBooks = books.filter(isFinished).length;
   const finishedThisYear = books.filter(
-    (book) => book.progress >= 100 && book.lastReadDate && new Date(book.lastReadDate).getFullYear() === currentYear
+    (book) => {
+      if (!isFinished(book)) return false;
+      const ts = finishTs(book);
+      return Boolean(ts && new Date(ts).getFullYear() === currentYear);
+    }
   ).length;
 
   return (

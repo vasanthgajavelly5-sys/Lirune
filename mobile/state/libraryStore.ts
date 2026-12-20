@@ -45,6 +45,16 @@ interface LibraryState {
   deleteArchive: (archiveId: string) => Promise<void>;
   deleteBook: (bookId: string) => Promise<void>;
   toggleFavorite: (bookId: string) => Promise<void>;
+  toggleFinished: (bookId: string, nextFinished?: boolean) => Promise<{
+    updated: Book;
+    previousProgress: number;
+    previousFinishedAt?: number;
+    previousLastReadDate?: number;
+  } | null>;
+  restoreFinishedSnapshot: (
+    bookId: string,
+    snapshot: { progress: number; finishedAt?: number; lastReadDate?: number }
+  ) => Promise<Book | null>;
   createCollection: (name: string, color?: string) => Promise<Collection>;
   deleteCollection: (collectionId: string) => Promise<void>;
   addBookToCollection: (bookId: string, collectionId: string) => Promise<void>;
@@ -238,6 +248,77 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     } catch (err) {
       logger.error(TAG, `Failed to update favorite status for ${bookId}`, err);
     }
+  },
+
+  toggleFinished: async (bookId: string, nextFinished?: boolean) => {
+    const repo = getBookRepository();
+    const book = get().books.find((b) => b.id === bookId);
+    if (!book) return null;
+
+    const wasFinished = Boolean(book.finishedAt) || book.progress >= 100;
+    const finished = typeof nextFinished === 'boolean' ? nextFinished : !wasFinished;
+    const now = Date.now();
+    const previousProgress = book.progress;
+    const previousFinishedAt = book.finishedAt;
+    const previousLastReadDate = book.lastReadDate;
+
+    const nextMeta = { ...(book.metadata || {}) } as Record<string, unknown>;
+    if (finished) {
+      nextMeta.finishedAt = now;
+    } else {
+      delete nextMeta.finishedAt;
+    }
+
+    const updated: Book = {
+      ...book,
+      progress: finished ? 100 : 0,
+      finishedAt: finished ? now : undefined,
+      lastReadDate: finished ? (book.lastReadDate || now) : book.lastReadDate,
+      metadata: nextMeta,
+    };
+
+    set((state) => ({
+      books: state.books.map((b) => (b.id === bookId ? updated : b)),
+    }));
+
+    try {
+      await repo.updateBook(updated);
+    } catch (err) {
+      logger.error(TAG, `Failed to update finished state for ${bookId}`, err);
+    }
+    return { updated, previousProgress, previousFinishedAt, previousLastReadDate };
+  },
+
+  restoreFinishedSnapshot: async (bookId, snapshot) => {
+    const repo = getBookRepository();
+    const book = get().books.find((b) => b.id === bookId);
+    if (!book) return null;
+
+    const nextMeta = { ...(book.metadata || {}) } as Record<string, unknown>;
+    if (snapshot.finishedAt !== undefined) {
+      nextMeta.finishedAt = snapshot.finishedAt;
+    } else {
+      delete nextMeta.finishedAt;
+    }
+
+    const reverted: Book = {
+      ...book,
+      progress: snapshot.progress,
+      finishedAt: snapshot.finishedAt,
+      lastReadDate: snapshot.lastReadDate,
+      metadata: nextMeta,
+    };
+
+    set((state) => ({
+      books: state.books.map((b) => (b.id === bookId ? reverted : b)),
+    }));
+
+    try {
+      await repo.updateBook(reverted);
+    } catch (err) {
+      logger.error(TAG, `Failed to restore finished snapshot for ${bookId}`, err);
+    }
+    return reverted;
   },
 
   createCollection: async (name: string, color = '#7C5CFF') => {

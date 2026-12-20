@@ -46,6 +46,10 @@ function sanitizeBackupBook(raw: any): Book | null {
   }
   const seriesIndex = rawMetadata.seriesIndex ?? raw.seriesIndex;
   if (seriesIndex !== null && seriesIndex !== '' && Number.isFinite(Number(seriesIndex))) metadata.seriesIndex = Number(seriesIndex);
+  const finishedAt = Number.isFinite(Number(raw.finishedAt ?? rawMetadata.finishedAt)) && Number(raw.finishedAt ?? rawMetadata.finishedAt) > 0
+    ? Number(raw.finishedAt ?? rawMetadata.finishedAt)
+    : undefined;
+  if (finishedAt !== undefined) metadata.finishedAt = finishedAt;
   const tags = rawMetadata.tags ?? raw.tags;
   if (Array.isArray(tags)) metadata.tags = tags.filter((tag: unknown) => typeof tag === 'string').slice(0, 100).map((tag: string) => tag.slice(0, 100));
   const rawOverrides = (rawMetadata.metadataOverrides ?? raw.metadataOverrides) as Record<string, unknown> | undefined;
@@ -81,6 +85,7 @@ function sanitizeBackupBook(raw: any): Book | null {
     collectionIds: [],
     dateAdded: Number.isFinite(raw.dateAdded) ? raw.dateAdded : Date.now(),
     lastReadDate: Number.isFinite(raw.lastReadDate) ? raw.lastReadDate : undefined,
+    finishedAt,
     availability: 'missing',
     metadata,
   };
@@ -196,6 +201,7 @@ function parseBookRow(row: BookRow): Book {
     collectionIds,
     dateAdded: row.dateAdded,
     lastReadDate: row.lastReadDate || undefined,
+    finishedAt: typeof metadata.finishedAt === 'number' && Number.isFinite(metadata.finishedAt) ? metadata.finishedAt : undefined,
     availability: (row.availability as 'available' | 'missing') || 'available',
     metadata,
   };
@@ -282,7 +288,10 @@ export class SQLiteBookRepository implements BookRepository {
           book.dateAdded,
           book.lastReadDate || null,
           book.availability || 'available',
-          JSON.stringify(book.metadata || {}),
+          JSON.stringify({
+            ...(book.metadata || {}),
+            ...(book.finishedAt !== undefined ? { finishedAt: book.finishedAt } : {}),
+          }),
         ]
       );
 

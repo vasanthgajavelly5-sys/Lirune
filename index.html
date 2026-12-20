@@ -150,6 +150,7 @@
             <option value="all">All</option>
             <option value="reading">Reading</option>
             <option value="favorites">Favorites</option>
+            <option value="finished">Finished</option>
           </select>
           <select id="collection-select" class="glass-select" aria-label="Filter by collection">
             <option value="all">All collections</option>
@@ -1192,6 +1193,7 @@
           </div>
           <div class="modal-footer" style="padding:0; margin-top:auto; gap:10px;">
             <button class="btn btn-accent hidden" id="details-save-btn" type="button">Save details</button>
+            <button class="btn btn-glass" id="details-toggle-read-btn" type="button">Mark as Finished</button>
             <button class="btn btn-danger" id="details-delete-btn">Remove Book</button>
             <button class="btn btn-accent" id="details-read-btn">Read Now</button>
           </div>
@@ -1537,6 +1539,10 @@
     <div class="ctx-item" id="ctx-collection" role="menuitem">
       <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
       <span>Add to collection</span>
+    </div>
+    <div class="ctx-item" id="ctx-toggle-read" role="menuitem">
+      <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+      <span>Mark as Finished</span>
     </div>
     <div class="ctx-sep" role="separator"></div>
     <div class="ctx-item danger" id="ctx-delete" role="menuitem">

@@ -467,8 +467,14 @@ const SettingsUI = (() => {
     const dayKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     const todayKey = dayKey(new Date());
     const currentYear = new Date().getFullYear();
+    const isFinished = book => !book.isArchiveEntry && (Boolean(book.finishedAt) || Number(book.progressPercent) >= 100);
+    const finishedTotal = Array.isArray(books) ? books.filter(isFinished).length : 0;
     const finishedThisYear = Array.isArray(books)
-      ? books.filter(book => !book.isArchiveEntry && Number(book.progressPercent) >= 100 && book.lastReadDate && new Date(book.lastReadDate).getFullYear() === currentYear).length
+      ? books.filter(book => {
+        if (!isFinished(book)) return false;
+        const ts = book.finishedAt || book.lastReadDate;
+        return ts && new Date(ts).getFullYear() === currentYear;
+      }).length
       : 0;
     // Filter corrupted synthetic spikes recorded when duration was 0ms before the open-location guard.
     const validPages = (ms, rawPages) => {
@@ -500,7 +506,7 @@ const SettingsUI = (() => {
     host.innerHTML = `
       <div class="reading-stats-kpis">
         <div class="reading-stat-kpi"><strong>${Utils.escapeHTML(formatDuration(total))}</strong><span>Total active time</span></div>
-        <div class="reading-stat-kpi"><strong>${finishedThisYear}</strong><span>Finished in ${currentYear}</span></div>
+        <div class="reading-stat-kpi"><strong>${finishedThisYear} / ${finishedTotal}</strong><span>Finished (${currentYear} / all)</span></div>
         <div class="reading-stat-kpi"><strong>${todayPages.toLocaleString()}</strong><span>Pages read today</span></div>
       </div>
       <div class="reading-stat-days">${days.map(day => `<div class="reading-stat-day"><span>${Utils.escapeHTML(day.label)}</span><div><i style="width:${Math.min(100, (day.ms / maxDay) * 100)}%"></i></div><small>${Utils.escapeHTML(formatDuration(day.ms))}${day.pages ? ` · ${day.pages}p` : ''}</small></div>`).join('')}</div>

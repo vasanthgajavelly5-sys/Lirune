@@ -28,6 +28,7 @@ export interface BookDetailsModalProps {
   onClose: () => void;
   onRead: (book: Book) => void;
   onToggleFavorite: (book: Book) => void;
+  onToggleFinished?: (book: Book) => void;
   onDelete: (book: Book) => void;
   onSaveMetadata: (book: Book) => Promise<void>;
   onChangeCover: (book: Book) => Promise<void>;
@@ -40,6 +41,7 @@ export function BookDetailsModal({
   onClose,
   onRead,
   onToggleFavorite,
+  onToggleFinished,
   onDelete,
   onSaveMetadata,
   onChangeCover,
@@ -203,6 +205,38 @@ export function BookDetailsModal({
                       {book.isFavorite ? 'Favorited' : 'Favorite'}
                     </Text>
                   </TouchableOpacity>
+                  {onToggleFinished ? (
+                    <TouchableOpacity
+                      style={[
+                        styles.favoriteBadge,
+                        {
+                          backgroundColor:
+                            Boolean(book.finishedAt) || book.progress >= 100
+                              ? colors.accentSoft
+                              : isDark
+                              ? 'rgba(255, 255, 255, 0.05)'
+                              : 'rgba(0, 0, 0, 0.04)',
+                        },
+                      ]}
+                      onPress={() => onToggleFinished(book)}
+                      accessibilityRole="button"
+                      accessibilityLabel={Boolean(book.finishedAt) || book.progress >= 100 ? 'Mark as Unread' : 'Mark as Finished'}
+                    >
+                      <Ionicons
+                        name={Boolean(book.finishedAt) || book.progress >= 100 ? 'checkmark-done' : 'checkmark-done-outline'}
+                        size={14}
+                        color={Boolean(book.finishedAt) || book.progress >= 100 ? colors.accent : colors.textMuted}
+                      />
+                      <Text
+                        style={[
+                          styles.favoriteText,
+                          { color: Boolean(book.finishedAt) || book.progress >= 100 ? colors.accent : colors.textMuted },
+                        ]}
+                      >
+                        {Boolean(book.finishedAt) || book.progress >= 100 ? 'Finished' : 'Mark read'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
               </View>
             </View>

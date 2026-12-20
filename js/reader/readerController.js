@@ -94,20 +94,6 @@ const Reader = (() => {
   let progressTimer = null;
   let readingStatsTimer = null;
   let currentSessionToken = 0;
-  const NON_PRINTABLE_FORMATS = new Set([
-    'epub', 'kepub', 'fb2', 'fbz', 'mobi', 'azw', 'azw3',
-    'cbz', 'cbr', 'cbt', 'cb7', 'zip', 'rar',
-    'jpg', 'jpeg', 'png', 'webp', 'tiff', 'tif', 'bmp', 'gif', 'avif', 'heic', 'heif', 'svg'
-  ]);
-
-  function isPrintableFormat(formatOrId) {
-    const id = String(typeof formatOrId === 'string' ? formatOrId : (formatOrId?.id || '')).toLowerCase().trim();
-    return Boolean(id) && !NON_PRINTABLE_FORMATS.has(id);
-  }
-
-  function isCurrentFormatPrintable() {
-    return isPrintableFormat(currentFormat);
-  }
   let userInteracted = false;
   let initialLocation = '';
   let lastStatsLocation = '';
@@ -335,11 +321,6 @@ const Reader = (() => {
     lastStatsPercent = 0;
     lastStatsTick = 0;
     initialProgressPercent = 0;
-    const printBtn = document.getElementById('print-reader-btn');
-    if (printBtn) {
-      printBtn.classList.add('hidden');
-      printBtn.disabled = true;
-    }
     clearSearchUi();
   }
 
@@ -559,13 +540,6 @@ const Reader = (() => {
     const tocDisabled = capabilities.toc === false;
     document.getElementById('toc-toggle-btn')?.toggleAttribute('disabled', tocDisabled);
     document.getElementById('focus-toc-btn')?.toggleAttribute('disabled', tocDisabled);
-
-    const printBtn = document.getElementById('print-reader-btn');
-    if (printBtn) {
-      const canPrint = isPrintableFormat(format);
-      printBtn.classList.toggle('hidden', !canPrint);
-      printBtn.disabled = !canPrint;
-    }
 
     const note = document.getElementById('format-note');
     if (note) {
@@ -928,8 +902,6 @@ const Reader = (() => {
     renderNavigation,
     refreshNavigationPanel,
     getFormatInfo,
-    isPrintableFormat,
-    isCurrentFormatPrintable,
     getAdapter,
     showLoading,
     search,

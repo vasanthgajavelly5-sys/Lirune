@@ -2321,61 +2321,6 @@ registerHandle('window:toggle-fullscreen', (event) => {
   return next;
 });
 
-registerHandle('reader:render-print-preview', async (event, options = {}) => {
-  requireTrustedSender(event);
-  const targetWindow = BrowserWindow.fromWebContents(event.sender) || mainWindow;
-  if (!targetWindow || targetWindow.isDestroyed() || !targetWindow.webContents) {
-    return { success: false, reason: 'No active reader window' };
-  }
-  try {
-    const pdfBuffer = await targetWindow.webContents.printToPDF({
-      landscape: Boolean(options?.landscape),
-      printBackground: true,
-      pageSize: 'A4',
-    });
-    return { success: true, data: new Uint8Array(pdfBuffer) };
-  } catch (err) {
-    return { success: false, reason: err?.message || 'Could not render print preview' };
-  }
-});
-
-registerHandle('reader:save-print-pdf', async (event, { defaultName, data } = {}) => {
-  requireTrustedSender(event);
-  const targetWindow = BrowserWindow.fromWebContents(event.sender) || mainWindow;
-  if (!targetWindow || targetWindow.isDestroyed()) {
-    return { success: false, reason: 'No active reader window' };
-  }
-  const safeBase = path.basename(String(defaultName || 'document-print.pdf')).replace(/[^\w.\- ]+/g, '_');
-  const suggested = safeBase.toLowerCase().endsWith('.pdf') ? safeBase : `${safeBase}.pdf`;
-  const result = await dialog.showSaveDialog(targetWindow, {
-    title: 'Save Print Preview as PDF',
-    defaultPath: suggested,
-    filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
-  });
-  if (result.canceled || !result.filePath) {
-    return { canceled: true };
-  }
-  const bytes = Buffer.from(data || []);
-  fs.writeFileSync(result.filePath, bytes);
-  return { success: true, filePath: result.filePath };
-});
-
-registerHandle('reader:print', (event, options = {}) => {
-  requireTrustedSender(event);
-  const targetWindow = BrowserWindow.fromWebContents(event.sender) || mainWindow;
-  if (!targetWindow || targetWindow.isDestroyed() || !targetWindow.webContents) {
-    return { success: false, reason: 'No active reader window' };
-  }
-  return new Promise((resolve) => {
-    targetWindow.webContents.print(
-      { silent: false, printBackground: true, landscape: Boolean(options?.landscape) },
-      (success, failureReason) => {
-        resolve({ success: Boolean(success), reason: failureReason || null });
-      }
-    );
-  });
-});
-
 registerHandle('window:is-fullscreen', (event) => {
   requireTrustedSender(event);
   return Boolean(mainWindow?.isFullScreen());

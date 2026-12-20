@@ -12,7 +12,6 @@
 - **Reading Goals, DST-Safe Streaks & 30-Day Activity Chart:** Configurable daily reading goal (`5–360m`), once-per-day goal completion toast, current/best streak calculation across DST transitions, and 30-day statistics chart.
 - **Offline Multi-Language (i18n) & RTL Layout:** Offline `expo-localization` + `LiruneI18n` language selector (`System`, `en`, starter preview `xx`, starter RTL `yy`), pluralization fixes, `I18nManager` / `dir="rtl"` handling, and automated locale parity check (`scripts/check-i18n.js`).
 - **Reader Comfort Enhancements (Mobile):** Hardware volume-key page turns (`withVolumeKeys`), warm blue-light overlay & night schedule (`warmFilter`), TTS sleep timer presets & End-of-Chapter mode, and consistent configurable edge tap zones across EPUB, PDF, CBZ, CBR, and DjVu.
-- **Desktop Print:** Added `Ctrl+P`, reader toolbar Print button, trusted `reader:print` IPC (`webContents.print`), and chrome-hiding `@media print` CSS.
 
 ---
 

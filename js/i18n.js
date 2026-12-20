@@ -46,10 +46,6 @@
       languageLabel: 'Language',
       languageSublabel: 'Choose interface language and text direction (LTR / RTL)',
     },
-    reader: {
-      print: 'Print',
-      printCurrentChapter: 'Print current view',
-    },
   };
 
   // UNREVIEWED MACHINE/PLACEHOLDER LOCALE — Do not publish without native review.
@@ -93,10 +89,6 @@
       aboutDesc: 'Información del proyecto y licencias.',
       languageLabel: 'Idioma',
       languageSublabel: 'Elegir idioma de interfaz y dirección de texto (LTR / RTL)',
-    },
-    reader: {
-      print: 'Imprimir',
-      printCurrentChapter: 'Imprimir vista actual',
     },
   };
 
@@ -142,10 +134,6 @@
       aboutDesc: 'معلومات المشروع والتراخيص.',
       languageLabel: 'اللغة',
       languageSublabel: 'اختر لغة الواجهة واتجاه النص (LTR / RTL)',
-    },
-    reader: {
-      print: 'طباعة',
-      printCurrentChapter: 'طباعة العرض الحالي',
     },
   };
 

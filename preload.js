@@ -25,11 +25,8 @@ const desktopApi = {
   inspectManagedBook: (storageId) => ipcRenderer.invoke('fs:inspect-managed-book', { storageId }),
   deleteOrphanFiles: (storageIds, referencedIds) => ipcRenderer.invoke('fs:delete-orphan-files', { storageIds, referencedIds }),
 
-  // Native Electron fullscreen & print
+  // Native Electron fullscreen state
   toggleNativeFullscreen: () => ipcRenderer.invoke('window:toggle-fullscreen'),
-  renderPrintPreview: (options) => ipcRenderer.invoke('reader:render-print-preview', options),
-  savePrintPdf: (options) => ipcRenderer.invoke('reader:save-print-pdf', options),
-  printDocument: (options) => ipcRenderer.invoke('reader:print', options),
   isNativeFullscreen: () => ipcRenderer.invoke('window:is-fullscreen'),
 
   // Window Controls

@@ -31,7 +31,7 @@ Strict isolation rules in `.dependency-cruiser.cjs` forbid:
   - Native dialogs (`dialog:open-files`, `dialog:open-direct-file`, `dialog:open-folder`, `dialog:open-archive`, `dialog:save-signed-pdf`).
   - Managed storage (`fs:save-book`, `fs:delete-book`, `fs:read-managed-book`, `fs:list-managed-books`, `fs:inspect-managed-book`, `fs:delete-orphan-files`) anchored by `scripts/storage-contract.js` (`fingerprintBuffer`, `storageIdForFingerprint`).
   - Direct-open path tokens (`authorizeBookPath`, `isBookPathAuthorized`, and `consumeAuthorizedBookPath` with a 5-minute TTL `PENDING_PATH_TTL_MS`) so renderer code cannot read arbitrary OS paths; `archive:inspect`, `archive:extract`, and `archive:import-managed` require authorization.
-  - Managed & temporary archive operations (`archive:inspect`, `archive:extract`, `archive:import-managed`, `archive:list-entries`, `archive:extract-entry-temp`, `archive:cleanup-temp`), RAR/XLSB/HEIF native helpers, offline dictionary lookup (`dictionary:*`), window controls, native print (`reader:print` via focused `webContents.print`), and `pdf-lib` signed PDF output (`fs:write-signed-pdf`).
+  - Managed & temporary archive operations (`archive:inspect`, `archive:extract`, `archive:import-managed`, `archive:list-entries`, `archive:extract-entry-temp`, `archive:cleanup-temp`), RAR/XLSB/HEIF native helpers, offline dictionary lookup (`dictionary:*`), window controls, and `pdf-lib` signed PDF output (`fs:write-signed-pdf`).
 - **CSP & Navigation Lockdown (`index.html`, `main.js`):** Disallows remote execution (`default-src 'self'; object-src 'none'; form-action 'none'`), blocks unexpected `will-navigate` / `setWindowOpenHandler`, and keeps everything offline.
 
 ### 2.2 Desktop Boot & Layered Modules (`index.html`, `js/`)
@@ -47,7 +47,7 @@ Strict isolation rules in `.dependency-cruiser.cjs` forbid:
    - Coordinates with `main.js` managed book/archive storage without importing files when opened directly (`App.openDirectReader`).
 3. **Unified Reader (`js/reader/readerController.js` + adapters):**
    - `Reader` maps detected format IDs in `ADAPTERS` to unified adapter contracts (`EpubReaderAdapter`, `PdfAdapter`, `CbzAdapter`, `ArchiveComicAdapter`, `ImageAdapter`, `ExpansionAdapters`, `SpreadsheetAdapter`, `PresentationAdapter`, `IWorkAdapter`, `XpsAdapter`, `LegacySpreadsheetAdapter`, `LegacyOfficeAdapter`, `MsgAdapter`, `DocxAdapter`, `OdtAdapter`, `RtfAdapter`, `MarkdownAdapter`, `MobiAdapter`, `DocAdapter`, `ChmAdapter`, `DjvuAdapter`, `TextAdapter`, `HtmlAdapter`, `Fb2Adapter`).
-   - `readerController.js` owns common reader UX: progress tracking, TOC navigation, in-document search, zoom (`js/reader/zoomControl.js`), bookmarks/highlights, `ReadAloud` (`js/readAloud.js`), `AutoScroll` (`js/autoScroll.js`), `@media print` / `Ctrl+P` printing, and PDF signing (`js/pdfSigning.js`).
+   - `readerController.js` owns common reader UX: progress tracking, TOC navigation, in-document search, zoom (`js/reader/zoomControl.js`), bookmarks/highlights, `ReadAloud` (`js/readAloud.js`), `AutoScroll` (`js/autoScroll.js`), and PDF signing (`js/pdfSigning.js`).
 4. **Application Coordinator (`js/app.js`):**
    - Initializes `ThemeManager`, `ReaderSettings`, `AppPrefs`, `ReadAloud`, `Library` in parallel, binds OS file-open listeners, keyboard shortcuts, drawers, search overlay, and optional restore-last-book behavior.
 

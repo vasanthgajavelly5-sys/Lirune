@@ -272,8 +272,27 @@ export default function LibraryScreen() {
 
     const handleSaveBookMetadata = useCallback(async (updatedBook: Book) => {
       try {
-        await updateBook(updatedBook);
-        setSelectedBook(updatedBook);
+        const meta = (updatedBook.metadata || {}) as Record<string, unknown>;
+        const existingOverrides = ((meta.metadataOverrides as Record<string, boolean>) || {});
+        const taggedBook: Book = {
+          ...updatedBook,
+          metadata: {
+            ...meta,
+            isMetadataEdited: true,
+            metadataOverrides: {
+              ...existingOverrides,
+              title: true,
+              author: true,
+              description: true,
+              publisher: true,
+              series: true,
+              seriesIndex: true,
+              tags: true,
+            },
+          },
+        };
+        await updateBook(taggedBook);
+        setSelectedBook(taggedBook);
         setToastMessage('Book details saved');
       } catch {
         setToastMessage('Book details could not be saved');
@@ -304,13 +323,47 @@ export default function LibraryScreen() {
         const coverUrl = await fileStorage.saveCoverImage(`${book.id}-custom-${Date.now()}`, base64, extension === 'jpeg' ? 'jpg' : extension);
         if (!coverUrl) throw new Error('Cover image could not be saved');
         const thumbnailUrl = await ThumbnailService.generateThumbnail(coverUrl);
-        const updatedBook = { ...book, coverUrl, thumbnailUrl: thumbnailUrl || coverUrl };
+        const prevMeta = (book.metadata || {}) as Record<string, unknown>;
+        const prevOverrides = ((prevMeta.metadataOverrides as Record<string, boolean>) || {});
+        const updatedBook: Book = {
+          ...book,
+          coverUrl,
+          thumbnailUrl: thumbnailUrl || coverUrl,
+          metadata: {
+            ...prevMeta,
+            isMetadataEdited: true,
+            metadataOverrides: { ...prevOverrides, cover: true },
+          },
+        };
         await updateBook(updatedBook);
         await fileStorage.deleteCoverImage(book.coverUrl, book.thumbnailUrl);
         setSelectedBook(updatedBook);
         setToastMessage('Cover image updated');
       } catch {
         setToastMessage('Cover image could not be updated');
+      }
+    }, [updateBook]);
+
+    const handleRemoveBookCover = useCallback(async (book: Book) => {
+      try {
+        const prevMeta = (book.metadata || {}) as Record<string, unknown>;
+        const prevOverrides = ((prevMeta.metadataOverrides as Record<string, boolean>) || {});
+        const updatedBook: Book = {
+          ...book,
+          coverUrl: undefined,
+          thumbnailUrl: undefined,
+          metadata: {
+            ...prevMeta,
+            isMetadataEdited: true,
+            metadataOverrides: { ...prevOverrides, cover: true },
+          },
+        };
+        await updateBook(updatedBook);
+        await fileStorage.deleteCoverImage(book.coverUrl, book.thumbnailUrl);
+        setSelectedBook(updatedBook);
+        setToastMessage('Cover image removed');
+      } catch {
+        setToastMessage('Cover image could not be removed');
       }
     }, [updateBook]);
 
@@ -859,6 +912,7 @@ export default function LibraryScreen() {
           onDelete={(b) => setBookToDelete(b)}
           onSaveMetadata={handleSaveBookMetadata}
           onChangeCover={handleChangeBookCover}
+          onRemoveCover={handleRemoveBookCover}
         />
 
         {/* Collection Assignment Modal */}

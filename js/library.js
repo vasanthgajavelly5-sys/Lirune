@@ -2735,6 +2735,13 @@ const RENDER_BATCH_SIZE = 50;
       if (typeof value === 'string' || (key === 'seriesIndex' && value !== null && value !== '' && Number.isFinite(Number(value)))) metadata[key] = value;
       else if (key === 'tags' && Array.isArray(value)) metadata.tags = value.filter(tag => typeof tag === 'string').slice(0, 100);
     }
+    const overridesHelper = typeof MetadataOverrides !== 'undefined' ? MetadataOverrides : (typeof require === 'function' ? require('../shared/metadataOverrides.js') : null);
+    const sanitizedOverrides = overridesHelper ? overridesHelper.readBookOverrideMap(book) : {};
+    const isMetadataEdited = Boolean(book.isMetadataEdited || book.metadata?.isMetadataEdited || Object.keys(sanitizedOverrides).length > 0);
+    if (isMetadataEdited) {
+      metadata.isMetadataEdited = true;
+      metadata.metadataOverrides = sanitizedOverrides;
+    }
     return {
       id: book.id,
       title: book.title || 'Untitled',
@@ -2758,6 +2765,7 @@ const RENDER_BATCH_SIZE = 50;
       series: book.series || metadata.series || '',
       seriesIndex: book.seriesIndex ?? metadata.seriesIndex ?? null,
       publisher: book.publisher || metadata.publisher || '',
+      ...(isMetadataEdited ? { isMetadataEdited: true, metadataOverrides: sanitizedOverrides } : {}),
       metadata,
       availability: book.availability || 'available'
     };
@@ -3061,6 +3069,13 @@ const RENDER_BATCH_SIZE = 50;
         else if (key === 'tags' && Array.isArray(value)) metadata.tags = value.filter(tag => typeof tag === 'string').slice(0, 100).map(tag => tag.slice(0, 100));
       }
     }
+    const overridesHelper = typeof MetadataOverrides !== 'undefined' ? MetadataOverrides : (typeof require === 'function' ? require('../shared/metadataOverrides.js') : null);
+    const sanitizedOverrides = overridesHelper ? overridesHelper.readBookOverrideMap(raw) : {};
+    const isMetadataEdited = Boolean(raw.isMetadataEdited || raw.metadata?.isMetadataEdited || Object.keys(sanitizedOverrides).length > 0);
+    if (isMetadataEdited) {
+      metadata.isMetadataEdited = true;
+      metadata.metadataOverrides = sanitizedOverrides;
+    }
 
     return {
       id,
@@ -3084,6 +3099,7 @@ const RENDER_BATCH_SIZE = 50;
       series: typeof raw.series === 'string' ? raw.series.slice(0, 500) : metadata.series || '',
       seriesIndex: raw.seriesIndex !== null && raw.seriesIndex !== '' && Number.isFinite(Number(raw.seriesIndex)) ? Number(raw.seriesIndex) : metadata.seriesIndex,
       publisher: typeof raw.publisher === 'string' ? raw.publisher.slice(0, 500) : metadata.publisher || '',
+      ...(isMetadataEdited ? { isMetadataEdited: true, metadataOverrides: sanitizedOverrides } : {}),
       metadata,
       availability: raw._bundleFileRestored === true && storageId ? 'available' : (raw.availability === 'unavailable' ? 'unavailable' : 'needs-file')
     };
@@ -3488,6 +3504,7 @@ const RENDER_BATCH_SIZE = 50;
     const detailsSaveBtn = document.getElementById('details-save-btn');
     const detailsCoverInput = document.getElementById('details-edit-cover');
     const detailsCoverBtn = document.getElementById('details-edit-cover-btn');
+    const detailsResetCoverBtn = document.getElementById('details-reset-cover-btn');
     const detailsCoverName = document.getElementById('details-edit-cover-name');
     const detailsModal = document.getElementById('book-details-modal');
 
@@ -3509,6 +3526,11 @@ const RENDER_BATCH_SIZE = 50;
       setBookDetailsEditing(false);
     });
     detailsCoverBtn?.addEventListener('click', () => detailsCoverInput?.click());
+    detailsResetCoverBtn?.addEventListener('click', () => {
+      detailsCoverDraft = '__REMOVE__';
+      if (detailsCoverInput) detailsCoverInput.value = '';
+      if (detailsCoverName) detailsCoverName.textContent = 'Cover will be removed';
+    });
     detailsCoverInput?.addEventListener('change', () => {
       const file = detailsCoverInput.files?.[0];
       if (!file) return;
@@ -3533,17 +3555,38 @@ const RENDER_BATCH_SIZE = 50;
       const series = value('details-edit-series').trim();
       const seriesIndexRaw = value('details-edit-series-index').trim();
       const parsedSeriesIndex = Number(seriesIndexRaw);
+      const normalizedSeriesIndex = seriesIndexRaw && Number.isFinite(parsedSeriesIndex) ? parsedSeriesIndex : undefined;
       const tags = value('details-edit-tags').split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 50);
       const description = value('details-edit-description').trim();
-      const metadata = { ...(activeContextBook.metadata || {}), publisher, series, tags };
+      const coverAction = detailsCoverDraft === '__REMOVE__' ? 'remove' : (detailsCoverDraft ? 'custom' : 'keep');
+      const overridesHelper = typeof MetadataOverrides !== 'undefined' ? MetadataOverrides : (typeof require === 'function' ? require('../shared/metadataOverrides.js') : null);
+      const overridePatch = overridesHelper
+        ? overridesHelper.applyMetadataEdits(activeContextBook, {
+          title: title || activeContextBook.title,
+          author: author || activeContextBook.author,
+          description,
+          publisher,
+          series,
+          seriesIndex: normalizedSeriesIndex,
+          tags,
+          coverAction,
+        })
+        : {
+          isMetadataEdited: true,
+          metadataOverrides: { title: true, author: true, description: true, publisher: true, series: true, seriesIndex: true, tags: true },
+          metadata: { ...(activeContextBook.metadata || {}), publisher, series, tags, ...(normalizedSeriesIndex !== undefined ? { seriesIndex: normalizedSeriesIndex } : {}) },
+        };
       const fields = {
         title: title || activeContextBook.title,
         author: author || activeContextBook.author,
         description,
+        publisher,
         series,
-        seriesIndex: seriesIndexRaw && Number.isFinite(parsedSeriesIndex) ? parsedSeriesIndex : undefined,
-        metadata,
-        ...(detailsCoverDraft ? { coverDataUrl: detailsCoverDraft } : {})
+        seriesIndex: normalizedSeriesIndex,
+        isMetadataEdited: overridePatch.isMetadataEdited,
+        metadataOverrides: overridePatch.metadataOverrides,
+        metadata: overridePatch.metadata,
+        ...(coverAction === 'remove' ? { coverDataUrl: null } : (detailsCoverDraft ? { coverDataUrl: detailsCoverDraft } : {}))
       };
       try {
         const updated = await NoveraDB.updateBookMetadata(activeContextBook.id, fields);
@@ -3643,6 +3686,8 @@ const RENDER_BATCH_SIZE = 50;
     setValue('details-edit-tags', Array.isArray(metadata.tags) ? metadata.tags.join(', ') : '');
     setValue('details-edit-description', book.description || '');
     setValue('details-edit-cover', '');
+    const resetCoverBtn = document.getElementById('details-reset-cover-btn');
+    if (resetCoverBtn) resetCoverBtn.disabled = !book.coverDataUrl;
     const coverNameEl = document.getElementById('details-edit-cover-name');
     if (coverNameEl) coverNameEl.textContent = 'Keep current cover';
     setBookDetailsEditing(false);
@@ -4389,7 +4434,11 @@ a { color: inherit; text-decoration: underline; }
     parseFb2Metadata,
     importArchiveContainers,
     openVirtualArchiveFolder,
-    deleteArchiveFolder
+    deleteArchiveFolder,
+    mergeMetadataRespectingOverrides: (existing, extracted) => {
+      const helper = typeof MetadataOverrides !== 'undefined' ? MetadataOverrides : require('../shared/metadataOverrides.js');
+      return helper.mergeExtractedMetadata(existing, extracted);
+    }
   };
 })();
 

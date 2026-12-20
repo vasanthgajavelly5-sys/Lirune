@@ -134,6 +134,7 @@ export default [
         XMLSerializer: 'readonly',
         XPathResult: 'readonly',
         ZipSafety: 'readonly',
+        MetadataOverrides: 'readonly',
       },
     },
     rules: {

@@ -48,6 +48,19 @@ function sanitizeBackupBook(raw: any): Book | null {
   if (seriesIndex !== null && seriesIndex !== '' && Number.isFinite(Number(seriesIndex))) metadata.seriesIndex = Number(seriesIndex);
   const tags = rawMetadata.tags ?? raw.tags;
   if (Array.isArray(tags)) metadata.tags = tags.filter((tag: unknown) => typeof tag === 'string').slice(0, 100).map((tag: string) => tag.slice(0, 100));
+  const rawOverrides = (rawMetadata.metadataOverrides ?? raw.metadataOverrides) as Record<string, unknown> | undefined;
+  if (rawOverrides && typeof rawOverrides === 'object' && !Array.isArray(rawOverrides)) {
+    const cleanOverrides: Record<string, boolean> = {};
+    for (const k of ['title', 'author', 'description', 'publisher', 'series', 'seriesIndex', 'tags', 'cover']) {
+      if (rawOverrides[k] === true) cleanOverrides[k] = true;
+    }
+    if (Object.keys(cleanOverrides).length > 0) {
+      metadata.isMetadataEdited = true;
+      metadata.metadataOverrides = cleanOverrides;
+    }
+  } else if (rawMetadata.isMetadataEdited === true || raw.isMetadataEdited === true) {
+    metadata.isMetadataEdited = true;
+  }
   const fileName = typeof raw.originalName === 'string' ? raw.originalName.replace(/[\\/].*[\\/]/, '').replace(/[\u0000-\u001f]/g, '').slice(0, 255) : undefined;
   const progress = Number.isFinite(raw.progress) ? raw.progress : raw.progressPercent;
   return {

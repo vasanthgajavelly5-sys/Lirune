@@ -31,6 +31,7 @@ export interface BookDetailsModalProps {
   onDelete: (book: Book) => void;
   onSaveMetadata: (book: Book) => Promise<void>;
   onChangeCover: (book: Book) => Promise<void>;
+  onRemoveCover?: (book: Book) => Promise<void>;
 }
 
 export function BookDetailsModal({
@@ -42,18 +43,31 @@ export function BookDetailsModal({
   onDelete,
   onSaveMetadata,
   onChangeCover,
+  onRemoveCover,
 }: BookDetailsModalProps) {
   const { colors, scheme } = useThemeContext();
   const isDark = scheme === 'dark';
   const [editing, setEditing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ title: '', author: '', description: '', publisher: '', series: '', tags: '' });
+  const [draft, setDraft] = useState({
+    title: '',
+    author: '',
+    description: '',
+    publisher: '',
+    series: '',
+    seriesIndex: '',
+    tags: '',
+  });
   const draftBookId = book?.id;
   const draftTitle = book?.title || '';
   const draftAuthor = book?.author || '';
   const draftDescription = book?.description || '';
   const draftPublisher = String(book?.metadata?.publisher || '');
   const draftSeries = String(book?.metadata?.series || '');
+  const draftSeriesIndex =
+    book?.metadata?.seriesIndex !== undefined && book?.metadata?.seriesIndex !== null
+      ? String(book.metadata.seriesIndex)
+      : '';
   const draftTags = Array.isArray(book?.metadata?.tags) ? book.metadata.tags.map(String).join(', ') : '';
 
   useEffect(() => {
@@ -66,9 +80,10 @@ export function BookDetailsModal({
       description: draftDescription,
       publisher: draftPublisher,
       series: draftSeries,
+      seriesIndex: draftSeriesIndex,
       tags: draftTags,
     });
-  }, [draftBookId, draftTitle, draftAuthor, draftDescription, draftPublisher, draftSeries, draftTags, visible]);
+  }, [draftBookId, draftTitle, draftAuthor, draftDescription, draftPublisher, draftSeries, draftSeriesIndex, draftTags, visible]);
 
   if (!visible || !book) return null;
 
@@ -201,11 +216,20 @@ export function BookDetailsModal({
                 <>
                   <TextInput value={draft.publisher} onChangeText={(publisher) => setDraft((value) => ({ ...value, publisher }))} placeholder="Publisher" placeholderTextColor={colors.textMuted} style={[styles.editInput, { color: colors.text, borderColor: colors.borderSubtle }]} accessibilityLabel="Publisher" />
                   <TextInput value={draft.series} onChangeText={(series) => setDraft((value) => ({ ...value, series }))} placeholder="Series" placeholderTextColor={colors.textMuted} style={[styles.editInput, { color: colors.text, borderColor: colors.borderSubtle }]} accessibilityLabel="Series" />
+                  <TextInput value={draft.seriesIndex} onChangeText={(seriesIndex) => setDraft((value) => ({ ...value, seriesIndex }))} placeholder="Series number" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" style={[styles.editInput, { color: colors.text, borderColor: colors.borderSubtle }]} accessibilityLabel="Series number" />
                   <TextInput value={draft.tags} onChangeText={(tags) => setDraft((value) => ({ ...value, tags }))} placeholder="Tags, separated by commas" placeholderTextColor={colors.textMuted} style={[styles.editInput, { color: colors.text, borderColor: colors.borderSubtle }]} accessibilityLabel="Custom tags" />
-                  <TouchableOpacity style={[styles.coverEditButton, { borderColor: colors.borderSubtle }]} onPress={() => void onChangeCover(book)} accessibilityLabel="Choose a custom cover image">
-                    <Ionicons name="image-outline" size={17} color={colors.accent} />
-                    <Text style={{ color: colors.accent, fontSize: 13 }}>Choose cover image</Text>
-                  </TouchableOpacity>
+                  <View style={styles.coverEditRow}>
+                    <TouchableOpacity style={[styles.coverEditButton, { borderColor: colors.borderSubtle, flex: 1 }]} onPress={() => void onChangeCover(book)} accessibilityLabel="Choose a custom cover image">
+                      <Ionicons name="image-outline" size={17} color={colors.accent} />
+                      <Text style={{ color: colors.accent, fontSize: 13 }}>Choose cover image</Text>
+                    </TouchableOpacity>
+                    {book.coverUrl && onRemoveCover ? (
+                      <TouchableOpacity style={[styles.coverEditButton, { borderColor: colors.borderSubtle }]} onPress={() => void onRemoveCover(book)} accessibilityLabel="Remove custom cover image">
+                        <Ionicons name="close-circle-outline" size={17} color={colors.error} />
+                        <Text style={{ color: colors.error, fontSize: 13 }}>Remove cover</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
                   <TextInput value={draft.description} onChangeText={(description) => setDraft((value) => ({ ...value, description }))} placeholder="Description" placeholderTextColor={colors.textMuted} multiline style={[styles.editInput, styles.descriptionInput, { color: colors.text, borderColor: colors.borderSubtle }]} accessibilityLabel="Book description" />
                   {saveError ? <Text style={[styles.saveError, { color: colors.error }]}>{saveError}</Text> : null}
                 </>
@@ -252,9 +276,25 @@ export function BookDetailsModal({
               <TouchableOpacity
                 style={[styles.readButton, { backgroundColor: colors.accent }]}
                 onPress={async () => {
+                  const seriesIndexTrimmed = draft.seriesIndex.trim();
+                  const parsedSeriesIndex = seriesIndexTrimmed ? Number(seriesIndexTrimmed) : undefined;
+                  if (seriesIndexTrimmed && (!Number.isFinite(parsedSeriesIndex) || parsedSeriesIndex! < 0)) {
+                    setSaveError('Enter a valid non-negative series number.');
+                    return;
+                  }
                   try {
-                    const metadata = { ...(book.metadata || {}), publisher: draft.publisher.trim(), series: draft.series.trim(), tags: draft.tags.split(',').map((tag) => tag.trim()).filter(Boolean) };
-                    await onSaveMetadata({ ...book, title: draft.title.trim() || book.title, author: draft.author.trim() || book.author, description: draft.description.trim(), metadata });
+                    const nextMeta: Record<string, unknown> = {
+                      ...(book.metadata || {}),
+                      publisher: draft.publisher.trim(),
+                      series: draft.series.trim(),
+                      tags: draft.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+                    };
+                    if (parsedSeriesIndex !== undefined) {
+                      nextMeta.seriesIndex = parsedSeriesIndex;
+                    } else {
+                      delete nextMeta.seriesIndex;
+                    }
+                    await onSaveMetadata({ ...book, title: draft.title.trim() || book.title, author: draft.author.trim() || book.author, description: draft.description.trim(), metadata: nextMeta });
                     setSaveError(null);
                     setEditing(false);
                   } catch {
@@ -466,5 +506,10 @@ const styles = StyleSheet.create({
   readText: {
     fontSize: 14,
     fontWeight: '700',
+  },
+  coverEditRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
 });

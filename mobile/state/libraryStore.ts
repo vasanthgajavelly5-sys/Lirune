@@ -134,9 +134,12 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
         set(updates);
 
-        // Self-healing backfill for existing books missing covers or thumbnails
+        // Self-healing backfill for existing books missing covers or thumbnails (respect user cover overrides)
         const booksNeedingCovers = books.filter(
-          (b) => (!b.coverUrl || !b.thumbnailUrl || b.coverColor === '#4f46e5') && (b.filePath || b.uri)
+          (b) =>
+            (!b.coverUrl || !b.thumbnailUrl || b.coverColor === '#4f46e5') &&
+            (b.filePath || b.uri) &&
+            !((b.metadata?.metadataOverrides as Record<string, unknown> | undefined)?.cover === true)
         );
         if (booksNeedingCovers.length > 0) {
           void backfillMissingCovers(booksNeedingCovers);
@@ -408,6 +411,7 @@ async function backfillMissingCovers(booksToHeal: Book[]): Promise<void> {
   try {
     const { MetadataExtractor, cleanTitleFromFilename } = await import('@/services/metadata/MetadataExtractor');
     const { ThumbnailService } = await import('@/services/storage/ThumbnailService');
+    const { mergeExtractedMetadata } = await import('../../shared/metadataOverrides.js');
     const repo = getBookRepository();
 
     for (const book of booksToHeal) {
@@ -430,14 +434,18 @@ async function backfillMissingCovers(booksToHeal: Book[]): Promise<void> {
         }
 
         const fallbackName = cleanTitleFromFilename(book.title);
+        const extractedPatch = {
+          title: book.title === fallbackName && meta.title ? meta.title : meta.title || book.title,
+          author: (book.author === 'Unknown' || book.author === 'Unknown Author') && meta.author ? meta.author : book.author,
+          description: meta.description,
+          coverUrl: meta.coverUrl,
+          thumbnailUrl: thumb || meta.coverUrl,
+          coverColor: meta.coverColor,
+          metadata: meta.metadata,
+        };
+        const merged = mergeExtractedMetadata(book, extractedPatch);
         const updatedBook: Book = {
-          ...book,
-          title: (book.title === fallbackName && meta.title) ? meta.title : (meta.title || book.title),
-          author: ((book.author === 'Unknown' || book.author === 'Unknown Author') && meta.author) ? meta.author : book.author,
-          description: book.description || meta.description,
-          coverUrl: meta.coverUrl || book.coverUrl,
-          thumbnailUrl: thumb || meta.coverUrl || book.thumbnailUrl,
-          coverColor: meta.coverColor || book.coverColor,
+          ...merged,
           chapterCount: (book.chapterCount ?? 1) > 1 ? (book.chapterCount ?? 1) : (meta.chapterCount || book.chapterCount || 1),
         };
 

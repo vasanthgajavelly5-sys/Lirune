@@ -338,6 +338,8 @@ export const BackupService = {
           ...(typeof book.metadata?.language === 'string' ? { language: book.metadata.language } : {}),
           ...(typeof book.metadata?.isbn === 'string' ? { isbn: book.metadata.isbn } : {}),
           ...(Array.isArray(book.metadata?.tags) ? { tags: book.metadata.tags.filter((tag: unknown) => typeof tag === 'string').slice(0, 100) } : {}),
+          ...(book.metadata?.isMetadataEdited === true ? { isMetadataEdited: true } : {}),
+          ...(isRecord(book.metadata?.metadataOverrides) ? { metadataOverrides: book.metadata.metadataOverrides } : {}),
         },
         availability: 'needs-file',
       }));

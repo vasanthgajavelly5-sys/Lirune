@@ -602,6 +602,12 @@ export interface ReaderSettings {
   warmFilterStartMinutes?: number;
   /** Schedule end time in minutes since midnight (0 - 1439). */
   warmFilterEndMinutes?: number;
+  /** Tap screen edges in paginated mode to turn pages. */
+  tapZonesEnabled?: boolean;
+  /** Swap left/right edge tap direction. */
+  tapZonesSwapped?: boolean;
+  /** Width of each side tap zone as percentage (15 - 40). */
+  tapZoneWidthPercent?: number;
 }
 
 /** Narrowest brightness the edge gesture can dial down to. */
@@ -640,6 +646,9 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   warmFilterScheduleEnabled: false,
   warmFilterStartMinutes: 21 * 60,
   warmFilterEndMinutes: 6 * 60,
+  tapZonesEnabled: true,
+  tapZonesSwapped: false,
+  tapZoneWidthPercent: 25,
 };
 
 const VALID_THEMES = new Set([
@@ -702,6 +711,11 @@ export function validateReaderSettings(raw: any): ReaderSettings {
     typeof val === 'number' && Number.isFinite(val) ? ((Math.round(val) % 1440) + 1440) % 1440 : def;
   const warmFilterStartMinutes = normMins(raw.warmFilterStartMinutes, DEFAULT_READER_SETTINGS.warmFilterStartMinutes ?? 21 * 60);
   const warmFilterEndMinutes = normMins(raw.warmFilterEndMinutes, DEFAULT_READER_SETTINGS.warmFilterEndMinutes ?? 6 * 60);
+  const tapZonesEnabled = typeof raw.tapZonesEnabled === 'boolean' ? raw.tapZonesEnabled : true;
+  const tapZonesSwapped = typeof raw.tapZonesSwapped === 'boolean' ? raw.tapZonesSwapped : false;
+  const tapZoneWidthPercent = typeof raw.tapZoneWidthPercent === 'number' && Number.isFinite(raw.tapZoneWidthPercent)
+    ? Math.max(15, Math.min(40, Math.round(raw.tapZoneWidthPercent)))
+    : 25;
 
   return {
     theme,
@@ -730,6 +744,9 @@ export function validateReaderSettings(raw: any): ReaderSettings {
     warmFilterScheduleEnabled,
     warmFilterStartMinutes,
     warmFilterEndMinutes,
+    tapZonesEnabled,
+    tapZonesSwapped,
+    tapZoneWidthPercent,
   };
 }
 

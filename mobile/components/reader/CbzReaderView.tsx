@@ -28,6 +28,7 @@ import { Book, ReaderSettings } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { logger } from '@/utils/logger';
 import { subscribePageNavigation } from '@/services/reader/pageNavigationBus';
+import { resolveTapZoneAction } from '@/services/reader/tapZones';
 
 const TAG = 'CbzReaderView';
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'];
@@ -280,17 +281,20 @@ export function CbzReaderView({
   const handleRelease = useCallback(
     (e: GestureResponderEvent, g: TapGesture) => {
       if (Math.abs(g.dy) > TAP_SLOP || Math.abs(g.dx) > TAP_SLOP) return;
-      const width = windowWidth;
-      const ratio = e.nativeEvent.locationX / Math.max(1, width);
-      if (ratio < 0.25) {
+      const action = resolveTapZoneAction(e.nativeEvent.locationX, windowWidth, {
+        enabled: settings.tapZonesEnabled,
+        swapped: settings.tapZonesSwapped,
+        widthPercent: settings.tapZoneWidthPercent,
+      });
+      if (action === 'prev') {
         onPrevRef.current();
-      } else if (ratio > 0.75) {
+      } else if (action === 'next') {
         onNextRef.current();
       } else {
         onToggleControlsRef.current();
       }
     },
-    [windowWidth]
+    [windowWidth, settings.tapZonesEnabled, settings.tapZonesSwapped, settings.tapZoneWidthPercent]
   );
 
   const panHandlers = useMemo(

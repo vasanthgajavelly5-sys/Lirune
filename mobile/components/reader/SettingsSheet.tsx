@@ -34,6 +34,11 @@ import {
   formatClockMinutes,
   shiftClockMinutes,
 } from '@/services/reader/warmFilter';
+import {
+  MAX_TAP_ZONE_WIDTH_PERCENT,
+  MIN_TAP_ZONE_WIDTH_PERCENT,
+  clampTapZoneWidthPercent,
+} from '@/services/reader/tapZones';
 
 interface SettingsSheetProps {
   visible: boolean;
@@ -507,6 +512,109 @@ export function SettingsSheet({
                 </TouchableOpacity>
               </View>
             ) : null}
+
+            {/* Edge Tap Zones */}
+            {(() => {
+              const tapEnabled = settings.tapZonesEnabled !== false;
+              const tapWidth = clampTapZoneWidthPercent(settings.tapZoneWidthPercent);
+              return (
+                <>
+                  <View style={[styles.controlRow, { marginTop: 14 }]}>
+                    <View style={styles.controlLabelGroup}>
+                      <Text style={[styles.controlLabel, { color: textColor }]}>Edge Tap Zones</Text>
+                      <Text style={[styles.controlHint, { color: mutedColor }]}>
+                        Tap left or right edges to turn pages; center toggles controls.
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => onUpdateSettings({ tapZonesEnabled: !tapEnabled })}
+                      accessibilityRole="switch"
+                      accessibilityLabel="Edge Tap Zones"
+                      accessibilityState={{ checked: tapEnabled }}
+                      style={[
+                        styles.switchTrack,
+                        {
+                          backgroundColor: tapEnabled
+                            ? activeAccent
+                            : (isThemeDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'),
+                        },
+                      ]}
+                      activeOpacity={0.8}
+                    >
+                      <View
+                        style={[
+                          styles.switchKnob,
+                          tapEnabled ? styles.switchKnobOn : styles.switchKnobOff,
+                        ]}
+                      />
+                    </TouchableOpacity>
+                  </View>
+
+                  {tapEnabled ? (
+                    <>
+                      <View style={[styles.controlRow, { marginTop: 12 }]}>
+                        <View style={styles.controlLabelGroup}>
+                          <Text style={[styles.controlLabel, { color: textColor }]}>Swap Tap Sides</Text>
+                          <Text style={[styles.controlHint, { color: mutedColor }]}>
+                            Left edge advances forward and right edge goes back.
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => onUpdateSettings({ tapZonesSwapped: !settings.tapZonesSwapped })}
+                          accessibilityRole="switch"
+                          accessibilityLabel="Swap Tap Sides"
+                          accessibilityState={{ checked: Boolean(settings.tapZonesSwapped) }}
+                          style={[
+                            styles.switchTrack,
+                            {
+                              backgroundColor: settings.tapZonesSwapped
+                                ? activeAccent
+                                : (isThemeDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'),
+                            },
+                          ]}
+                          activeOpacity={0.8}
+                        >
+                          <View
+                            style={[
+                              styles.switchKnob,
+                              settings.tapZonesSwapped ? styles.switchKnobOn : styles.switchKnobOff,
+                            ]}
+                          />
+                        </TouchableOpacity>
+                      </View>
+
+                      <View style={[styles.controlRow, { marginTop: 12 }]}>
+                        <View style={styles.controlLabelGroup}>
+                          <Text style={[styles.controlLabel, { color: textColor }]}>Tap Zone Width</Text>
+                          <Text style={[styles.controlHint, { color: mutedColor }]}>
+                            Width of each side edge tap zone ({tapWidth}%)
+                          </Text>
+                        </View>
+                        <View style={styles.stepperRow}>
+                          <TouchableOpacity
+                            style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)', opacity: tapWidth <= MIN_TAP_ZONE_WIDTH_PERCENT ? 0.4 : 1 }]}
+                            disabled={tapWidth <= MIN_TAP_ZONE_WIDTH_PERCENT}
+                            accessibilityLabel="Decrease tap zone width"
+                            onPress={() => onUpdateSettings({ tapZoneWidthPercent: clampTapZoneWidthPercent(tapWidth - 5) })}
+                          >
+                            <Ionicons name="remove" size={16} color={textColor} />
+                          </TouchableOpacity>
+                          <Text style={[styles.stepValue, { color: textColor }]}>{tapWidth}%</Text>
+                          <TouchableOpacity
+                            style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)', opacity: tapWidth >= MAX_TAP_ZONE_WIDTH_PERCENT ? 0.4 : 1 }]}
+                            disabled={tapWidth >= MAX_TAP_ZONE_WIDTH_PERCENT}
+                            accessibilityLabel="Increase tap zone width"
+                            onPress={() => onUpdateSettings({ tapZoneWidthPercent: clampTapZoneWidthPercent(tapWidth + 5) })}
+                          >
+                            <Ionicons name="add" size={16} color={textColor} />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </>
+                  ) : null}
+                </>
+              );
+            })()}
 
             {/* Warm / Blue-Light Filter */}
             {(() => {

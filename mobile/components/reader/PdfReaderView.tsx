@@ -31,6 +31,7 @@ import { PDFJS_SOURCE, PDFJS_WORKER } from '@/services/pdf/pdfjsAssets';
 import { escapeForInlineScript } from '@/services/pdf/escapeForTemplateLiteral';
 import { READER_WEBVIEW_PROPS, createReaderNonce, readerScript, withReaderCsp } from '@/services/security/webviewPolicy';
 import { subscribePageNavigation } from '@/services/reader/pageNavigationBus';
+import { resolveTapZoneAction } from '@/services/reader/tapZones';
 import { DEFAULT_HIGHLIGHT_COLOR, READER_THEMES } from '@/theme/Colors';
 import { useLibraryStore } from '@/state/libraryStore';
 import { SelectionPayload } from '@/services/reader/selectionBridge';
@@ -313,8 +314,31 @@ export function PdfReaderView({
             break;
 
           case 'tap': {
-            // Continuous vertical scroll mode: taps toggle reader controls cleanly without edge-tap page snaps.
-            onToggleControls();
+            const action = resolveTapZoneAction(Number(data.xRatio) || 0.5, 1, {
+              enabled: settings.tapZonesEnabled,
+              swapped: settings.tapZonesSwapped,
+              widthPercent: settings.tapZoneWidthPercent,
+              isScrolledFlow: settings.flow === 'scrolled',
+              isZoomed: Boolean(data.zoomed),
+            });
+            if (action === 'prev') {
+              const prev = Math.max(1, currentPageRef.current - 1);
+              if (prev !== currentPageRef.current) {
+                currentPageRef.current = prev;
+                setCurrentPage(prev);
+                goToPage(prev);
+              }
+            } else if (action === 'next') {
+              const total = Math.max(1, totalPagesRef.current || 1);
+              const next = Math.min(total, currentPageRef.current + 1);
+              if (next !== currentPageRef.current) {
+                currentPageRef.current = next;
+                setCurrentPage(next);
+                goToPage(next);
+              }
+            } else {
+              onToggleControls();
+            }
             break;
           }
         }
@@ -322,7 +346,7 @@ export function PdfReaderView({
         // A malformed message is not worth tearing the reader down for.
       }
     },
-    [goToPage, onProgressChange, onSearchResults, onSelectionChange, onContentTextChange, onTOCLoaded, onTotalPagesLoaded, onToggleControls, pushLayout, transferDocument, bookPath]
+    [goToPage, onProgressChange, onSearchResults, onSelectionChange, onContentTextChange, onTOCLoaded, onTotalPagesLoaded, onToggleControls, pushLayout, transferDocument, bookPath, settings.flow, settings.tapZonesEnabled, settings.tapZonesSwapped, settings.tapZoneWidthPercent]
   );
 
   // Jump to the requested page once the document is open.
@@ -1215,6 +1239,14 @@ export function PdfReaderView({
       var deltaY = e.changedTouches[0].clientY - touchStartY;
       var elapsed = Date.now() - touchStartTime;
       if (Math.abs(deltaX) < 15 && Math.abs(deltaY) < 15 && elapsed < 350) {
+        var tgt = e.target;
+        while (tgt && tgt.nodeType === 1) {
+          var tTag = tgt.tagName;
+          if (tTag === 'A' || tTag === 'BUTTON' || tTag === 'INPUT' || tgt.getAttribute('role') === 'button') return;
+          tgt = tgt.parentElement;
+        }
+        var pdfSel = window.getSelection ? window.getSelection() : null;
+        if (pdfSel && String(pdfSel.toString() || '').trim().length > 0) return;
         post({ type: 'tap', xRatio: e.changedTouches[0].clientX / (window.innerWidth || 360), zoomed: currentZoom > 1.05 || bakedZoom > 1.05 });
       }
     }, { passive: true });

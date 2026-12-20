@@ -51,6 +51,11 @@ import {
 } from '@/services/reading/readingStats';
 import { LANGUAGE_OPTIONS } from '@/i18n';
 import { useTranslation } from '@/i18n/useTranslation';
+import {
+  MAX_TAP_ZONE_WIDTH_PERCENT,
+  MIN_TAP_ZONE_WIDTH_PERCENT,
+  clampTapZoneWidthPercent,
+} from '@/services/reader/tapZones';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -881,6 +886,107 @@ export default function SettingsScreen() {
                   thumbColor={readerSettings.volumeKeyReverse ? colors.accentForeground : colors.surface}
                   accessibilityLabel="Reverse Volume Keys"
                 />
+              </View>
+            </>
+          ) : null}
+
+          <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+
+          <View style={styles.toggleRow}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settings.tapZonesLabel')}</Text>
+              <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                {t('settings.tapZonesSubtitle')}
+              </Text>
+            </View>
+            <Switch
+              value={readerSettings.tapZonesEnabled !== false}
+              onValueChange={(val) => updateReaderSettings({ tapZonesEnabled: val })}
+              trackColor={{ false: colors.surfaceElevated, true: colors.accent }}
+              thumbColor={readerSettings.tapZonesEnabled !== false ? colors.accentForeground : colors.surface}
+              accessibilityLabel={t('settings.tapZonesLabel')}
+            />
+          </View>
+
+          {readerSettings.tapZonesEnabled !== false ? (
+            <>
+              <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+              <View style={styles.toggleRow}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settings.tapZonesSwapLabel')}</Text>
+                  <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                    {t('settings.tapZonesSwapSubtitle')}
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(readerSettings.tapZonesSwapped)}
+                  onValueChange={(val) => updateReaderSettings({ tapZonesSwapped: val })}
+                  trackColor={{ false: colors.surfaceElevated, true: colors.accent }}
+                  thumbColor={readerSettings.tapZonesSwapped ? colors.accentForeground : colors.surface}
+                  accessibilityLabel={t('settings.tapZonesSwapLabel')}
+                />
+              </View>
+
+              <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+              <View style={styles.toggleRow}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settings.tapZonesWidthLabel')}</Text>
+                  <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
+                    {clampTapZoneWidthPercent(readerSettings.tapZoneWidthPercent)}%
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Decrease tap zone width"
+                    disabled={clampTapZoneWidthPercent(readerSettings.tapZoneWidthPercent) <= MIN_TAP_ZONE_WIDTH_PERCENT}
+                    onPress={() =>
+                      updateReaderSettings({
+                        tapZoneWidthPercent: clampTapZoneWidthPercent(
+                          clampTapZoneWidthPercent(readerSettings.tapZoneWidthPercent) - 5
+                        ),
+                      })
+                    }
+                    style={[
+                      styles.segmentOptionSmall,
+                      {
+                        borderWidth: 1,
+                        borderColor: colors.borderSubtle,
+                        opacity:
+                          clampTapZoneWidthPercent(readerSettings.tapZoneWidthPercent) <= MIN_TAP_ZONE_WIDTH_PERCENT
+                            ? 0.45
+                            : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: colors.text, fontWeight: '600' }}>- 5%</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Increase tap zone width"
+                    disabled={clampTapZoneWidthPercent(readerSettings.tapZoneWidthPercent) >= MAX_TAP_ZONE_WIDTH_PERCENT}
+                    onPress={() =>
+                      updateReaderSettings({
+                        tapZoneWidthPercent: clampTapZoneWidthPercent(
+                          clampTapZoneWidthPercent(readerSettings.tapZoneWidthPercent) + 5
+                        ),
+                      })
+                    }
+                    style={[
+                      styles.segmentOptionSmall,
+                      {
+                        borderWidth: 1,
+                        borderColor: colors.borderSubtle,
+                        opacity:
+                          clampTapZoneWidthPercent(readerSettings.tapZoneWidthPercent) >= MAX_TAP_ZONE_WIDTH_PERCENT
+                            ? 0.45
+                            : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: colors.text, fontWeight: '600' }}>+ 5%</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </>
           ) : null}

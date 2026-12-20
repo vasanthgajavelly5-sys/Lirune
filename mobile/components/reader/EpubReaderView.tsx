@@ -1708,6 +1708,9 @@ export function EpubReaderView({
       startAtEnd,
       initialScrollY,
       scriptNonce,
+      tapZonesEnabled: settings.tapZonesEnabled,
+      tapZonesSwapped: settings.tapZonesSwapped,
+      tapZoneWidthPercent: settings.tapZoneWidthPercent,
     });
     return {
       renderedHtml: doc,
@@ -1727,6 +1730,9 @@ export function EpubReaderView({
     renderSettings.letterSpacing,
     renderSettings.wordSpacing,
     renderSettings.hyphenation,
+    settings.tapZonesEnabled,
+    settings.tapZonesSwapped,
+    settings.tapZoneWidthPercent,
     startAtEnd,
     initialScrollY,
     initialPalette,

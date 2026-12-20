@@ -53,6 +53,9 @@ export interface ReaderDocumentInput {
   chapterTitles?: string[];
   chapterCount?: number;
   currentChapterIndex?: number;
+  tapZonesEnabled?: boolean;
+  tapZonesSwapped?: boolean;
+  tapZoneWidthPercent?: number;
   /** Id of the chapter the continuous shell should render content into. */
   activeChapterBodyId?: string;
   /** Per-document CSP script nonce shared with withReaderCsp. */
@@ -462,6 +465,11 @@ function paginatedScript(input: ReaderDocumentInput): string {
     var lastTapTime = 0;
     var colStepPx = ${columnStep};
     var isTwoCol = ${input.twoColumn ? 'true' : 'false'};
+    window.__liruneTapZones = {
+      enabled: ${input.tapZonesEnabled === false ? 'false' : 'true'},
+      swapped: ${input.tapZonesSwapped ? 'true' : 'false'},
+      fraction: ${Math.max(15, Math.min(40, Math.round(input.tapZoneWidthPercent ?? 25))) / 100}
+    };
 
     /**
      * Column count from the measured flow.
@@ -672,12 +680,28 @@ function paginatedScript(input: ReaderDocumentInput): string {
         }
         lastTapTime = now;
 
+        var tgt = e.target;
+        while (tgt && tgt.nodeType === 1) {
+          var tag = tgt.tagName;
+          if (tag === 'A' || tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'SUMMARY' || tgt.getAttribute('role') === 'button') {
+            return;
+          }
+          tgt = tgt.parentElement;
+        }
+        var sel = window.getSelection ? window.getSelection() : null;
+        if (sel && String(sel.toString() || '').trim().length > 0) return;
+
+        var tz = window.__liruneTapZones || { enabled: true, swapped: false, fraction: 0.25 };
+        if (!tz.enabled || currentZoom > 1.05) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'toggleControls' }));
+          return;
+        }
         var x = e.changedTouches[0].clientX;
         var ratio = x / (window.innerWidth || 1);
-        var prevZone = isTwoCol ? 0.2 : 0.28;
-        var nextZone = isTwoCol ? 0.8 : 0.72;
-        if (ratio < prevZone) goToPage(currentPage - 1);
-        else if (ratio > nextZone) goToPage(currentPage + 1);
+        var prevZone = tz.fraction;
+        var nextZone = 1 - tz.fraction;
+        if (ratio < prevZone) goToPage(currentPage + (tz.swapped ? 1 : -1));
+        else if (ratio > nextZone) goToPage(currentPage + (tz.swapped ? -1 : 1));
         else window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'toggleControls' }));
       }
     }, { passive: true });

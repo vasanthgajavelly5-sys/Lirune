@@ -16,6 +16,7 @@ import { READER_WEBVIEW_PROPS, createReaderNonce, readerScript, withReaderCsp } 
 import { sanitizeHtml } from '@/services/security/sanitizeHtml';
 import { logger } from '@/utils/logger';
 import { subscribePageNavigation } from '@/services/reader/pageNavigationBus';
+import { resolveTapZoneAction } from '@/services/reader/tapZones';
 
 const TAG = 'DjvuReaderView';
 
@@ -108,6 +109,21 @@ export function DjvuReaderView({
         const data = JSON.parse(e.nativeEvent.data);
         if (data.type === 'toggleControls') {
           onToggleControls();
+        } else if (data.type === 'tap') {
+          const action = resolveTapZoneAction(Number(data.xRatio) || 0.5, 1, {
+            enabled: settings.tapZonesEnabled,
+            swapped: settings.tapZonesSwapped,
+            widthPercent: settings.tapZoneWidthPercent,
+            isScrolledFlow: settings.flow === 'scrolled',
+          });
+          if (action === 'prev' || action === 'next') {
+            const sign = action === 'next' ? 1 : -1;
+            webViewRef.current?.injectJavaScript(
+              `(function(){var h=Math.max(120,Math.round((window.innerHeight||600)*0.85));window.scrollBy({top:${sign}*h,behavior:'smooth'});})();true;`
+            );
+          } else {
+            onToggleControls();
+          }
         } else if (data.type === 'pageChange' || data.type === 'pageTurn') {
           const p = Math.max(0, Math.min(pages.length - 1, Number(data.page) || 0));
           setCurrentPage(p);
@@ -120,7 +136,7 @@ export function DjvuReaderView({
         // Ignore non-json
       }
     },
-    [onToggleControls, onProgressChange, onSelectionChange, pages.length]
+    [onToggleControls, onProgressChange, onSelectionChange, pages.length, settings.flow, settings.tapZonesEnabled, settings.tapZonesSwapped, settings.tapZoneWidthPercent]
   );
 
   useEffect(() => {
@@ -237,8 +253,19 @@ export function DjvuReaderView({
               }
             });
           }, { passive: true });
-          document.body.addEventListener('click', function() {
-            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'toggleControls' }));
+          document.body.addEventListener('click', function(e) {
+            var tgt = e.target;
+            while (tgt && tgt.nodeType === 1) {
+              var tag = tgt.tagName;
+              if (tag === 'A' || tag === 'BUTTON' || tag === 'INPUT' || tgt.getAttribute('role') === 'button') return;
+              tgt = tgt.parentElement;
+            }
+            var sel = window.getSelection ? window.getSelection() : null;
+            if (sel && String(sel.toString() || '').trim().length > 0) return;
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'tap',
+              xRatio: e.clientX / (window.innerWidth || 1)
+            }));
           });
         })();
 

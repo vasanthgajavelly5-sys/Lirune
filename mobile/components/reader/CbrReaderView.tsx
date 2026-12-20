@@ -25,6 +25,7 @@ import { Book, ReaderSettings } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { logger } from '@/utils/logger';
 import { subscribePageNavigation } from '@/services/reader/pageNavigationBus';
+import { resolveTapZoneAction } from '@/services/reader/tapZones';
 
 const TAG = 'CbrReaderView';
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tiff', 'tif', 'avif', 'heic', 'heif'];
@@ -272,9 +273,14 @@ export function CbrReaderView({
       const { dx, dy, x0 } = gestureState;
       if (imageScale.value > 1) return;
       if (Math.abs(dx) < TAP_SLOP && Math.abs(dy) < TAP_SLOP) {
-        if (x0 < windowWidth * 0.3) {
+        const action = resolveTapZoneAction(x0, windowWidth, {
+          enabled: settings.tapZonesEnabled,
+          swapped: settings.tapZonesSwapped,
+          widthPercent: settings.tapZoneWidthPercent,
+        });
+        if (action === 'prev') {
           goToPrevPage();
-        } else if (x0 > windowWidth * 0.7) {
+        } else if (action === 'next') {
           goToNextPage();
         } else {
           onToggleControls();

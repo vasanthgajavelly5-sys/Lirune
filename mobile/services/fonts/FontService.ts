@@ -7,7 +7,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import { getDatabase } from '@/services/database/Database';
-import { registerCustomFontCss, removeCustomFontCss } from '@/services/fonts/customFontCss';
+import { registerCustomFontCss, removeCustomFontCss, clearCustomFontCss } from '@/services/fonts/customFontCss';
 import { logger } from '@/utils/logger';
 
 const TAG = 'FontService';
@@ -200,6 +200,12 @@ export class FontService {
     } catch (err) {
       logger.error(TAG, `Error removing font ${id}`, err);
     }
+  }
+
+  resetCache(): void {
+    this.fonts = [];
+    this.initialized = false;
+    clearCustomFontCss();
   }
 }
 

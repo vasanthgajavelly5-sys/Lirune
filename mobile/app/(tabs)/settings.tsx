@@ -26,6 +26,9 @@ import {
   AppThemeOption,
 } from '@/state/settingsStore';
 import { useLibraryStore } from '@/state/libraryStore';
+import { useAnnotationStore } from '@/state/annotationStore';
+import { useScanStore } from '@/state/scanStore';
+import { useImportQueueStore } from '@/state/importQueueStore';
 import { useThemeContext } from '@/theme/ThemeContext';
 import { ACCENT_PRESET_SWATCHES, READER_THEMES } from '@/theme/Colors';
 import { READER_FONTS, getNativeFontFamily } from '@/theme/Typography';
@@ -39,7 +42,7 @@ import { LiruneDialog } from '@/components/LiruneDialog';
 import { LiruneToast } from '@/components/LiruneToast';
 import { WelcomeGuideModal } from '@/components/WelcomeGuideModal';
 import { fontService, type CustomFont } from '@/services/fonts/FontService';
-import { DictionaryService } from '@/services/dictionary/DictionaryService';
+import { DictionaryService, resetUserDictionariesCache } from '@/services/dictionary/DictionaryService';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -306,17 +309,37 @@ export default function SettingsScreen() {
     setShowClearDialog(false);
     try {
       const repo = getBookRepository();
-      const books = useLibraryStore.getState().books;
-      for (const book of books) {
-        await fileStorage.deleteBookFiles(book.filePath || book.uri || '', book.coverUrl);
-      }
       await repo.clearAllData();
-      useLibraryStore.setState({ books: [], collections: [], hasLoaded: true });
+      await fileStorage.ensureDirectories();
+      useLibraryStore.setState({
+        books: [],
+        archives: [],
+        collections: [],
+        hasLoaded: true,
+        filter: 'all',
+        selectedCollectionId: 'all',
+        searchQuery: '',
+      });
+      useAnnotationStore.setState({
+        annotations: [],
+        isLoading: false,
+        hasLoaded: true,
+        error: null,
+      });
+      useScanStore.getState().clearEntries();
+      useImportQueueStore.setState({ items: [], isProcessing: false });
+      fontService.resetCache();
+      resetUserDictionariesCache();
+      setCustomFonts([]);
+      setUserDictionaries([]);
+      setIntegrityReport(null);
       const stats = await fileStorage.getStorageUsage();
       setStorageStats(stats);
-      setToastMessage('Library data has been cleared.');
-    } catch {
-      setToastMessage('Could not clear library data.');
+      setToastMessage('All local library data, archives, fonts, saved words, and caches have been cleared.');
+    } catch (err) {
+      logger.error('SettingsScreen', 'Failed to clear all local data', err);
+      const msg = err instanceof Error && err.message ? err.message : 'Unknown storage error';
+      setToastMessage(`Could not clear all library data: ${msg}`);
     }
   };
 
@@ -1175,9 +1198,9 @@ export default function SettingsScreen() {
       {/* Clear Library Dialog */}
       <LiruneDialog
         visible={showClearDialog}
-        title="Clear Local Library?"
-        message="This will remove all imported books, managed files, reading progress, and annotations from this device."
-        confirmText="Clear Library"
+        title="Clear All Local Data?"
+        message="This will permanently delete all imported books, archives, collections, reading progress, bookmarks, highlights, notes, saved vocabulary words, custom fonts, scanned folder links, preferences, and local caches from this device."
+        confirmText="Clear All Data"
         cancelText="Cancel"
         isDestructive={true}
         onConfirm={handleClearDataConfirmed}

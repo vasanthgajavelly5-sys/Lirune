@@ -7,8 +7,12 @@ import { DatabaseSync } from 'node:sqlite';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === 'react-native' || specifier === 'expo-sqlite') {
+    if (specifier === 'react-native' || specifier === 'expo-sqlite' || specifier === 'expo-file-system/legacy') {
       return { url: `mock:${specifier}`, shortCircuit: true };
+    }
+    if (specifier === './BookRepository') {
+      const target = path.resolve(import.meta.dirname, '..', 'repositories', 'BookRepository.ts');
+      return { url: pathToFileURL(target).href, shortCircuit: true };
     }
     if (specifier.startsWith('@/')) {
       const target = path.resolve(import.meta.dirname, '..', specifier.slice(2)) + '.ts';
@@ -23,11 +27,14 @@ registerHooks({
     if (url === 'mock:expo-sqlite') {
       return { format: 'module', source: 'export async function openDatabaseAsync() { return null; }', shortCircuit: true };
     }
+    if (url === 'mock:expo-file-system/legacy') {
+      return { format: 'module', source: 'export const documentDirectory = ""; export const cacheDirectory = ""; export async function deleteAsync() {}', shortCircuit: true };
+    }
     return nextLoad(url, context);
   },
 });
 
-const { initSchema } = await import('../services/database/Database.ts');
+const { initSchema, executeClearAllData, CLEAR_USER_DATA_TABLES } = await import('../services/database/Database.ts');
 
 function wrapSqlite(rawDb: DatabaseSync) {
   return {
@@ -165,4 +172,61 @@ test('2.2: migrates v1, v2-partial, and v3 SQLite fixtures safely and idempotent
   assert.deepEqual(v3Versions.map((v) => v.version), [2, 3, 4]);
   const archiveTbl = v3Raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='archives'").get();
   assert.ok(archiveTbl);
+});
+
+test('2.3: executeClearAllData deletes every user-data table atomically first and continues when one file delete fails', async () => {
+  const rawDb = new DatabaseSync(':memory:');
+  await initSchema(wrapSqlite(rawDb));
+
+  // Seed rows in every single table cleared by CLEAR_USER_DATA_TABLES
+  rawDb.exec(`
+    INSERT INTO books (id, title, format, uri, filePath, coverUrl, thumbnailUrl, dateAdded)
+      VALUES ('b1', 'Book', 'epub', '/books/b1.epub', '/books/b1.epub', '/covers/b1.jpg', '/covers/b1_thumb.jpg', 100);
+    INSERT INTO collections (id, name, dateCreated, dateModified) VALUES ('c1', 'Col', 100, 100);
+    INSERT INTO book_collections (bookId, collectionId) VALUES ('b1', 'c1');
+    INSERT INTO bookmarks (id, bookId, cfi, dateCreated) VALUES ('bm1', 'b1', 'cfi:1', 100);
+    INSERT INTO highlights (id, bookId, cfiRange, text, color, dateCreated) VALUES ('h1', 'b1', 'cfi:1', 'txt', '#fff', 100);
+    INSERT INTO notes (id, bookId, cfi, text, dateCreated, dateModified) VALUES ('n1', 'b1', 'cfi:1', 'note', 100, 100);
+    INSERT INTO reading_progress (bookId, cfi, lastRead) VALUES ('b1', 'cfi:1', 100);
+    INSERT INTO preferences (key, value) VALUES ('k1', 'v1');
+    INSERT INTO saved_words (id, word, definition, dateCreated) VALUES ('w1', 'read', 'verb', 100);
+    INSERT INTO custom_fonts (id, name, fontUri, dateAdded) VALUES ('f1', 'Serif', '/fonts/f1.ttf', 100);
+    INSERT INTO sources (id, tree_uri) VALUES (1, 'tree:1');
+    INSERT INTO entries (source_id, doc_id, uri, name) VALUES (1, 'd1', 'u1', 'book.epub');
+    INSERT INTO book_files (book_id, mode, path_or_uri, size, seekable) VALUES ('b1', 'managed', '/books/b1.epub', 10, 1);
+    INSERT INTO jobs (type, state) VALUES ('import', 'ready');
+    INSERT INTO book_locations (book_id, spine_index, cfi) VALUES ('b1', 0, 'cfi:0');
+    INSERT INTO archives (id, name, originalName, format, managedUri, sizeBytes, fingerprint, dateAdded)
+      VALUES ('a1', 'Pack', 'pack.zip', 'zip', '/archives/a1.zip', 50, 'fp1', 100);
+    INSERT INTO archive_reading_progress (virtualBookId, archiveId, entryPath, title, format, cfi, lastRead)
+      VALUES ('archbook::a1::1', 'a1', 'book.epub', 'Book', 'epub', 'cfi', 100);
+    INSERT INTO archive_annotations (id, virtualBookId, archiveId, kind, cfi, dateCreated, dateModified)
+      VALUES ('aa1', 'archbook::a1::1', 'a1', 'bookmark', 'cfi', 100, 100);
+  `);
+
+  const deletedTargets: string[] = [];
+  const res = await executeClearAllData(
+    wrapSqlite(rawDb),
+    async (target) => {
+      // Simulate DB already empty before any file deletion runs
+      const remainingBooks = rawDb.prepare('SELECT COUNT(*) AS cnt FROM books').get() as { cnt: number };
+      assert.equal(remainingBooks.cnt, 0, 'DB rows must be deleted before file deletions start');
+      if (target === '/covers/b1.jpg') {
+        throw new Error('EACCES permission denied');
+      }
+      deletedTargets.push(target);
+    },
+    ['/books/', '/archives/', '/fonts/', '/lirune_cache/']
+  );
+
+  for (const table of CLEAR_USER_DATA_TABLES) {
+    const row = rawDb.prepare(`SELECT COUNT(*) AS cnt FROM ${table}`).get() as { cnt: number };
+    assert.equal(row.cnt, 0, `Table ${table} must be empty after executeClearAllData`);
+  }
+  assert.deepEqual(res.failedDeletes, ['/covers/b1.jpg']);
+  assert.ok(deletedTargets.includes('/books/b1.epub'));
+  assert.ok(deletedTargets.includes('/archives/a1.zip'));
+  assert.ok(deletedTargets.includes('/fonts/f1.ttf'));
+  assert.ok(deletedTargets.includes('/covers/b1_thumb.jpg'));
+  assert.ok(deletedTargets.includes('/lirune_cache/'));
 });

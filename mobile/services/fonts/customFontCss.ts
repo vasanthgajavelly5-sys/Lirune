@@ -13,6 +13,10 @@ export function removeCustomFontCss(family: string): void {
   fontFaces.delete(family.replace(/[^a-zA-Z0-9_-]/g, ''));
 }
 
+export function clearCustomFontCss(): void {
+  fontFaces.clear();
+}
+
 export function getCustomFontCssForHtml(html: string): string {
   const matchingFaces = [...fontFaces.entries()]
     .filter(([family]) => html.includes(family))

@@ -43,6 +43,10 @@ export interface SavedWord {
 const BUILTIN_DICTIONARY: Record<string, WordDefinition> = rawDictionary as unknown as Record<string, WordDefinition>;
 let userDictionaryPacks: UserDictionaryPack[] = [];
 
+export function resetUserDictionariesCache(): void {
+  userDictionaryPacks = [];
+}
+
 function normalizeLookupKey(rawWord: string): string {
   return rawWord.normalize('NFC').toLocaleLowerCase().replace(/[^\p{L}\p{M}0-9'-]/gu, '').trim();
 }

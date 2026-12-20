@@ -421,6 +421,114 @@ export async function initSchema(db: SQLite.SQLiteDatabase): Promise<void> {
   }
 }
 
+export interface ClearDataDbLike {
+  execAsync(source: string): Promise<void>;
+  getAllAsync<T>(source: string): Promise<T[]>;
+}
+
+export const CLEAR_USER_DATA_TABLES = [
+  'archive_annotations',
+  'archive_reading_progress',
+  'archives',
+  'book_locations',
+  'book_collections',
+  'bookmarks',
+  'highlights',
+  'notes',
+  'reading_progress',
+  'book_files',
+  'entries',
+  'jobs',
+  'sources',
+  'saved_words',
+  'custom_fonts',
+  'preferences',
+  'collections',
+  'books',
+] as const;
+
+export async function executeClearAllData(
+  db: ClearDataDbLike,
+  deletePathFn: (uri: string) => Promise<void>,
+  cleanupDirs: string[] = []
+): Promise<{ failedDeletes: string[] }> {
+  const fileTargets = new Set<string>();
+  try {
+    const bookRows = await db.getAllAsync<{
+      filePath: string | null;
+      uri: string | null;
+      coverUrl: string | null;
+      thumbnailUrl: string | null;
+    }>('SELECT filePath, uri, coverUrl, thumbnailUrl FROM books');
+    for (const row of bookRows) {
+      for (const candidate of [row.filePath, row.uri, row.coverUrl, row.thumbnailUrl]) {
+        if (candidate && !candidate.startsWith('content://')) {
+          fileTargets.add(candidate);
+        }
+      }
+    }
+  } catch (err) {
+    logger.warn(TAG, 'Could not enumerate book file paths before DB wipe', err);
+  }
+
+  try {
+    const archiveRows = await db.getAllAsync<{ managedUri: string | null }>(
+      'SELECT managedUri FROM archives'
+    );
+    for (const row of archiveRows) {
+      if (row.managedUri && !row.managedUri.startsWith('content://')) {
+        fileTargets.add(row.managedUri);
+      }
+    }
+  } catch (err) {
+    logger.warn(TAG, 'Could not enumerate managed archive paths before DB wipe', err);
+  }
+
+  try {
+    const fontRows = await db.getAllAsync<{ fontUri: string | null }>(
+      'SELECT fontUri FROM custom_fonts'
+    );
+    for (const row of fontRows) {
+      if (row.fontUri && !row.fontUri.startsWith('content://')) {
+        fileTargets.add(row.fontUri);
+      }
+    }
+  } catch (err) {
+    logger.warn(TAG, 'Could not enumerate custom font paths before DB wipe', err);
+  }
+
+  // Delete all user-data database rows inside a single atomic transaction FIRST.
+  await db.execAsync('BEGIN IMMEDIATE TRANSACTION;');
+  try {
+    for (const table of CLEAR_USER_DATA_TABLES) {
+      await db.execAsync(`DELETE FROM ${table};`);
+    }
+    await db.execAsync('COMMIT;');
+  } catch (err) {
+    try {
+      await db.execAsync('ROLLBACK;');
+    } catch (rollbackErr) {
+      logger.error(TAG, 'Failed to rollback clearAllData DB transaction', rollbackErr);
+    }
+    logger.error(TAG, 'Error clearing database tables', err);
+    throw err;
+  }
+
+  // Delete collected files and managed directories best-effort, logging any failure and continuing.
+  const failedDeletes: string[] = [];
+  for (const target of [...fileTargets, ...cleanupDirs]) {
+    if (!target) continue;
+    try {
+      await deletePathFn(target);
+    } catch (err) {
+      logger.warn(TAG, 'Best-effort file cleanup failed for target', err);
+      failedDeletes.push(target);
+    }
+  }
+
+  return { failedDeletes };
+}
+
 /** Web Fallback Storage API */
 export const WebStorage = {
   getItem: (key: string): string | null => {

@@ -4,6 +4,7 @@
  */
 
 import { Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
 import {
   ArchiveContainer,
   Book,
@@ -16,7 +17,7 @@ import {
   SUPPORTED_FORMATS,
 } from '@/models/Book';
 import { BookRepository } from './BookRepository';
-import { getDatabase, WebStorage } from '@/services/database/Database';
+import { getDatabase, WebStorage, executeClearAllData } from '@/services/database/Database';
 import { logger } from '@/utils/logger';
 
 const TAG = 'SQLiteBookRepository';
@@ -1363,21 +1364,26 @@ export class SQLiteBookRepository implements BookRepository {
 
     const db = await getDatabase();
     if (!db) return;
-    try {
-      await db.execAsync(`
-        DELETE FROM archives;
-        DELETE FROM books;
-        DELETE FROM collections;
-        DELETE FROM book_collections;
-        DELETE FROM bookmarks;
-        DELETE FROM highlights;
-        DELETE FROM notes;
-        DELETE FROM reading_progress;
-        DELETE FROM preferences;
-      `);
-    } catch (err) {
-      logger.error(TAG, 'Error clearing all data', err);
-      throw err;
-    }
+
+    const docDir = FileSystem.documentDirectory || '';
+    const cacheDir = FileSystem.cacheDirectory || '';
+    const cleanupDirs = [
+      docDir ? `${docDir}books/` : '',
+      docDir ? `${docDir}covers/` : '',
+      docDir ? `${docDir}archives/` : '',
+      docDir ? `${docDir}fonts/` : '',
+      docDir ? `${docDir}exports/` : '',
+      cacheDir ? `${cacheDir}lirune_cache/` : '',
+      cacheDir ? `${cacheDir}zip_extracted/` : '',
+      cacheDir ? `${cacheDir}rar_extracted/` : '',
+    ].filter(Boolean);
+
+    await executeClearAllData(
+      db,
+      async (uri) => {
+        await FileSystem.deleteAsync(uri, { idempotent: true });
+      },
+      cleanupDirs
+    );
   }
 }

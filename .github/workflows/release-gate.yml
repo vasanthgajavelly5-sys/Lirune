@@ -206,12 +206,12 @@ jobs:
         working-directory: mobile
         run: node --test tests/autoScroll.test.ts
 
-      - name: Run Mobile Test Suite (Unit & Integration Tests)
-        run: npm --prefix mobile test
-
       - name: Prebuild Native Android Project
         working-directory: mobile
         run: npx expo prebuild --no-install --platform android
+
+      - name: Run Mobile Test Suite (Unit & Integration Tests)
+        run: npm --prefix mobile test
 
       - name: Configure CI Android Signing Keystore
         working-directory: mobile/android

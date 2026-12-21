@@ -150,21 +150,20 @@ describe('Mobile PDF Signing & Build/UI Parity', () => {
 
     const dividerSrc = fs.readFileSync(path.join(mobileRoot, 'components/LiruneHeadingDivider.tsx'), 'utf8');
     assert.ok(dividerSrc.includes('LiruneHeadingDivider'));
-    const ingestorKt = fs.readFileSync(
-      path.join(mobileRoot, 'android/app/src/main/java/com/lirune/reader/storage/Ingestor.kt'),
-      'utf8'
-    );
-    const dosIdx = ingestorKt.indexOf('DigestOutputStream(fos, md).use');
-    const syncIdx = ingestorKt.indexOf('fos.fd.sync()');
-    const fosRenameIdx = ingestorKt.indexOf('if (!partFile.renameTo(finalFile))');
-    assert.ok(dosIdx !== -1 && syncIdx > dosIdx && syncIdx < fosRenameIdx, 'Ingestor must call fos.fd.sync() before closing streams');
-    assert.ok(ingestorKt.includes('SyncFailedException'), 'Ingestor must guard fsync on virtual filesystems');
-    assert.ok(ingestorKt.includes('pathOrUri = "file://${finalFile.absolutePath}"'), 'Ingestor managed pathOrUri must use file:// scheme for Expo FileSystem');
     const pluginIngestorKt = fs.readFileSync(
       path.join(mobileRoot, 'plugins/native/lirune-storage/Ingestor.kt'),
       'utf8'
     );
-    assert.equal(pluginIngestorKt, ingestorKt, 'Expo config plugin Ingestor.kt must stay synced with android Ingestor.kt');
+    const dosIdx = pluginIngestorKt.indexOf('DigestOutputStream(fos, md).use');
+    const syncIdx = pluginIngestorKt.indexOf('fos.fd.sync()');
+    const fosRenameIdx = pluginIngestorKt.indexOf('if (!partFile.renameTo(finalFile))');
+    assert.ok(dosIdx !== -1 && syncIdx > dosIdx && syncIdx < fosRenameIdx, 'Ingestor must call fos.fd.sync() before closing streams');
+    assert.ok(pluginIngestorKt.includes('SyncFailedException'), 'Ingestor must guard fsync on virtual filesystems');
+    assert.ok(pluginIngestorKt.includes('pathOrUri = "file://${finalFile.absolutePath}"'), 'Ingestor managed pathOrUri must use file:// scheme for Expo FileSystem');
+    const appIngestorPath = path.join(mobileRoot, 'android/app/src/main/java/com/lirune/reader/storage/Ingestor.kt');
+    if (fs.existsSync(appIngestorPath)) {
+      assert.equal(pluginIngestorKt, fs.readFileSync(appIngestorPath, 'utf8'), 'Expo config plugin Ingestor.kt must stay synced with android Ingestor.kt');
+    }
     const sourceResolverTs = fs.readFileSync(path.join(mobileRoot, 'services/storage/SourceResolver.ts'), 'utf8');
     assert.ok(sourceResolverTs.includes('toFileUri('), 'SourceResolver must normalize POSIX paths via toFileUri');
     const dividerUses = homeSrc.match(/<LiruneHeadingDivider\b/g) || [];

@@ -1,6 +1,6 @@
 # Lirune Reader — Code Architecture Overview
 
-- **Desktop (Windows / Electron):** `Lirune Reader` (`lirune`, `v6.2.0`, `appId: com.novera.reader`)
+- **Desktop (Windows / Electron):** `Lirune Reader` (`lirune`, `v6.2.1`, `appId: com.novera.reader`)
 - **Mobile (Android / Expo + React Native + Kotlin; iOS paused):** `Lirune Reader` (`com.lirune.reader`, `v5.2.0`, `versionCode 20`)
 - **License:** `GPL-3.0-only`
 - **Package Scope:** Source code only (`C:\lirune`) — excludes dependencies (`node_modules`), generated native build outputs (`mobile/android`), installers/APKs, binary assets (`assets/`, `mobile/assets/`, `fonts/`), test fixtures, QA evidence, private/internal reports, and the vendored `mobile/services/pdf/pdfjsAssets.ts` payload (regenerated via `cd mobile && npm run gen:pdfjs`).

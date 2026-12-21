@@ -25,6 +25,15 @@ These instructions apply to all changes in this repository. Read
   [DEPENDENCY_POLICY.md](DEPENDENCY_POLICY.md). Document exceptions and
   remaining warnings in the pull request.
 
+## Ponytail Implementation Mode
+
+- When the Ponytail skill is available, use its `full` mode for code changes:
+  check whether the change is needed, reuse existing code, prefer standard or
+  platform APIs, and keep the implementation and dependency footprint small.
+- Keep required validation, error handling, accessibility, privacy, and security
+  boundaries intact. This repository guidance overrides the machine-wide mode
+  for Lirune work; users can still explicitly request another mode.
+
 ## Mandatory Release Gate Policy
 
 Every time a new Lirune release version is prepared (patch, minor, or major):

@@ -176,7 +176,7 @@ const Reader = (() => {
       showOnly(host);
 
       const settings = ReaderSettings.getSettings();
-      const isScrollByDefault = ['pdf', 'docx', 'doc', 'txt', 'md', 'html', 'htm'].includes(format.id);
+      const isScrollByDefault = ['pdf', 'docx', 'doc', 'txt', 'md', 'html', 'htm', 'xhtml'].includes(format.id);
       sessionFlowDefaultActive = isScrollByDefault && !bookRecord.flowOverride;
       if (sessionFlowDefaultActive) {
         settings.flow = 'scrolled';

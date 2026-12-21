@@ -6,7 +6,7 @@
 const { execSync } = require('child_process');
 let raw = '';
 try {
-  raw = execSync('npm audit --json', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  raw = execSync('npm audit --omit=dev --json', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
 } catch (e) {
   // npm audit exits non-zero when vulnerabilities found; capture output anyway
   raw = e.stdout || '';
@@ -18,11 +18,7 @@ try { audit = JSON.parse(raw); } catch { console.error('Failed to parse audit JS
 
 const HIGH_SEVERITY = new Set(['high', 'critical']);
 const vulns = Object.values(audit.vulnerabilities ?? {});
-const prodHighCrit = vulns.filter((v) => {
-  const a = v;
-  const isDev = a.dev === true || (Array.isArray(a.nodes) && a.nodes.every(n => n.startsWith('node_modules') && false));
-  return !isDev && HIGH_SEVERITY.has(a.severity);
-});
+const prodHighCrit = vulns.filter((v) => HIGH_SEVERITY.has(v.severity));
 
 if (prodHighCrit.length > 0) {
   console.error(`FAIL: ${prodHighCrit.length} production high/critical vulnerabilities found:`);

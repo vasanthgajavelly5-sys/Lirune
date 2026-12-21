@@ -38,13 +38,14 @@ let SUPPORTED_EXTENSIONS = ['epub', 'pdf', 'txt', 'html', 'htm', 'fb2', 'cbz', '
 try {
   const BookFormat = require('./js/formats.js');
   if (BookFormat && typeof BookFormat.importExtensions === 'function') {
-    SUPPORTED_EXTENSIONS = [...new Set([...SUPPORTED_EXTENSIONS, ...BookFormat.importExtensions(), 'cbt', 'cb7', 'zip', 'ppt', 'png', 'jpg', 'jpeg', 'tiff', 'tif'])];
+    SUPPORTED_EXTENSIONS = [...new Set([...SUPPORTED_EXTENSIONS, ...BookFormat.importExtensions(), 'cbt', 'cb7', 'zip', 'ppt', 'png', 'jpg', 'jpeg', 'tiff', 'tif', 'prc', 'kf8'])];
   }
 } catch (e) {
   console.warn('Could not load formats from js/formats.js:', e.message);
 }
 const OPENABLE_EXTENSIONS = [...SUPPORTED_EXTENSIONS];
 const ARCHIVE_EXTENSIONS = ['zip', '7z', 'rar'];
+const ARCHIVE_INSPECT_EXCLUDED_EXTS = new Set(['xhtml']);
 
 const MAX_BOOK_FILE_SIZE = 512 * 1024 * 1024; // 512MB
 const MAX_ZIP_ENTRIES = 10000;
@@ -206,6 +207,7 @@ function registerIpcHandlers() {
 }
 
 let pendingOpenFiles = [];
+let coldLaunchCaptured = false;
 
 function extractBookArgs(args) {
   if (!Array.isArray(args)) return [];
@@ -238,6 +240,7 @@ function extractBookArg(args) {
 
 // Extract initial book argument only when this instance owns the lock (done in registerPrimaryLifecycle).
 function captureColdLaunchFiles(argv = process.argv) {
+  coldLaunchCaptured = true;
   const coldLaunchFiles = extractBookArgs(argv);
   if (coldLaunchFiles.length > 0) {
     for (const f of coldLaunchFiles) {
@@ -545,8 +548,8 @@ function createWindow() {
     clearTimeout(showFallbackTimer);
     mainWindow.show();
 
-    // If a book was passed at launch, store it in pendingOpenFile so renderer receives it once ready
-    const initialFile = pendingOpenFile || extractBookArg(process.argv);
+    // If a book was passed at launch before createWindow, dispatch only if not already drained by signalRendererReady.
+    const initialFile = pendingOpenFile || (coldLaunchCaptured ? null : extractBookArg(process.argv));
     if (initialFile) {
       pendingOpenFile = path.resolve(initialFile);
       authorizeBookPath(pendingOpenFile);
@@ -1154,6 +1157,50 @@ registerHandle('heif:decode', async (event, arrayBuffer) => {
   }
 });
 
+// Parse Outlook compound (.msg) message safely in main process
+registerHandle('msg:parse', async (event, arrayBuffer) => {
+  requireTrustedSender(event);
+  try {
+    const { Msg } = require('msg-parser');
+    const properties = require('msg-parser/dist/property/KnownProperties.js');
+    const buf = Buffer.from(arrayBuffer);
+    if (buf.length > MAX_BOOK_FILE_SIZE) throw new Error('MSG exceeds maximum file size');
+    const message = Msg.fromUint8Array(buf);
+    const read = (property) => {
+      try { return message.getProperty(property) || ''; } catch { return ''; }
+    };
+    const subject = read(properties.PidTagSubject) || read(properties.PidTagNormalizedSubject) || '';
+    const sender = read(properties.PidTagSenderSmtpAddress) || read(properties.PidTagSenderName) || '';
+    const recipients = read(properties.PidTagDisplayTo) || '';
+    const cc = read(properties.PidTagDisplayCc) || '';
+    let html = read(properties.PidTagBodyHtml) || '';
+    if (!html && properties.PidTagHtml) {
+      const rawHtml = read(properties.PidTagHtml);
+      if (rawHtml && typeof rawHtml !== 'string' && rawHtml.length > 0) {
+        html = new TextDecoder('utf-8', { fatal: false }).decode(Uint8Array.from(rawHtml));
+      } else if (typeof rawHtml === 'string') {
+        html = rawHtml;
+      }
+    }
+    const body = read(properties.PidTagBody) || '';
+    let rawAttachments = [];
+    try {
+      rawAttachments = typeof message.attachments === 'function'
+        ? (message.attachments() || [])
+        : (message.getFileData?.attachments || []);
+    } catch {}
+    const attachments = Array.isArray(rawAttachments)
+      ? rawAttachments.map((a) => ({
+          fileName: a?.fileName || a?.name || (typeof a?.getProperty === 'function' ? a.getProperty(properties.PidTagAttachLongFilename) : '') || 'attachment'
+        }))
+      : [];
+    return { subject, sender, recipients, cc, html, body, attachments };
+  } catch (err) {
+    console.error('Failed to parse MSG message:', err);
+    throw err;
+  }
+});
+
 /**
  * Inspect an archive buffer (ZIP, 7z, RAR) and return a list of contained book files.
  * Validates against path traversal and only returns files matching SUPPORTED_EXTENSIONS.
@@ -1180,7 +1227,7 @@ async function inspectArchiveBuffer(buffer, archiveName = '', limits = {}) {
         const normalized = relPath.replace(/\\/g, '/');
         if (normalized.startsWith('__MACOSX/') || normalized.includes('/.') || normalized.startsWith('.')) continue;
         const entryExt = (path.extname(normalized) || '').slice(1).toLowerCase();
-        if (SUPPORTED_EXTENSIONS.includes(entryExt)) {
+        if (SUPPORTED_EXTENSIONS.includes(entryExt) && !ARCHIVE_INSPECT_EXCLUDED_EXTS.has(entryExt)) {
           const { byteLength } = await ZipSafety.readZipEntryBounded(entry, {
             discardData: true,
             maxEntryBytes,
@@ -1235,7 +1282,7 @@ async function inspectArchiveBuffer(buffer, archiveName = '', limits = {}) {
         continue;
       }
       const entryExt = (path.extname(normalized) || '').slice(1).toLowerCase();
-      if (SUPPORTED_EXTENSIONS.includes(entryExt)) {
+      if (SUPPORTED_EXTENSIONS.includes(entryExt) && !ARCHIVE_INSPECT_EXCLUDED_EXTS.has(entryExt)) {
         books.push({
           path: relPath,
           name: path.basename(relPath),
@@ -1281,7 +1328,7 @@ async function extractArchiveBuffer(buffer, selectedPaths = null, archiveName = 
         const normalized = relPath.replace(/\\/g, '/');
         if (normalized.startsWith('__MACOSX/') || normalized.includes('/.') || normalized.startsWith('.')) continue;
         const entryExt = (path.extname(normalized) || '').slice(1).toLowerCase();
-        if (!SUPPORTED_EXTENSIONS.includes(entryExt)) continue;
+        if (!SUPPORTED_EXTENSIONS.includes(entryExt) || ARCHIVE_INSPECT_EXCLUDED_EXTS.has(entryExt)) continue;
 
         const view = await ZipSafety.readZipEntryBounded(entry, {
           type: 'uint8array',
@@ -1343,7 +1390,7 @@ async function extractArchiveBuffer(buffer, selectedPaths = null, archiveName = 
         continue;
       }
       const entryExt = (path.extname(normalized) || '').slice(1).toLowerCase();
-      if (!SUPPORTED_EXTENSIONS.includes(entryExt)) {
+      if (!SUPPORTED_EXTENSIONS.includes(entryExt) || ARCHIVE_INSPECT_EXCLUDED_EXTS.has(entryExt)) {
         entry.skipData?.();
         continue;
       }
@@ -2388,7 +2435,7 @@ async function ensureWindowsRegistryAssociation(options = {}) {
   try {
     if (fs.existsSync(markerPath)) {
       const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8'));
-      if (marker?.assocVersion === currentVersion && marker?.execPath === exe) {
+      if (marker?.assocVersion === currentVersion && marker?.execPath === exe && marker?.assocSchema === 2) {
         return { skipped: true, reason: 'already-registered' };
       }
     }
@@ -2408,11 +2455,7 @@ async function ensureWindowsRegistryAssociation(options = {}) {
     ['add', 'HKCU\\Software\\RegisteredApplications', '/v', 'Lirune Reader', '/d', 'Software\\Lirune Reader\\Capabilities', '/f']
   ];
 
-  const extensions = [
-    'epub', 'pdf', 'mobi', 'azw', 'azw3', 'fb2', 'fbz', 'cbz', 'cbr', 'cbt', 'cb7',
-    'docx', 'doc', 'odt', 'rtf', 'txt', 'md', 'markdown', 'html', 'htm', 'chm',
-    'djvu', 'djv', 'ppt', 'png', 'jpg', 'jpeg', 'tiff', 'tif'
-  ];
+  const extensions = [...new Set(OPENABLE_EXTENSIONS)];
 
   for (const ext of extensions) {
     const progId = `Lirune.${ext}`;
@@ -2438,7 +2481,7 @@ async function ensureWindowsRegistryAssociation(options = {}) {
   if (failed === 0 && currentVersion) {
     try {
       fs.mkdirSync(userDataDir, { recursive: true });
-      fs.writeFileSync(markerPath, JSON.stringify({ assocVersion: currentVersion, execPath: exe }), 'utf8');
+      fs.writeFileSync(markerPath, JSON.stringify({ assocVersion: currentVersion, execPath: exe, assocSchema: 2 }), 'utf8');
     } catch (err) {
       console.warn('Could not persist assocVersion marker:', err.message);
     }

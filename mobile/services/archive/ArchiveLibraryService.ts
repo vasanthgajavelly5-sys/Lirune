@@ -15,7 +15,6 @@ import {
 } from '@/models/Book';
 import { getBookRepository } from '@/repositories';
 import { nativeStorage, ArchiveEntry } from '@/services/storage/NativeStorageBridge';
-import { ImportService } from '@/services/import/ImportService';
 import { logger } from '@/utils/logger';
 
 const TAG = 'ArchiveLibraryService';
@@ -86,12 +85,12 @@ export class ArchiveLibraryService {
   ): Promise<ArchiveContainer> {
     const cleanName = (fileName || 'archive.zip').replace(/[<>:"/\\|?*\x00-\x1F]/g, '_');
     const ext = cleanName.split('.').pop()?.toLowerCase() || '';
-    if (ext === 'rar' || ext === '7z') {
+    if (ext === 'rar') {
       throw new Error(
-        `Archive format .${ext} requires desktop decompression and is not supported for virtual Android archive folders. Re-pack as .zip to browse inside Lirune Reader.`
+        'RAR virtual archive folders are not supported on Android because RAR4/RAR5 decompression requires proprietary codecs. Re-pack as .zip or .7z to browse inside Lirune Reader.'
       );
     }
-    if (ext !== 'zip') {
+    if (ext !== 'zip' && ext !== '7z') {
       throw new Error(`Unsupported archive extension ".${ext}".`);
     }
 
@@ -105,7 +104,7 @@ export class ArchiveLibraryService {
 
     const fp = stableFpFromMeta(cleanName, sizeBytes || Date.now());
     const archiveId = `archive_${fp}`;
-    const destUri = `${dir}/${archiveId}.zip`;
+    const destUri = `${dir}/${archiveId}.${ext}`;
 
     const repo = getBookRepository();
     const existing = await repo.getArchive?.(archiveId);
@@ -123,14 +122,14 @@ export class ArchiveLibraryService {
       const opened = await nativeStorage.openArchive(destUri);
       handleId = opened.handleId;
       if (opened.needsPassword) {
-        throw new Error('Encrypted or password-protected ZIP archives are not supported as virtual folders.');
+        throw new Error(`Encrypted or password-protected .${ext} archives are not supported as virtual folders.`);
       }
       const counts = await countSupportedZipBooks(handleId);
       const container: ArchiveContainer = {
         id: archiveId,
-        name: cleanName.replace(/\.zip$/i, ''),
+        name: cleanName.replace(/\.(zip|7z)$/i, ''),
         originalName: cleanName,
-        format: 'zip',
+        format: ext as 'zip' | '7z',
         managedUri: destUri,
         sourceUri,
         sizeBytes: actualSize,
@@ -310,23 +309,9 @@ export class ArchiveLibraryService {
       availability: 'available',
       isDirectOpen: true,
       isArchiveEntry: true,
+      archiveId: undefined,
       entryPath: params.entryPath,
       tempCachePath: temp.tempPath,
     };
-  }
-
-  static async importEntryPermanently(archive: ArchiveContainer, entry: ArchiveEntry): Promise<Book> {
-    const tempBook = await this.openEntryToTempReader(archive, entry);
-    try {
-      const res = await ImportService.importFile(tempBook.uri, entry.name, tempBook.fileSize);
-      if (!res.success || !res.book) {
-        throw new Error(res.error?.userMessage || 'Could not import book into library.');
-      }
-      return res.book;
-    } finally {
-      if (tempBook.tempCachePath) {
-        await nativeStorage.cleanupArchiveTemp(tempBook.tempCachePath).catch(() => false);
-      }
-    }
   }
 }

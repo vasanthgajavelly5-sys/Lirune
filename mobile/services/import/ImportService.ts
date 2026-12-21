@@ -324,4 +324,30 @@ export class ImportService {
       return { success: false, error: appErr };
     }
   }
+
+  static async importArchiveEntryPermanently(archive: ArchiveContainer, entry: { path: string; name: string }): Promise<Book> {
+    const tempBook = await ArchiveLibraryService.openEntryToTempReader(archive, {
+      path: entry.path,
+      name: entry.name,
+      isDirectory: false,
+      size: 0,
+      compressedSize: 0,
+      mtime: 0,
+      sniffFormat: null,
+      kind: 'book',
+      encrypted: false,
+    });
+    try {
+      const res = await this.importFile(tempBook.uri, entry.name, tempBook.fileSize);
+      if (!res.success || !res.book) {
+        throw new Error(res.error?.userMessage || 'Could not import book into library.');
+      }
+      return res.book;
+    } finally {
+      if (tempBook.tempCachePath) {
+        const { nativeStorage } = await import('@/services/storage/NativeStorageBridge');
+        await nativeStorage.cleanupArchiveTemp(tempBook.tempCachePath).catch(() => false);
+      }
+    }
+  }
 }

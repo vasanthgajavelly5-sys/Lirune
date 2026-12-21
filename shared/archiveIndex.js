@@ -13,6 +13,8 @@ const MAX_NESTED_ARCHIVE_DEPTH = 2;
 
 const BLOCKED_PACKAGE_EXTS = new Set(['apk', 'aab', 'jar', 'exe', 'msi', 'bat', 'cmd', 'ps1', 'vbs', 'dll', 'so']);
 const ARCHIVE_CONTAINER_EXTS = new Set(['zip', '7z', 'rar']);
+// EPUB/HTML fragments inside generic ZIP archives should not register as standalone library books.
+const ARCHIVE_IGNORED_ENTRY_EXTS = new Set(['xhtml']);
 const BOOK_CONTAINER_EXTS = new Set(['epub', 'kepub', 'cbz', 'cbr', 'cbt', 'cb7', 'docx', 'docm', 'dotx', 'dotm', 'odt', 'ods', 'odp', 'xlsx', 'xlsm', 'xlsb', 'xltx', 'xltm', 'pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'fbz', 'xps', 'oxps', 'pages', 'numbers', 'key']);
 
 const EOCD_SIG = 0x06054b50;
@@ -84,7 +86,9 @@ function buildVirtualBookId(archiveId, normalizedEntryPath) {
 /** Parse ZIP Central Directory using bounded fd range reads (never loads payload bytes). */
 function parseZipCentralDirectory(archivePath, supportedExtensions) {
   const supportedSet = new Set(
-    (supportedExtensions || []).map(e => String(e).toLowerCase()).filter(e => !ARCHIVE_CONTAINER_EXTS.has(e))
+    (supportedExtensions || [])
+      .map(e => String(e).toLowerCase())
+      .filter(e => !ARCHIVE_CONTAINER_EXTS.has(e) && !ARCHIVE_IGNORED_ENTRY_EXTS.has(e))
   );
   const fd = fs.openSync(archivePath, 'r');
   try {

@@ -30,21 +30,20 @@ test('3.3 OPF parser extracts calibre:series content attribute, seriesIndex, and
   assert.deepEqual(meta.subjects, ['Science Fiction', 'Classic']);
 });
 
-test('3.3 Mobile Library supports series grouping, tag chip filter, add/remove tags, and series sort placing standalone books last', () => {
+test('Mobile Library collapses sort groups and preserves tag editing and metadata', () => {
   const indexSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'app/(tabs)/index.tsx'), 'utf8');
   const detailsSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'components/BookDetailsModal.tsx'), 'utf8');
   const storeSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'state/libraryStore.ts'), 'utf8');
   const extractorSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'services/metadata/MetadataExtractor.ts'), 'utf8');
 
   assert.match(indexSrc, /groupBySeries/);
-  assert.match(indexSrc, /selectedTag/);
-  assert.match(indexSrc, /All Tags/);
-  assert.match(indexSrc, /Standalone/);
-  assert.match(indexSrc, /if \(!aSeries && bSeries\) return 1;/);
+  assert.doesNotMatch(indexSrc, /selectedTag|All Tags/);
+  assert.match(indexSrc, /groupBooks/);
+  assert.match(indexSrc, /renderSectionHeader/);
   assert.match(detailsSrc, /onUpdateTags/);
   assert.match(detailsSrc, /Remove tag/);
   assert.match(storeSrc, /setGroupBySeries:/);
-  assert.match(storeSrc, /setSelectedTag:/);
+  assert.doesNotMatch(storeSrc, /selectedTag/);
   assert.match(extractorSrc, /opfMetadata\.subjects/);
   assert.match(extractorSrc, /readComicInfoTag\(info, 'Tags'\)/);
 });

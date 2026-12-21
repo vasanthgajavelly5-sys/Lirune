@@ -934,6 +934,22 @@ class LiruneStorageModule(private val reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun extractComicArchiveImages(uriString: String, cacheKey: String, promise: Promise) {
+        moduleScope.launch(Dispatchers.IO) {
+            try {
+                val uris = archiveBrowser.extractComicArchiveImages(uriString, cacheKey)
+                val arr = Arguments.createArray()
+                for (u in uris) {
+                    arr.pushString(u)
+                }
+                promise.resolve(arr)
+            } catch (e: Exception) {
+                promise.reject("COMIC_ARCHIVE_EXTRACT_ERROR", e.message ?: "Failed to extract comic archive.", e)
+            }
+        }
+    }
+
+    @ReactMethod
     fun createThumbnail(sourcePath: String, targetPath: String, targetWidth: Int, promise: Promise) {
         moduleScope.launch(Dispatchers.IO) {
             try {

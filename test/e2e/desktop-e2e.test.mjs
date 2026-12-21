@@ -143,6 +143,7 @@ async function sleep(ms) {
 let electronProc = null;
 let tmpUserData = null;
 let cdp = null;
+let electronOutput = '';
 
 try {
   tmpUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'lirune-e2e-'));
@@ -153,19 +154,28 @@ try {
   delete env.ELECTRON_RUN_AS_NODE;
 
   electronProc = spawn(electronExe, [
-    ROOT,
     `--remote-debugging-port=${PORT}`,
     `--user-data-dir=${tmpUserData}`,
-    '--no-sandbox'
+    '--no-sandbox',
+    ROOT
   ], {
     cwd: ROOT,
     env,
-    stdio: 'ignore'
+    stdio: ['ignore', 'pipe', 'pipe']
   });
+  for (const stream of [electronProc.stdout, electronProc.stderr]) {
+    stream.setEncoding('utf8');
+    stream.on('data', (chunk) => {
+      electronOutput = (electronOutput + chunk).slice(-12000);
+    });
+  }
 
   // Wait for CDP endpoint
   let pageTarget = null;
   for (let i = 0; i < 30; i++) {
+    if (electronProc.exitCode !== null) {
+      throw new Error(`Electron exited before CDP was ready (code ${electronProc.exitCode}, signal ${electronProc.signalCode})\n${electronOutput}`);
+    }
     await sleep(500);
     try {
       const res = await fetch(`http://127.0.0.1:${PORT}/json`);
@@ -178,7 +188,7 @@ try {
   }
 
   if (!pageTarget) {
-    throw new Error(`Failed to attach to Electron CDP on port ${PORT}`);
+    throw new Error(`Failed to attach to Electron CDP on port ${PORT}\n${electronOutput}`);
   }
 
   console.log('  Attached to Electron CDP:', pageTarget.title);
@@ -192,13 +202,13 @@ try {
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
 
-  // Wait for page to be completely loaded
-  for (let i = 0; i < 20; i++) {
-    const ready = await cdp.eval('return document.readyState');
-    if (ready === 'complete') break;
-    await sleep(200);
+  // Wait for page scripts and App/Library coordinators to initialize
+  for (let i = 0; i < 40; i++) {
+    const ready = await cdp.eval('return document.readyState === "complete" && typeof App !== "undefined" && typeof Library !== "undefined"');
+    if (ready === true) break;
+    await sleep(250);
   }
-  await sleep(1000);
+  await sleep(500);
 
   // STEP 1: Verify Core Globals & Preload API
   console.log('[2/9] Verifying App Bootstrap, Core Globals & Desktop Preload API...');

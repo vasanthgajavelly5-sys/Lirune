@@ -1,7 +1,7 @@
 {
   "name": "lirune",
   "productName": "Lirune Reader",
-  "version": "6.2.0",
+  "version": "6.2.1",
   "description": "A private, open-source Windows EPUB reader",
   "main": "main.js",
   "scripts": {
@@ -324,6 +324,356 @@
           "ext": "tif",
           "name": "TIFF Image",
           "description": "Tagged Image File",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "kepub",
+          "name": "Kobo EPUB E-Book",
+          "description": "Kobo EPUB Document",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "prc",
+          "name": "PalmDOC E-Book",
+          "description": "PalmDOC / Mobipocket Document",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "kf8",
+          "name": "Kindle Format 8",
+          "description": "Kindle Format 8 Document",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "xhtml",
+          "name": "XHTML Document",
+          "description": "XHTML Document",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "xps",
+          "name": "XPS Document",
+          "description": "Open XML Paper Specification",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "oxps",
+          "name": "OpenXPS Document",
+          "description": "Open XML Paper Specification",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "csv",
+          "name": "CSV Spreadsheet",
+          "description": "Comma-Separated Values",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "tsv",
+          "name": "TSV Spreadsheet",
+          "description": "Tab-Separated Values",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "xlsx",
+          "name": "Excel Workbook",
+          "description": "Microsoft Excel Workbook",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "xls",
+          "name": "Excel 97-2003 Workbook",
+          "description": "Legacy Excel Workbook",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "xlsm",
+          "name": "Excel Macro Workbook",
+          "description": "Excel Macro-Enabled Workbook",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "xlsb",
+          "name": "Excel Binary Workbook",
+          "description": "Excel Binary Workbook",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "xltx",
+          "name": "Excel Template",
+          "description": "Excel Spreadsheet Template",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "xltm",
+          "name": "Excel Macro Template",
+          "description": "Excel Macro Template",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "ods",
+          "name": "OpenDocument Spreadsheet",
+          "description": "OpenDocument Spreadsheet",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "pptx",
+          "name": "PowerPoint Presentation",
+          "description": "Microsoft PowerPoint Presentation",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "pptm",
+          "name": "PowerPoint Macro Deck",
+          "description": "PowerPoint Macro Presentation",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "ppsx",
+          "name": "PowerPoint Show",
+          "description": "PowerPoint Slide Show",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "ppsm",
+          "name": "PowerPoint Macro Show",
+          "description": "PowerPoint Macro Slide Show",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "potx",
+          "name": "PowerPoint Template",
+          "description": "PowerPoint Template",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "potm",
+          "name": "PowerPoint Macro Template",
+          "description": "PowerPoint Macro Template",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "pps",
+          "name": "PowerPoint 97-2003 Show",
+          "description": "Legacy PowerPoint Slide Show",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "odp",
+          "name": "OpenDocument Presentation",
+          "description": "OpenDocument Presentation",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "tar",
+          "name": "TAR Comic Archive",
+          "description": "TAR Comic Book Archive",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "webp",
+          "name": "WebP Image",
+          "description": "WebP Raster Image",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "gif",
+          "name": "GIF Image",
+          "description": "Graphics Interchange Format",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "bmp",
+          "name": "BMP Image",
+          "description": "Windows Bitmap Image",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "svg",
+          "name": "SVG Vector Image",
+          "description": "Scalable Vector Graphics",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "avif",
+          "name": "AVIF Image",
+          "description": "AV1 Image File",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "heic",
+          "name": "HEIC Image",
+          "description": "High Efficiency Image Container",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "heif",
+          "name": "HEIF Image",
+          "description": "High Efficiency Image Format",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "mht",
+          "name": "MHTML Web Archive",
+          "description": "MIME HTML Archive",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "mhtml",
+          "name": "MHTML Web Archive",
+          "description": "MIME HTML Archive",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "xml",
+          "name": "XML Document",
+          "description": "Extensible Markup Language",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "json",
+          "name": "JSON Document",
+          "description": "JavaScript Object Notation",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "yaml",
+          "name": "YAML Document",
+          "description": "YAML Document",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "yml",
+          "name": "YAML Document",
+          "description": "YAML Document",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "log",
+          "name": "Log Document",
+          "description": "Plain Text Log File",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "eml",
+          "name": "Email Message",
+          "description": "RFC 822 Email Message",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "mbox",
+          "name": "Mailbox Archive",
+          "description": "MBOX Email Archive",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "msg",
+          "name": "Outlook Message",
+          "description": "Microsoft Outlook Message",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "wps",
+          "name": "WPS Document",
+          "description": "Kingsoft / MS Works Document",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "vcf",
+          "name": "vCard Contact",
+          "description": "Electronic Business Card",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "ics",
+          "name": "iCalendar Event",
+          "description": "iCalendar Schedule",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "pages",
+          "name": "Apple Pages Document",
+          "description": "Apple Pages Package",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "numbers",
+          "name": "Apple Numbers Workbook",
+          "description": "Apple Numbers Package",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "key",
+          "name": "Apple Keynote Deck",
+          "description": "Apple Keynote Package",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "zip",
+          "name": "ZIP Archive Container",
+          "description": "ZIP Archive Folder",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "rar",
+          "name": "RAR Archive Container",
+          "description": "RAR Archive Folder",
+          "role": "Viewer",
+          "icon": "assets/file-icon.ico"
+        },
+        {
+          "ext": "7z",
+          "name": "7-Zip Archive Container",
+          "description": "7-Zip Archive Folder",
           "role": "Viewer",
           "icon": "assets/file-icon.ico"
         }

@@ -265,3 +265,14 @@ test('Desktop Library applies fading accent divider only under Continue Reading 
   assert.match(libraryCss, /\.library-heading-divider::after\s*\{[\s\S]*linear-gradient\([\s\S]*var\(--accent-text\)/);
   assert.doesNotMatch(indexHtml, /Recently Added[^<]*library-heading-divider|Collections[^<]*library-heading-divider|Offline Dictionaries[^<]*library-heading-divider/);
 });
+
+test('Desktop emergency UI fixes: distinct archive icon, list view thumbnail cleanliness, and synced theme transition', () => {
+  const libraryJs = fs.readFileSync(path.join(ROOT, 'js', 'library.js'), 'utf8');
+  const libraryCss = fs.readFileSync(path.join(ROOT, 'css', 'library.css'), 'utf8');
+  const themesJs = fs.readFileSync(path.join(ROOT, 'js', 'themes.js'), 'utf8');
+
+  assert.match(libraryJs, /createArchiveCard[\s\S]*?<rect x="2" y="4" width="20" height="5" rx="2"/, 'Archive cards must render distinct archive-box icon');
+  assert.match(libraryCss, /#books-grid\.list-view\s+\.card-fallback-title\s*\{\s*display:\s*none;/, 'List View must hide fallback title text inside small thumbnail');
+  assert.match(libraryCss, /#library-view\s*\{[\s\S]*?background-color:\s*var\(--bg-base\);/, '#library-view must own its theme background for synced transition');
+  assert.match(themesJs, /classList\.add\('theme-transitioning'\)[\s\S]*?offsetWidth/, 'ThemeManager must flush style before toggling data-theme');
+});

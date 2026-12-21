@@ -21,6 +21,7 @@ import JSZip from 'jszip';
 import { fileStorage } from '@/services/storage/FileStorage';
 import { readArchiveEntries } from '@/services/archive/LibArchive';
 import { TarExtractor } from '@/services/archive/TarExtractor';
+import { nativeStorage } from '@/services/storage/NativeStorageBridge';
 import { Book, ReaderSettings } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { logger } from '@/utils/logger';
@@ -103,6 +104,17 @@ export function CbrReaderView({
         const fileInfo = await FileSystem.getInfoAsync(filePath);
         if (fileInfo.exists && fileInfo.size && fileInfo.size > MAX_CBR_BYTES) {
           throw new Error(`Comic archive is too large (${Math.round(fileInfo.size / (1024 * 1024))} MB). Maximum supported size is 150 MB.`);
+        }
+
+        if (book.format === 'cb7' && nativeStorage.isAvailable()) {
+          const nativeUris = await nativeStorage.extractComicArchiveImages(filePath, book.id);
+          if (cancelled || !isMountedRef.current) return;
+          if (nativeUris.length === 0) {
+            throw new Error('No images found in comic archive.');
+          }
+          setPageUris(nativeUris);
+          setIsLoading(false);
+          return;
         }
 
         const buffer = await fileStorage.readAsArrayBuffer(filePath);

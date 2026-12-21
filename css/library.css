@@ -8,6 +8,8 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  background-color: var(--bg-base);
+  transform: translateZ(0);
 }
 
 /* ── Library Navbar ──────────────────────────────────────── */
@@ -557,14 +559,16 @@
   position: relative;
   border: 1px solid var(--border-default);
   border-radius: var(--r-2xl);
-  background: linear-gradient(145deg, var(--bg-card), var(--bg-surface));
+  background-color: var(--bg-card);
+  background-image: linear-gradient(145deg, rgba(255,255,255,0.03), rgba(0,0,0,0.03));
   box-shadow: var(--shadow-lg), var(--shadow-inset);
-  transition: border-color var(--dur-normal), box-shadow var(--dur-normal), background var(--dur-normal);
+  transition: border-color var(--dur-normal), box-shadow var(--dur-normal), background-color var(--dur-normal);
 }
 
 #drop-zone.drag-active .home-layout {
   border-color: var(--border-accent);
-  background: linear-gradient(145deg, var(--accent-subtle), var(--bg-surface));
+  background-color: var(--bg-surface);
+  background-image: linear-gradient(145deg, var(--accent-subtle), transparent);
   box-shadow: var(--shadow-xl), 0 0 0 4px var(--accent-subtle);
 }
 
@@ -1102,7 +1106,8 @@ button.home-visual-caption-icon:focus-visible {
   gap: var(--sp-3);
   padding: var(--sp-4);
   text-align: center;
-  background: linear-gradient(145deg, var(--bg-elevated), var(--bg-overlay));
+  background-color: var(--bg-elevated);
+  background-image: linear-gradient(145deg, rgba(255,255,255,0.04), rgba(0,0,0,0.04));
 }
 
 .card-cover-fallback svg {
@@ -1321,6 +1326,21 @@ button.home-visual-caption-icon:focus-visible {
 #books-grid.list-view .card-cover-wrap .card-badge,
 #books-grid.list-view .card-cover-wrap .card-format-badge {
   display: none !important;
+}
+
+#books-grid.list-view .card-cover-fallback {
+  padding: 0;
+  gap: 0;
+}
+
+#books-grid.list-view .card-fallback-title {
+  display: none;
+}
+
+#books-grid.list-view .card-cover-fallback .card-fallback-icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
 }
 
 #books-grid.list-view .card-meta {

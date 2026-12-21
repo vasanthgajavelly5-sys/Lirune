@@ -10,7 +10,6 @@ const Library = (() => {
   let currentSort = 'recent';
   let currentFilter = 'all';
   let currentCollection = 'all';
-  let currentTag = null;
   let collections = [];
   let searchQuery = '';
   let isListView = false;
@@ -363,12 +362,10 @@ const Library = (() => {
     let filtered = allBooks.filter(book => {
       const progress = Number(book.progressPercent) || 0;
       const finished = isBookFinished(book);
-      const bookTags = Array.isArray(book.metadata?.tags) ? book.metadata.tags : [];
       if (currentCollection !== 'all' && !book.collectionIds?.includes(currentCollection)) return false;
       if (currentFilter === 'reading' && (finished || progress <= 0 || progress >= 100)) return false;
       if (currentFilter === 'finished' && !finished) return false;
       if (currentFilter === 'favorites' && !book.favorite) return false;
-      if (currentTag && !bookTags.includes(currentTag)) return false;
       if (!searchQuery) return true;
       const q = searchQuery.toLowerCase();
       return (book.title && book.title.toLowerCase().includes(q)) ||
@@ -377,8 +374,6 @@ const Library = (() => {
              String(book.series || book.metadata?.series || '').toLowerCase().includes(q) ||
              (Array.isArray(book.metadata?.tags) && book.metadata.tags.join(' ').toLowerCase().includes(q));
     });
-
-    renderTagFilterBar();
 
     // Sort books
     sortBooks(filtered, currentSort, viewPrefs.sortOrder);
@@ -751,8 +746,10 @@ const RENDER_BATCH_SIZE = 50;
     card.innerHTML = `
       <div class="card-cover-wrap">
         <div class="card-cover-fallback">
-          <svg class="card-fallback-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          <svg class="card-fallback-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="5" rx="2"/>
+            <path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/>
+            <path d="M10 13h4"/>
           </svg>
           <span class="card-fallback-title">${Utils.escapeHTML(title)}</span>
         </div>
@@ -794,51 +791,7 @@ const RENDER_BATCH_SIZE = 50;
     return card;
   }
 
-  function renderTagFilterBar() {
-    const bar = document.getElementById('tag-filter-bar');
-    if (!bar) return;
-    const tagSet = new Set();
-    for (const book of allBooks) {
-      const tags = Array.isArray(book.metadata?.tags) ? book.metadata.tags : [];
-      for (const tag of tags) {
-        if (typeof tag === 'string' && tag.trim()) tagSet.add(tag.trim());
-      }
-    }
-    const allTags = Array.from(tagSet).sort((a, b) => a.localeCompare(b));
-    if (allTags.length === 0) {
-      currentTag = null;
-      bar.innerHTML = '';
-      bar.classList.add('hidden');
-      return;
-    }
-    if (currentTag && !tagSet.has(currentTag)) {
-      currentTag = null;
-    }
-    bar.classList.remove('hidden');
-    bar.innerHTML = '';
-
-    const allChip = document.createElement('button');
-    allChip.type = 'button';
-    allChip.className = `tag-chip${currentTag === null ? ' active' : ''}`;
-    allChip.textContent = 'All tags';
-    allChip.addEventListener('click', () => {
-      currentTag = null;
-      renderLibraryUI();
-    });
-    bar.appendChild(allChip);
-
-    for (const tag of allTags) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = `tag-chip${currentTag === tag ? ' active' : ''}`;
-      chip.textContent = tag;
-      chip.addEventListener('click', () => {
-        currentTag = currentTag === tag ? null : tag;
-        renderLibraryUI();
-      });
-      bar.appendChild(chip);
-    }
-  }
+  const collapsedLibraryGroups = new Set();
 
   function renderBookCards(books, archives = []) {
     const grid = document.getElementById('books-grid');
@@ -853,39 +806,38 @@ const RENDER_BATCH_SIZE = 50;
       grid.appendChild(archFrag);
     }
 
-    if (viewPrefs.groupBySeries) {
-      const groups = new Map();
-      const standalone = [];
-      for (const book of books) {
-        const seriesName = String(book.series || book.metadata?.series || '').trim();
-        if (!seriesName) {
-          standalone.push(book);
-        } else {
-          if (!groups.has(seriesName)) groups.set(seriesName, []);
-          groups.get(seriesName).push(book);
-        }
-      }
+    const groupingMode = viewPrefs.groupBySeries ? 'series' : viewPrefs.sortBy;
+    const groups = LibraryGrouping.groupBooks(books, groupingMode);
+    if (groups.length > 0) {
       const frag = document.createDocumentFragment();
-      const sortedNames = Array.from(groups.keys()).sort((a, b) => a.localeCompare(b));
-      for (const seriesName of sortedNames) {
-        const members = groups.get(seriesName).slice().sort((a, b) => {
-          const idxA = Number(a.seriesIndex ?? a.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
-          const idxB = Number(b.seriesIndex ?? b.metadata?.seriesIndex ?? Number.POSITIVE_INFINITY);
-          return idxA - idxB || String(a.title || '').localeCompare(String(b.title || ''));
+      groups.forEach((group, index) => {
+        const groupKey = `${groupingMode}:${group.id}`;
+        const itemsId = `library-group-items-${index}`;
+        const expanded = !collapsedLibraryGroups.has(groupKey);
+        const header = document.createElement('button');
+        header.type = 'button';
+        header.className = 'series-group-header';
+        header.setAttribute('aria-expanded', String(expanded));
+        header.setAttribute('aria-controls', itemsId);
+        header.setAttribute('aria-label', `${group.title}, ${group.items.length} ${group.items.length === 1 ? 'book' : 'books'}, ${expanded ? 'expanded' : 'collapsed'}`);
+        header.innerHTML = `<span class="library-group-chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</span><span class="library-group-title">${Utils.escapeHTML(group.title)}</span><span class="series-group-count">${group.items.length} ${group.items.length === 1 ? 'book' : 'books'}</span>`;
+        frag.appendChild(header);
+        const items = document.createElement('div');
+        items.id = itemsId;
+        items.className = 'library-group-items';
+        items.hidden = !expanded;
+        group.items.forEach((item) => items.appendChild(createBookCard(item)));
+        frag.appendChild(items);
+        header.addEventListener('click', () => {
+          const nextExpanded = header.getAttribute('aria-expanded') !== 'true';
+          header.setAttribute('aria-expanded', String(nextExpanded));
+          header.setAttribute('aria-label', `${group.title}, ${group.items.length} ${group.items.length === 1 ? 'book' : 'books'}, ${nextExpanded ? 'expanded' : 'collapsed'}`);
+          header.querySelector('.library-group-chevron').textContent = nextExpanded ? '▾' : '▸';
+          items.hidden = !nextExpanded;
+          if (nextExpanded) collapsedLibraryGroups.delete(groupKey);
+          else collapsedLibraryGroups.add(groupKey);
         });
-        const header = document.createElement('div');
-        header.className = 'series-group-header';
-        header.innerHTML = `<span>${Utils.escapeHTML(seriesName)}</span><span class="series-group-count">${members.length} ${members.length === 1 ? 'book' : 'books'}</span>`;
-        frag.appendChild(header);
-        for (const item of members) frag.appendChild(createBookCard(item));
-      }
-      if (standalone.length > 0) {
-        const header = document.createElement('div');
-        header.className = 'series-group-header';
-        header.innerHTML = `<span>Standalone</span><span class="series-group-count">${standalone.length} ${standalone.length === 1 ? 'book' : 'books'}</span>`;
-        frag.appendChild(header);
-        for (const item of standalone) frag.appendChild(createBookCard(item));
-      }
+      });
       grid.appendChild(frag);
       return;
     }
@@ -1067,16 +1019,23 @@ const RENDER_BATCH_SIZE = 50;
     async function openBookFromFilePath(filePath) {
       if (!filePath) return;
       const fileName = filePath.replace(/^[\\/]/, '').split(/[\\/]/).pop() || 'Book';
-      if (isArchiveFilename(fileName)) {
-        const imported = await importArchiveContainers([{ path: filePath, name: fileName }]);
-        if (imported?.[0]) await openVirtualArchiveFolder(imported[0]);
-        return;
-      }
       window.__externalFileOpening = true;
-      Reader.showLoading?.(true, 'Opening book...');
 
-      if (!libraryInitialized && libraryInitPromise) {
-        await libraryInitPromise;
+      try {
+        if (!libraryInitialized && libraryInitPromise) {
+          await libraryInitPromise;
+        }
+        if (isArchiveFilename(fileName)) {
+          const imported = await importArchiveContainers([{ path: filePath, name: fileName }]);
+          if (imported?.[0]) await openVirtualArchiveFolder(imported[0]);
+          return;
+        }
+        Reader.showLoading?.(true, 'Opening book...');
+      } catch (err) {
+        window.__externalFileOpening = false;
+        Reader.showLoading?.(false);
+        Utils.toast(err?.message || 'Could not open the selected file', 'error');
+        return;
       }
 
       const normalizedTarget = String(filePath).toLowerCase();
@@ -1085,7 +1044,11 @@ const RENDER_BATCH_SIZE = 50;
         (b.diskPath && b.diskPath.toLowerCase() === normalizedTarget)
       );
       if (existing) {
-        await App.openReader(existing.id);
+        try {
+          await App.openReader(existing.id);
+        } finally {
+          window.__externalFileOpening = false;
+        }
         return;
       }
 

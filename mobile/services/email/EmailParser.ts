@@ -10,6 +10,7 @@
  */
 
 import { sanitizeHtml } from '../security/sanitizeHtml.ts';
+import { MsgParser, hasOleSignature } from './MsgParser.ts';
 
 export interface EmailHeader {
   from: string;
@@ -220,36 +221,47 @@ export class EmailParser {
   }
 
   /**
-   * Parse an MSG (Outlook) buffer (extracts readable ASCII/Unicode text streams).
+   * Parse an MSG (Outlook) buffer using CFBF/MAPI streams with safe fallback.
    */
   static parseMsg(buffer: ArrayBuffer | Uint8Array): ParsedEmailArchive {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
-    // Extract readable text chunks from OLE2 container
-    let text = '';
-    for (let i = 0; i < bytes.length - 1; i += 2) {
-      const b1 = bytes[i];
-      const b2 = bytes[i + 1];
-      if (b2 === 0 && ((b1 >= 32 && b1 <= 126) || b1 === 10 || b1 === 13 || b1 === 9)) {
-        text += String.fromCharCode(b1);
+    let msg: EmailMessage | null = null;
+    if (hasOleSignature(bytes)) {
+      try {
+        const parsed = MsgParser.parse(bytes);
+        if (
+          parsed.htmlBody ||
+          parsed.textBody ||
+          parsed.attachments.length > 0 ||
+          parsed.headers.subject !== 'Outlook Message'
+        ) {
+          msg = parsed;
+        }
+      } catch {
+        // Fall back to Unicode stream scan below for truncated/corrupt MSG containers
       }
     }
 
-    // Find headers
-    const subjectMatch = text.match(/Subject:\s*([^\r\n]+)/i);
-    const fromMatch = text.match(/From:\s*([^\r\n]+)/i);
+    if (!msg) {
+      const decoder = new TextDecoder('utf-16le', { fatal: false });
+      const rawUtf16 = decoder.decode(bytes);
+      const chunks = rawUtf16.match(/[\u0020-\u007e\u00a0-\u024f\u0400-\u04ff\u0600-\u06ff\u0900-\u097f\u0c00-\u0c7f\u4e00-\u9fff\r\n\t]{4,}/g) || [];
+      const text = chunks.join('\n').trim();
+      const subjectMatch = text.match(/Subject:\s*([^\r\n]+)/i);
+      const fromMatch = text.match(/From:\s*([^\r\n]+)/i);
+      msg = {
+        headers: {
+          from: fromMatch ? fromMatch[1].trim() : 'Outlook User',
+          to: '',
+          subject: subjectMatch ? subjectMatch[1].trim() : 'Outlook Message',
+          date: '',
+        },
+        textBody: text.slice(0, 50000),
+        attachments: [],
+      };
+    }
 
-    const msg: EmailMessage = {
-      headers: {
-        from: fromMatch ? fromMatch[1].trim() : 'Outlook User',
-        to: '',
-        subject: subjectMatch ? subjectMatch[1].trim() : 'Outlook Message',
-        date: '',
-      },
-      textBody: text.slice(0, 50000), // bounded sample
-      attachments: [],
-    };
-
-    const title = msg.headers.subject;
+    const title = msg.headers.subject || 'Outlook Message';
     const html = EmailParser.renderHtml([msg], title);
     return { title, messages: [msg], html };
   }
@@ -269,6 +281,7 @@ export class EmailParser {
       parts.push(`<div class="lirune-email-header-row"><strong>Subject:</strong> ${escapeHtml(msg.headers.subject)}</div>`);
       parts.push(`<div class="lirune-email-header-row"><strong>From:</strong> ${escapeHtml(msg.headers.from)}</div>`);
       if (msg.headers.to) parts.push(`<div class="lirune-email-header-row"><strong>To:</strong> ${escapeHtml(msg.headers.to)}</div>`);
+      if (msg.headers.cc) parts.push(`<div class="lirune-email-header-row"><strong>Cc:</strong> ${escapeHtml(msg.headers.cc)}</div>`);
       if (msg.headers.date) parts.push(`<div class="lirune-email-header-row"><strong>Date:</strong> ${escapeHtml(msg.headers.date)}</div>`);
       parts.push(`</div>`);
 

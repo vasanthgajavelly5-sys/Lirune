@@ -21,6 +21,7 @@ import { useThemeContext } from '@/theme/ThemeContext';
 import { ArchiveContainer, Book } from '@/models/Book';
 import { ArchiveEntry } from '@/services/storage/NativeStorageBridge';
 import { ArchiveLibraryService } from '@/services/archive/ArchiveLibraryService';
+import { ImportService } from '@/services/import/ImportService';
 
 interface ArchiveFolderModalProps {
   visible: boolean;
@@ -113,7 +114,7 @@ export function ArchiveFolderModal({
     setIsOpeningPath(entry.path);
     setErrorMsg(null);
     try {
-      const book = await ArchiveLibraryService.importEntryPermanently(archive, entry);
+      const book = await ImportService.importArchiveEntryPermanently(archive, entry);
       onImportedEntryToLibrary?.(book);
     } catch (err: any) {
       setErrorMsg(err?.message || `Could not import "${entry.name}" to library.`);
@@ -140,7 +141,7 @@ export function ArchiveFolderModal({
         >
           <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>
             <View style={styles.headerTitleWrap}>
-              <Ionicons name="folder-open" size={22} color={colors.accent} />
+              <Ionicons name="archive-outline" size={22} color={colors.accent} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
                   {archive?.name || 'Archive Folder'}
@@ -209,7 +210,7 @@ export function ArchiveFolderModal({
             </View>
           ) : entries.length === 0 ? (
             <View style={styles.centerState}>
-              <Ionicons name="folder-open-outline" size={40} color={colors.textMuted} />
+              <Ionicons name="archive-outline" size={40} color={colors.textMuted} />
               <Text style={[styles.stateText, { color: colors.textSecondary }]}>
                 No supported books found in this folder.
               </Text>

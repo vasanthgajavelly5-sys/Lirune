@@ -15,6 +15,9 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
+import org.apache.commons.compress.PasswordRequiredException
+import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry
+import org.apache.commons.compress.archivers.sevenz.SevenZFile
 
 internal object ArchivePathValidator {
     private val ENCODED_TRAVERSAL_REGEX =
@@ -178,53 +181,7 @@ class ArchiveBrowser(
         var reader: ArchiveReader? = null
 
         try {
-            val uri = Uri.parse(uriString)
-            val scheme = uri.scheme?.lowercase(Locale.ROOT)
-
-            if (scheme == "file" || scheme == null) {
-                val file = if (scheme == "file") File(uri.path ?: uriString) else File(uriString)
-                if (!file.exists()) throw FileNotFoundException("Archive file does not exist: $uriString")
-                reader = ZipArchiveReader(RandomAccessFile(file, "r"), file.length(), encoding, password)
-            } else {
-                // Content URI: check if seekable via ParcelFileDescriptor
-                val pfd = try {
-                    context.contentResolver.openFileDescriptor(uri, "r")
-                } catch (e: Exception) {
-                    null
-                }
-
-                if (pfd != null && isSeekablePfd(pfd)) {
-                    val channel = FileInputStream(pfd.fileDescriptor).channel
-                    val size = channel.size()
-                    reader = ZipArchiveReader(pfd, channel, size, encoding, password)
-                } else {
-                    pfd?.close()
-                    // Non-seekable provider: copy to temporary cache file once
-                    val cacheDir = File(context.cacheDir, "archive_cache")
-                    if (!cacheDir.exists()) cacheDir.mkdirs()
-                    val tempFile = File(cacheDir, "arch_$handleId.tmp")
-                    tempFilesToClean.add(tempFile)
-
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(tempFile).use { output ->
-                            val buf = ByteArray(65536)
-                            var read: Int
-                            var total = 0L
-                            while (input.read(buf).also { read = it } != -1) {
-                                total += read
-                                if (total > MAX_NESTED_ZIP_SIZE) {
-                                    throw IllegalStateException("Archive size exceeds maximum allowed cache limit of 512 MB")
-                                }
-                                output.write(buf, 0, read)
-                            }
-                            output.flush()
-                        }
-                    } ?: throw FileNotFoundException("Cannot read URI: $uriString")
-
-                    reader = ZipArchiveReader(RandomAccessFile(tempFile, "r"), tempFile.length(), encoding, password)
-                }
-            }
-
+            reader = openArchiveReader(uriString, handleId, tempFilesToClean, encoding, password)
             val info = reader.open(password, encoding)
             val session = ArchiveSession(
                 handleId = handleId,
@@ -247,6 +204,215 @@ class ArchiveBrowser(
             }
             throw e
         }
+    }
+
+    private fun openArchiveReader(
+        uriString: String,
+        handleId: String,
+        tempFilesToClean: MutableList<File>,
+        encoding: String?,
+        password: String?
+    ): ArchiveReader {
+        val uri = Uri.parse(uriString)
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        var raf: RandomAccessFile? = null
+        var pfd: ParcelFileDescriptor? = null
+        var channel: FileChannel
+        val fileSize: Long
+
+        if (scheme == "file" || scheme == null) {
+            val file = if (scheme == "file") File(uri.path ?: uriString) else File(uriString)
+            if (!file.exists()) throw FileNotFoundException("Archive file does not exist: $uriString")
+            raf = RandomAccessFile(file, "r")
+            channel = raf.channel
+            fileSize = file.length()
+        } else {
+            val openedPfd = try {
+                context.contentResolver.openFileDescriptor(uri, "r")
+            } catch (e: Exception) {
+                null
+            }
+            if (openedPfd != null && isSeekablePfd(openedPfd)) {
+                pfd = openedPfd
+                channel = FileInputStream(openedPfd.fileDescriptor).channel
+                fileSize = channel.size()
+            } else {
+                openedPfd?.close()
+                val cacheDir = File(context.cacheDir, "archive_cache")
+                if (!cacheDir.exists()) cacheDir.mkdirs()
+                val tempFile = File(cacheDir, "arch_$handleId.tmp")
+                tempFilesToClean.add(tempFile)
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        val buf = ByteArray(65536)
+                        var read: Int
+                        var total = 0L
+                        while (input.read(buf).also { read = it } != -1) {
+                            total += read
+                            if (total > MAX_NESTED_ZIP_SIZE) {
+                                throw IllegalStateException("Archive size exceeds maximum allowed cache limit of 512 MB")
+                            }
+                            output.write(buf, 0, read)
+                        }
+                        output.flush()
+                    }
+                } ?: throw FileNotFoundException("Cannot read URI: $uriString")
+                raf = RandomAccessFile(tempFile, "r")
+                channel = raf.channel
+                fileSize = tempFile.length()
+            }
+        }
+
+        val headBuf = ByteBuffer.allocate(6)
+        channel.position(0)
+        while (headBuf.hasRemaining()) {
+            if (channel.read(headBuf) == -1) break
+        }
+        channel.position(0)
+        val head = ByteArray(headBuf.position())
+        headBuf.flip()
+        headBuf.get(head)
+
+        if (is7zMagic(head)) {
+            return if (pfd != null) {
+                SevenZArchiveReader(pfd, channel, fileSize, password)
+            } else {
+                SevenZArchiveReader(raf!!, fileSize, password)
+            }
+        }
+        return if (pfd != null) {
+            ZipArchiveReader(pfd, channel, fileSize, encoding, password)
+        } else {
+            ZipArchiveReader(raf!!, fileSize, encoding, password)
+        }
+    }
+
+    private fun is7zMagic(head: ByteArray): Boolean {
+        return head.size >= 6 &&
+            head[0] == 0x37.toByte() && head[1] == 0x7A.toByte() &&
+            head[2] == 0xBC.toByte() && head[3] == 0xAF.toByte() &&
+            head[4] == 0x27.toByte() && head[5] == 0x1C.toByte()
+    }
+
+    suspend fun extractComicArchiveImages(
+        uriString: String,
+        cacheKey: String
+    ): List<String> = withContext(Dispatchers.IO) {
+        val safeKey = cacheKey.replace(Regex("[^A-Za-z0-9_-]"), "_").take(64).ifBlank { "comic" }
+        val comicDir = File(context.cacheDir, "comic_$safeKey")
+        if (!comicDir.exists()) comicDir.mkdirs()
+
+        val imageExts = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "tiff", "tif", "heic", "heif")
+        val handleId = UUID.randomUUID().toString()
+        val tempFilesToClean = mutableListOf<File>()
+        val extractedPairs = ArrayList<Pair<String, String>>()
+        val maxEntries = 500
+        val maxSingleBytes = 50L * 1024L * 1024L
+        val maxTotalBytes = 250L * 1024L * 1024L
+        var totalBytes = 0L
+
+        var reader: ArchiveReader? = null
+        try {
+            reader = openArchiveReader(uriString, handleId, tempFilesToClean, null, null)
+            if (reader is SevenZArchiveReader) {
+                reader.extractMatchingEntriesSequential(
+                    predicate = { path ->
+                        val ext = getExt(File(path).name)
+                        imageExts.contains(ext)
+                    },
+                    maxEntries = maxEntries,
+                    maxEntryBytes = maxSingleBytes,
+                    maxAggregateBytes = maxTotalBytes
+                ) { index, normPath, ext, stream ->
+                    val cleanOut = File(comicDir, "${index.toString().padStart(5, '0')}.$ext")
+                    FileOutputStream(cleanOut).use { output ->
+                        val buf = ByteArray(16384)
+                        var read: Int
+                        while (stream.read(buf).also { read = it } != -1) {
+                            output.write(buf, 0, read)
+                        }
+                        output.flush()
+                    }
+                    extractedPairs.add(normPath to cleanOut.toURI().toString())
+                }
+            } else {
+                val info = reader.open(null, null)
+                if (info.needsPassword) {
+                    throw SecurityException("Encrypted comic archives are not supported.")
+                }
+                val queue = ArrayDeque<String>()
+                queue.add("")
+                var visited = 0
+                while (queue.isNotEmpty() && visited < maxEntries) {
+                    val dir = queue.removeFirst()
+                    var offset = 0
+                    while (true) {
+                        val batch = reader.list(dir, offset, 200)
+                        if (batch.isEmpty()) break
+                        for (item in batch) {
+                            if (item.isDirectory) {
+                                queue.add(item.path)
+                                continue
+                            }
+                            if (item.encrypted) {
+                                throw SecurityException("Encrypted comic archive entries are not supported.")
+                            }
+                            val ext = getExt(item.name)
+                            if (!imageExts.contains(ext)) continue
+                            if (item.size > maxSingleBytes) continue
+                            totalBytes += item.size
+                            if (totalBytes > maxTotalBytes) {
+                                throw SecurityException("Comic archive contents exceed maximum extraction size (250 MB).")
+                            }
+                            val outFile = File(comicDir, "${visited.toString().padStart(5, '0')}.$ext")
+                            if (!outFile.exists() || outFile.length() == 0L) {
+                                reader.openEntry(item.path).use { input ->
+                                    FileOutputStream(outFile).use { output ->
+                                        val buf = ByteArray(16384)
+                                        var read: Int
+                                        while (input.read(buf).also { read = it } != -1) {
+                                            output.write(buf, 0, read)
+                                        }
+                                        output.flush()
+                                    }
+                                }
+                            }
+                            extractedPairs.add(item.path to outFile.toURI().toString())
+                            visited++
+                            if (visited >= maxEntries) break
+                        }
+                        if (batch.size < 200 || visited >= maxEntries) break
+                        offset += batch.size
+                    }
+                }
+            }
+        } finally {
+            reader?.close()
+            for (f in tempFilesToClean) {
+                try { f.delete() } catch (_: Exception) {}
+            }
+        }
+
+        if (extractedPairs.isEmpty()) {
+            throw IOException("No readable images found in comic archive.")
+        }
+        extractedPairs.sortWith(Comparator { a, b -> compareNaturalPaths(a.first, b.first) })
+        extractedPairs.map { it.second }
+    }
+
+    private fun compareNaturalPaths(a: String, b: String): Int {
+        val re = Regex("(\\d+|\\D+)")
+        val pa = re.findAll(a.lowercase(Locale.ROOT)).map { it.value }.toList()
+        val pb = re.findAll(b.lowercase(Locale.ROOT)).map { it.value }.toList()
+        for (i in 0 until minOf(pa.size, pb.size)) {
+            val sa = pa[i]
+            val sb = pb[i]
+            val na = sa.toLongOrNull()
+            val nb = sb.toLongOrNull()
+            val cmp = if (na != null && nb != null) na.compareTo(nb) else sa.compareTo(sb)
+            if (cmp != 0) return cmp
+        }
+        return pa.size.compareTo(pb.size)
     }
 
     suspend fun listArchive(
@@ -1217,5 +1383,308 @@ class SafeGuardInputStream(
 
     override fun close() {
         stream.close()
+    }
+}
+
+/**
+ * Native 7-Zip ArchiveReader backed by Apache Commons Compress + XZ for Java.
+ * Streams individual 7z entries safely on Android without JS WASM or full-archive memory buffering.
+ */
+class SevenZArchiveReader : ArchiveReader {
+    private var raf: RandomAccessFile? = null
+    private var pfd: ParcelFileDescriptor? = null
+    private var channel: FileChannel
+    private val fileSize: Long
+    private var password: String?
+    private var sevenZ: SevenZFile? = null
+    private var needsPass: Boolean = false
+    private var totalEntriesCount = 0
+    private val readerLock = Any()
+
+    private class VirtualDirNode(val name: String, val fullPath: String) {
+        val subdirs = LinkedHashMap<String, VirtualDirNode>()
+        val files = ArrayList<ArchiveEntryItem>()
+    }
+
+    private data class SevenZMeta(
+        val entry: SevenZArchiveEntry,
+        val normPath: String,
+        val cleanName: String,
+        val isDir: Boolean
+    )
+
+    private val entriesByPath = LinkedHashMap<String, SevenZMeta>()
+    private val rootNode = VirtualDirNode("", "")
+
+    constructor(raf: RandomAccessFile, fileSize: Long, password: String?) {
+        this.raf = raf
+        this.channel = raf.channel
+        this.fileSize = fileSize
+        this.password = password
+    }
+
+    constructor(pfd: ParcelFileDescriptor, channel: FileChannel, fileSize: Long, password: String?) {
+        this.pfd = pfd
+        this.channel = channel
+        this.fileSize = fileSize
+        this.password = password
+    }
+
+    private fun openSevenZFile(pass: String?): SevenZFile {
+        channel.position(0)
+        val builder = SevenZFile.builder().setSeekableByteChannel(channel)
+        if (!pass.isNullOrEmpty()) {
+            builder.setPassword(pass.toCharArray())
+        }
+        return builder.get()
+    }
+
+    override fun open(password: String?, encoding: String?): ArchiveInfo {
+        if (password != null) this.password = password
+        if (fileSize < 32) {
+            throw IOException("Corrupt: file too small to be a 7z archive ($fileSize bytes)")
+        }
+
+        synchronized(readerLock) {
+            entriesByPath.clear()
+            rootNode.subdirs.clear()
+            rootNode.files.clear()
+            needsPass = false
+            totalEntriesCount = 0
+
+            val sz = try {
+                openSevenZFile(this.password)
+            } catch (e: PasswordRequiredException) {
+                needsPass = true
+                return ArchiveInfo(handleId = "", entryCount = 0, needsPassword = true, encoding = "UTF-8")
+            }
+            this.sevenZ = sz
+
+            for (entry in sz.entries) {
+                val rawName = entry.name ?: continue
+                if (!ArchivePathValidator.isSafeEntryPath(rawName)) {
+                    throw SecurityException("Zip-slip vector detected: invalid entry path '$rawName'")
+                }
+                val sanitized = ArchivePathValidator.normalizeSafeEntryPath(rawName)
+                val cleanFullPath = sanitized.trimEnd('/')
+                if (cleanFullPath.isBlank()) continue
+                val cleanName = cleanFullPath.substringAfterLast('/')
+                val isDir = entry.isDirectory || sanitized.endsWith("/")
+                val meta = SevenZMeta(
+                    entry = entry,
+                    normPath = cleanFullPath,
+                    cleanName = cleanName,
+                    isDir = isDir
+                )
+                entriesByPath[cleanFullPath] = meta
+                insertIntoTree(meta)
+                totalEntriesCount++
+                if (totalEntriesCount > ArchiveBrowser.MAX_ENTRIES_COUNT) {
+                    throw SecurityException("Archive exceeds max allowed entries count (${ArchiveBrowser.MAX_ENTRIES_COUNT})")
+                }
+            }
+        }
+
+        return ArchiveInfo(
+            handleId = "",
+            entryCount = totalEntriesCount,
+            needsPassword = needsPass,
+            encoding = "UTF-8"
+        )
+    }
+
+    private fun insertIntoTree(meta: SevenZMeta) {
+        val parts = meta.normPath.split('/').filter { it.isNotBlank() }
+        if (parts.isEmpty()) return
+        var current = rootNode
+        for (i in 0 until parts.size - 1) {
+            val part = parts[i]
+            val nextPath = if (current.fullPath.isBlank()) part else "${current.fullPath}/$part"
+            current = current.subdirs.getOrPut(part) { VirtualDirNode(part, nextPath) }
+        }
+        val leafName = parts.last()
+        if (meta.isDir) {
+            val dirPath = if (current.fullPath.isBlank()) leafName else "${current.fullPath}/$leafName"
+            current.subdirs.getOrPut(leafName) { VirtualDirNode(leafName, dirPath) }
+        } else {
+            val ext = leafName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            val isBlocked = FormatRegistry.BLOCKED_EXTENSIONS.contains(ext)
+            val isBook = FormatRegistry.SUPPORTED_FORMATS.contains(ext)
+            val isNestedArchive = ext == "zip" || ext == "7z" || ext == "rar"
+            val kind = when {
+                isBlocked -> "blocked"
+                isNestedArchive -> "container"
+                isBook -> "book"
+                else -> "blocked"
+            }
+            val size = maxOf(0L, meta.entry.size)
+            val mtime = if (meta.entry.hasLastModifiedDate) meta.entry.lastModifiedDate.time else 0L
+            current.files.add(
+                ArchiveEntryItem(
+                    path = meta.normPath,
+                    name = meta.cleanName,
+                    isDirectory = false,
+                    size = size,
+                    compressedSize = 0L,
+                    mtime = mtime,
+                    sniffFormat = if (isBook) ext else null,
+                    kind = kind,
+                    encrypted = false,
+                    isNestedArchive = isNestedArchive
+                )
+            )
+        }
+    }
+
+    private fun findNode(path: String): VirtualDirNode? {
+        val norm = path.replace('\\', '/').trim('/').trim()
+        if (norm.isBlank()) return rootNode
+        var current = rootNode
+        for (part in norm.split('/').filter { it.isNotBlank() }) {
+            current = current.subdirs[part] ?: return null
+        }
+        return current
+    }
+
+    override fun list(virtualPath: String, offset: Int, limit: Int): List<ArchiveEntryItem> {
+        val target = findNode(virtualPath) ?: return emptyList()
+        val results = ArrayList<ArchiveEntryItem>()
+        for ((_, sub) in target.subdirs) {
+            results.add(
+                ArchiveEntryItem(
+                    path = sub.fullPath,
+                    name = sub.name,
+                    isDirectory = true,
+                    size = 0L,
+                    compressedSize = 0L,
+                    mtime = 0L,
+                    sniffFormat = null,
+                    kind = "container",
+                    encrypted = false
+                )
+            )
+        }
+        results.addAll(target.files)
+        val start = minOf(maxOf(0, offset), results.size)
+        val end = minOf(start + maxOf(1, limit), results.size)
+        return results.subList(start, end)
+    }
+
+    override fun openEntry(entryPath: String): InputStream {
+        ArchivePathValidator.validateSafeEntryPath(entryPath)
+        val norm = ArchivePathValidator.normalizeSafeEntryPath(entryPath).trimEnd('/')
+        val meta = entriesByPath[norm]
+            ?: throw FileNotFoundException("Entry not found in 7z archive: $entryPath")
+        if (meta.isDir) {
+            throw IllegalArgumentException("Cannot open stream for directory entry: $entryPath")
+        }
+        if (meta.entry.size > ArchiveBrowser.MAX_DECLARED_SIZE) {
+            throw SecurityException("Corrupt: suspicious 7z entry size exceeds 2 GB limit (${meta.entry.size} bytes)")
+        }
+        val sz = synchronized(readerLock) {
+            sevenZ ?: openSevenZFile(password).also { sevenZ = it }
+        }
+        val rawStream = synchronized(readerLock) {
+            sz.getInputStream(meta.entry)
+        }
+        val lockedStream = object : FilterInputStream(rawStream) {
+            override fun read(): Int = synchronized(readerLock) { super.read() }
+            override fun read(b: ByteArray, off: Int, len: Int): Int = synchronized(readerLock) { super.read(b, off, len) }
+            override fun close() = synchronized(readerLock) { super.close() }
+        }
+        return SafeGuardInputStream(
+            stream = lockedStream,
+            maxBytes = ArchiveBrowser.MAX_DECLARED_SIZE,
+            compSize = maxOf(0L, meta.entry.size)
+        )
+    }
+
+    override fun sniffEntry(entryPath: String): SniffResult {
+        return try {
+            openEntry(entryPath).use { stream ->
+                val sample = ByteArray(4096)
+                var read = 0
+                while (read < sample.size) {
+                    val r = stream.read(sample, read, sample.size - read)
+                    if (r == -1) break
+                    read += r
+                }
+                val cleanSample = if (read < sample.size) sample.copyOf(read) else sample
+                val cleanName = File(entryPath).name
+                val norm = ArchivePathValidator.normalizeSafeEntryPath(entryPath).trimEnd('/')
+                FormatRegistry.sniffBytes(
+                    bytes = cleanSample,
+                    fallbackFilename = cleanName,
+                    fileSize = entriesByPath[norm]?.entry?.size ?: -1L
+                )
+            }
+        } catch (e: Exception) {
+            val cleanName = File(entryPath).name
+            val ext = cleanName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            if (FormatRegistry.SUPPORTED_FORMATS.contains(ext)) {
+                SniffResult(ext, 0.4f, "Failed to inspect 7z entry: ${e.message}", kind = "book")
+            } else {
+                SniffResult("unknown", 0.0f, "Failed to sniff 7z entry: ${e.message}", kind = "blocked")
+            }
+        }
+    }
+
+    fun extractMatchingEntriesSequential(
+        predicate: (String) -> Boolean,
+        maxEntries: Int,
+        maxEntryBytes: Long,
+        maxAggregateBytes: Long,
+        onEntry: (index: Int, normPath: String, ext: String, stream: InputStream) -> Unit
+    ) {
+        synchronized(readerLock) {
+            val sz = try {
+                openSevenZFile(password)
+            } catch (e: PasswordRequiredException) {
+                throw SecurityException("Encrypted 7z comic archives require a password and are not supported.")
+            }
+            this.sevenZ = sz
+            var visited = 0
+            var totalBytes = 0L
+            while (visited < maxEntries) {
+                val entry = sz.nextEntry ?: break
+                val rawName = entry.name ?: continue
+                ArchivePathValidator.validateSafeEntryPath(rawName)
+                if (entry.isDirectory) continue
+                val normPath = ArchivePathValidator.normalizeSafeEntryPath(rawName).trimEnd('/')
+                if (normPath.isBlank() || !predicate(normPath)) continue
+                if (entry.size > maxEntryBytes) continue
+                if (entry.size > 0) {
+                    totalBytes += entry.size
+                    if (totalBytes > maxAggregateBytes) {
+                        throw SecurityException("Comic archive exceeds maximum extraction limit (250 MB).")
+                    }
+                }
+                val ext = normPath.substringAfterLast('.', "jpg").lowercase(Locale.ROOT)
+                val bounded = SafeGuardInputStream(
+                    stream = object : FilterInputStream(sz.getInputStream(entry)) {
+                        override fun close() {
+                            // Keep outer SevenZFile open until sequential pass finishes
+                        }
+                    },
+                    maxBytes = maxEntryBytes,
+                    compSize = maxOf(0L, entry.size)
+                )
+                onEntry(visited, normPath, ext, bounded)
+                visited++
+            }
+        }
+    }
+
+    override fun getEncoding(): String = "UTF-8"
+    override fun getEntryCount(): Int = totalEntriesCount
+    override fun needsPassword(): Boolean = needsPass
+
+    override fun close() {
+        synchronized(readerLock) {
+            try { sevenZ?.close() } catch (_: Exception) {}
+            sevenZ = null
+            try { pfd?.close() } catch (_: Exception) {}
+            try { raf?.close() } catch (_: Exception) {}
+        }
     }
 }

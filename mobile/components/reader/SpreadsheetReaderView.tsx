@@ -65,7 +65,7 @@ export function SpreadsheetReaderView({
       setError(null);
       try {
         const filePath = toFileUri(book.filePath || book.uri || '');
-        const ext = (book.originalName || book.title || filePath).split('.').pop()?.toLowerCase() || '';
+        const ext = ((book.format || '').trim() || (book.originalName || book.title || filePath).split('.').pop() || '').toLowerCase();
 
         let result: ParsedSpreadsheet;
         if (ext === 'xlsb') {
@@ -121,7 +121,7 @@ export function SpreadsheetReaderView({
     return () => {
       active = false;
     };
-  }, [book.filePath, book.uri, book.originalName, book.title, onProgressChange]);
+  }, [book.filePath, book.format, book.uri, book.originalName, book.title, onProgressChange]);
 
   useEffect(() => {
     if (!parsedData || !searchQuery.trim()) {

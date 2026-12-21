@@ -36,7 +36,6 @@ interface LibraryState {
   sortDirection: SortDirection;
   filter: FilterType;
   selectedCollectionId: string | 'all';
-  selectedTag: string | null;
   groupBySeries: boolean;
   searchQuery: string;
 
@@ -66,7 +65,6 @@ interface LibraryState {
   setSortDirection: (sortDirection: SortDirection) => void;
   setFilter: (filter: FilterType) => void;
   setSelectedCollectionId: (collectionId: string | 'all') => void;
-  setSelectedTag: (tag: string | null) => void;
   setGroupBySeries: (enabled: boolean) => void;
   setSearchQuery: (query: string) => void;
   updateBook: (book: Book) => Promise<void>;
@@ -94,7 +92,6 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   sortDirection: 'desc',
   filter: 'all',
   selectedCollectionId: 'all',
-  selectedTag: null,
   groupBySeries: false,
   searchQuery: '',
   bookOverrides: {},
@@ -457,10 +454,6 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
   setSelectedCollectionId: (selectedCollectionId) => {
     set({ selectedCollectionId });
-  },
-
-  setSelectedTag: (selectedTag) => {
-    set({ selectedTag });
   },
 
   setGroupBySeries: (groupBySeries) => {

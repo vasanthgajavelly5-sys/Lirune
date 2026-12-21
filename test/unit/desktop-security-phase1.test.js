@@ -591,3 +591,65 @@ test('1.10: Clipboard IPC, off-screen window-state reset, library card pct clamp
   });
   assert.equal(overBufRes.success, false);
 });
+
+test('Direct-open cold-launch guard, full OPENABLE_EXTENSIONS registry, and library archive lock', async () => {
+  for (const ext of ['pptx', 'xlsx', 'md', 'prc', 'kf8', 'csv', 'json', 'eml', 'zip', 'rar', '7z', 'tar']) {
+    assert.ok(mainModule.OPENABLE_EXTENSIONS.includes(ext), `OPENABLE_EXTENSIONS missing .${ext}`);
+  }
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8'));
+  const winExts = new Set(pkg.build.win.fileAssociations.map((fa) => fa.ext.toLowerCase()));
+  for (const ext of ['pptx', 'xlsx', 'md', 'xhtml', 'csv', 'json', 'eml', 'zip', 'rar', '7z', 'tar']) {
+    assert.ok(winExts.has(ext), `package.json build.win.fileAssociations missing .${ext}`);
+  }
+
+  const regUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'lirune-reg-full-'));
+  const seenProgIds = new Set();
+  const r = await mainModule.ensureWindowsRegistryAssociation({
+    platform: 'win32',
+    isPackaged: true,
+    version: '6.2.0',
+    userDataDir: regUserData,
+    execPath: 'C:\\Program Files\\Lirune Reader\\Lirune Reader.exe',
+    execFileFn: (cmd, args, opts, cb) => {
+      if (args?.[1]?.includes('\\Capabilities\\FileAssociations') && args?.[3]) {
+        seenProgIds.add(args[3]);
+      }
+      queueMicrotask(() => cb(null));
+      return new EventEmitter();
+    }
+  });
+  assert.equal(r.skipped, false);
+  for (const ext of ['pptx', 'xlsx', 'md', 'zip', 'eml']) {
+    assert.ok(seenProgIds.has(`.${ext}`), `Registry registration missing .${ext}`);
+  }
+
+  const mainSrc = fs.readFileSync(path.join(__dirname, '../../main.js'), 'utf8');
+  assert.match(mainSrc, /coldLaunchCaptured\s*\?\s*null\s*:\s*extractBookArg\(process\.argv\)/);
+  const libSrc = fs.readFileSync(path.join(__dirname, '../../js/library.js'), 'utf8');
+  const openFn = libSrc.slice(libSrc.indexOf('async function openBookFromFilePath'), libSrc.indexOf('// Windows OS launch'));
+  assert.ok(
+    openFn.indexOf('await libraryInitPromise') < openFn.indexOf('isArchiveFilename(fileName)'),
+    'openBookFromFilePath must await libraryInitPromise before handling archives'
+  );
+
+  // msg:parse handler parses CFB MSG in main process instead of crashing renderer on CommonJS exports
+  const CFB = require('cfb');
+  const subjBuf = Buffer.from('MSG IPC Subject\0', 'utf16le');
+  const bodyBuf = Buffer.from('MSG IPC Body\0', 'utf16le');
+  const propStream = Buffer.alloc(32 + 2 * 16, 0);
+  [[0x0037001F, subjBuf.length], [0x1000001F, bodyBuf.length]].forEach(([tag, len], i) => {
+    const off = 32 + i * 16;
+    propStream.writeUInt32LE(tag >>> 0, off);
+    propStream.writeUInt32LE(0x00000006, off + 4);
+    propStream.writeUInt32LE(len, off + 8);
+  });
+  const cfb = CFB.utils.cfb_new();
+  CFB.utils.cfb_add(cfb, '/__properties_version1.0', propStream);
+  CFB.utils.cfb_add(cfb, '/__substg1.0_0037001F', subjBuf);
+  CFB.utils.cfb_add(cfb, '/__substg1.0_1000001F', bodyBuf);
+  const msgBuf = CFB.write(cfb, { type: 'buffer' });
+  const parsedMsg = await registeredHandlers.get('msg:parse')(trustedEvent, msgBuf);
+  assert.equal(parsedMsg.subject, 'MSG IPC Subject');
+  assert.equal(parsedMsg.body, 'MSG IPC Body');
+});

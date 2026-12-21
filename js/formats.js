@@ -75,7 +75,7 @@ const BookFormat = (() => {
     kepub: { id: 'kepub', label: 'Kobo EPUB', extensions: ['kepub'], mime: 'application/epub+zip', layout: 'reflowable', supported: true },
     pdf: { id: 'pdf', label: 'PDF', extensions: ['pdf'], mime: 'application/pdf', layout: 'fixed', supported: true },
     txt: { id: 'txt', label: 'Plain text', extensions: ['txt'], mime: 'text/plain', layout: 'reflowable', supported: true },
-    html: { id: 'html', label: 'HTML', extensions: ['html', 'htm'], mime: 'text/html', layout: 'reflowable', supported: true },
+    html: { id: 'html', label: 'HTML', extensions: ['html', 'htm', 'xhtml'], mime: 'text/html', layout: 'reflowable', supported: true },
     fb2: { id: 'fb2', label: 'FictionBook', extensions: ['fb2'], mime: 'application/x-fictionbook+xml', layout: 'reflowable', supported: true },
     cbz: { id: 'cbz', label: 'Comic archive', extensions: ['cbz'], mime: 'application/vnd.comicbook+zip', layout: 'image', supported: true },
     docx: { id: 'docx', label: 'Word document', extensions: ['docx'], mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', layout: 'reflowable', supported: true },
@@ -87,9 +87,9 @@ const BookFormat = (() => {
     rtf: { id: 'rtf', label: 'Rich text', extensions: ['rtf'], mime: 'application/rtf', layout: 'reflowable', supported: true },
     md: { id: 'md', label: 'Markdown', extensions: ['md', 'markdown'], mime: 'text/markdown', layout: 'reflowable', supported: true },
     fbz: { id: 'fbz', label: 'FictionBook archive', extensions: ['fbz'], mime: 'application/x-zip-compressed-fb2', layout: 'reflowable', supported: true },
-    mobi: { id: 'mobi', label: 'Kindle / MOBI', extensions: ['mobi', 'azw', 'azw3'], mime: 'application/x-mobipocket-ebook', layout: 'reflowable', supported: true },
+    mobi: { id: 'mobi', label: 'Kindle / MOBI', extensions: ['mobi', 'azw', 'azw3', 'kf8', 'prc'], mime: 'application/x-mobipocket-ebook', layout: 'reflowable', supported: true },
     azw: { id: 'azw', label: 'Kindle AZW', extensions: ['azw'], mime: 'application/vnd.amazon.ebook', layout: 'reflowable', supported: true },
-    azw3: { id: 'azw3', label: 'Kindle AZW3', extensions: ['azw3'], mime: 'application/x-mobi8-ebook', layout: 'reflowable', supported: true },
+    azw3: { id: 'azw3', label: 'Kindle AZW3', extensions: ['azw3', 'kf8'], mime: 'application/x-mobi8-ebook', layout: 'reflowable', supported: true },
     cbr: { id: 'cbr', label: 'Comic archive (RAR)', extensions: ['cbr'], mime: 'application/vnd.comicbook-rar', layout: 'image', supported: true },
     rar: { id: 'rar', label: 'RAR archive', extensions: ['rar'], mime: 'application/x-rar-compressed', layout: 'image', supported: true },
     zip: { id: 'zip', label: 'ZIP archive', extensions: ['zip'], mime: 'application/zip', layout: 'image', supported: true },
@@ -131,11 +131,11 @@ const BookFormat = (() => {
   }
 
   function looksLikePalmDoc(bytes) {
-    // PalmDB header: name field at offset 60 holds "BOOKMOBI" for MOBI/KF8/AZW.
+    // PalmDB header: name field at offset 60 holds "BOOKMOBI" for MOBI/KF8/AZW or "TEXtREAd" for PRC/PalmDOC.
     if (bytes.length > 68) {
       let name = '';
       for (let i = 60; i < 68; i++) name += String.fromCharCode(bytes[i]);
-      if (name === 'BOOKMOBI') return true;
+      if (name === 'BOOKMOBI' || name === 'TEXtREAd') return true;
     }
     // Uncompressed PalmDOC "TPZ" style container start.
     return bytes[0] === 0x00 && bytes[1] === 0x00 && bytes[2] === 0x00 && bytes[3] === 0x60;
@@ -195,14 +195,18 @@ const BookFormat = (() => {
       }
     }
 
-    if (looksLikePalmDoc(head)) return finish('mobi', 'signature');
+    if (looksLikePalmDoc(head)) {
+      if (ext === 'azw3' || ext === 'kf8') return finish('azw3', 'signature');
+      if (ext === 'azw') return finish('azw', 'signature');
+      return finish('mobi', 'signature');
+    }
 
     if (head.length) {
       const text = decodeHead(head, 4096).toLowerCase();
       const leading = text.replace(/^[\s﻿]+/, '');
       if (leading.startsWith('{\\rtf')) return finish('rtf', 'signature');
       if (leading.startsWith('<fictionbook') || (leading.startsWith('<?xml') && leading.includes('<fictionbook'))) return finish('fb2', 'signature');
-      if (leading.startsWith('<!doctype html') || leading.startsWith('<html')) return finish('html', 'signature');
+      if (leading.startsWith('<!doctype html') || leading.startsWith('<html') || (leading.startsWith('<?xml') && (leading.includes('<html') || leading.includes('<!doctype html') || ext === 'xhtml'))) return finish('html', 'signature');
       if (leading.startsWith('<svg')) return finish('svg', 'signature');
       if (leading.startsWith('<?xml') && ext === 'xml') return finish('xml', 'signature');
       if (isProbablyText(text)) {

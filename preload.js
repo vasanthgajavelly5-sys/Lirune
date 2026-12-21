@@ -62,6 +62,7 @@ const desktopApi = {
   extractRarArchive: (buffer) => ipcRenderer.invoke('archive:extract-rar', buffer),
   parseXlsb: (buffer) => ipcRenderer.invoke('xlsb:parse', buffer),
   decodeHeif: (buffer) => ipcRenderer.invoke('heif:decode', buffer),
+  parseMsg: (buffer) => ipcRenderer.invoke('msg:parse', buffer),
   openArchiveDialog: () => ipcRenderer.invoke('dialog:open-archive'),
   inspectArchive: (filePathOrDescriptor) => ipcRenderer.invoke('archive:inspect', filePathOrDescriptor),
   extractArchiveFiles: (options) => ipcRenderer.invoke('archive:extract', options),

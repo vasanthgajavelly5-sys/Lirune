@@ -21,7 +21,11 @@ import { DictionaryService } from '@/services/dictionary/DictionaryService';
 import { getDatabase } from '@/services/database/Database';
 import { useImportQueueStore } from '@/state/importQueueStore';
 import { BlockedFileModal, BlockedFileInfo } from '@/components/modals/BlockedFileModal';
-import { canHideSplashScreen } from '@/utils/initGating';
+import {
+  beginExternalIntent,
+  canHideSplashScreen,
+  endExternalIntent,
+} from '@/utils/initGating';
 import { logger } from '@/utils/logger';
 import { scheduleAfterPaint } from '@/utils/perf';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -143,11 +147,19 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
   }, []);
 
   const lastHandledRef = useRef<{ url: string; time: number } | null>(null);
+  const pendingIntentUrlRef = useRef<string | null>(null);
+  const isReadyRef = useRef(isReady);
+  isReadyRef.current = isReady;
+  const handleIncomingUriRef = useRef<((url: string | null) => Promise<void>) | null>(null);
   const [blockedInfo, setBlockedInfo] = useState<BlockedFileInfo | null>(null);
 
   useEffect(() => {
     async function handleIncomingUri(url: string | null) {
       if (!url) return;
+      if (!isReadyRef.current) {
+        pendingIntentUrlRef.current = url;
+        return;
+      }
       const now = Date.now();
       if (lastHandledRef.current?.url === url && now - lastHandledRef.current.time < 1500) {
         return;
@@ -155,20 +167,20 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
       // Check if it is a content:// or file:// URI for an ebook or document
       if (url.startsWith('content://') || url.startsWith('file://')) {
         lastHandledRef.current = { url, time: now };
+        beginExternalIntent();
+        let fileName = 'book';
+        let targetUri = url;
         try {
           const cleanUrl = url.split('?')[0].split('#')[0];
 
           // Prefer the display name from ContentResolver for content:// URIs
           // so that opaque document IDs like "msf:1000000034" never become the
-          // filename.  Fallback to path parsing for file:// and when native is unavailable.
-          let fileName: string;
+          // filename. Fallback to path parsing for file:// and when native is unavailable.
           if (cleanUrl.startsWith('content://')) {
             const resolved = await nativeStorage.getFileName(cleanUrl);
             if (resolved && resolved.includes('.')) {
               fileName = resolved;
             } else {
-              // ContentResolver returned an extensionless id; keep it but let
-              // sniff() work from magic bytes rather than extension.
               const decoded = decodeURIComponent(cleanUrl);
               const parts = decoded.split('/');
               fileName = parts[parts.length - 1] || resolved || 'book';
@@ -180,7 +192,6 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
           }
           logger.debug(TAG, 'Received external file intent');
 
-          let targetUri = url;
           if (targetUri.startsWith('file:///sdcard/')) {
             targetUri = targetUri.replace('file:///sdcard/', 'file:///storage/emulated/0/');
           }
@@ -217,7 +228,10 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
             fileName = `${fileName}.${sniff.format}`;
           }
 
-          if (sniff.kind === 'container' || sniff.format === 'zip') {
+          if (
+            sniff.kind === 'container' &&
+            (['zip', '7z'].includes(sniff.format || '') || /\.(zip|7z)$/i.test(fileName))
+          ) {
             void nativeStorage.clearCurrentIntent();
             router.push({
               pathname: '/folders',
@@ -245,17 +259,45 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
                 params: { bookId: res.book.id, t: String(Date.now()) },
               });
             }
+          } else if (res.success && res.archive) {
+            await loadLibrary();
+            router.replace({
+              pathname: '/(tabs)',
+              params: { openArchiveId: res.archive.id },
+            });
+          } else if (!res.success && !res.cancelled) {
+            setBlockedInfo({
+              fileName,
+              reason: res.error?.message || 'This file could not be opened by Lirune.',
+              uri: targetUri,
+            });
           }
         } catch (err) {
           logger.error(TAG, 'Failed processing incoming external file intent', err);
           void nativeStorage.clearCurrentIntent();
+          setBlockedInfo({
+            fileName,
+            reason: err instanceof Error ? err.message : 'Unable to open the incoming file.',
+            uri: targetUri,
+          });
+        } finally {
+          endExternalIntent();
         }
       }
     }
 
-    // Cold launch check
+    handleIncomingUriRef.current = handleIncomingUri;
+
+    // Cold launch check (queued until settings & library stores finish hydrating)
     Linking.getInitialURL().then((url) => {
-      if (url) void handleIncomingUri(url);
+      if (url && (url.startsWith('content://') || url.startsWith('file://'))) {
+        if (!isReadyRef.current) {
+          pendingIntentUrlRef.current = url;
+          beginExternalIntent();
+          return;
+        }
+        void handleIncomingUri(url);
+      }
     });
 
     // Warm launch / foreground event listener
@@ -263,8 +305,24 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
       if (url) void handleIncomingUri(url);
     });
 
-    return () => subscription.remove();
+    return () => {
+      handleIncomingUriRef.current = null;
+      subscription.remove();
+    };
   }, [loadLibrary, router]);
+
+  useEffect(() => {
+    if (!isReady || !pendingIntentUrlRef.current) return;
+    const queued = pendingIntentUrlRef.current;
+    pendingIntentUrlRef.current = null;
+    void (async () => {
+      try {
+        await handleIncomingUriRef.current?.(queued);
+      } finally {
+        endExternalIntent();
+      }
+    })();
+  }, [isReady]);
 
   return (
     <>
@@ -305,14 +363,23 @@ function ThemedStack() {
   );
 }
 
+function ThemedRoot({ children }: { children: React.ReactNode }) {
+  const { colors } = useThemeContext();
+  return (
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
+      {children}
+    </GestureHandlerRootView>
+  );
+}
+
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider>
+    <ThemeProvider>
+      <ThemedRoot>
         <AppInitializer>
           <ThemedStack />
         </AppInitializer>
-      </ThemeProvider>
-    </GestureHandlerRootView>
+      </ThemedRoot>
+    </ThemeProvider>
   );
 }

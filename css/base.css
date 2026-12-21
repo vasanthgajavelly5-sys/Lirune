@@ -24,10 +24,7 @@ body {
   min-height: 100vh;
   overflow: hidden; /* we manage scroll per-view */
   line-height: 1.5;
-  transition:
-    background-color var(--dur-normal) var(--ease-io),
-    color var(--dur-normal) var(--ease-io),
-    border-color var(--dur-normal) var(--ease-io);
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 a { color: inherit; text-decoration: none; }
@@ -233,6 +230,25 @@ textarea:focus-visible {
 @keyframes dotBlink {
   0%,80%,100%{ opacity: 0; }
   40%         { opacity: 1; }
+}
+
+/* ── Synchronized Light/Dark theme transition ─────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  html.theme-transitioning:not([data-reduce-motion='on']) body,
+  html.theme-transitioning:not([data-reduce-motion='on']) #library-view,
+  html.theme-transitioning:not([data-reduce-motion='on']) #library-view *,
+  html.theme-transitioning:not([data-reduce-motion='on']) #reader-view,
+  html.theme-transitioning:not([data-reduce-motion='on']) #reader-view *,
+  html.theme-transitioning:not([data-reduce-motion='on']) .modal-card,
+  html.theme-transitioning:not([data-reduce-motion='on']) .modal-card *,
+  html.theme-transitioning:not([data-reduce-motion='on']) .info-popover,
+  html.theme-transitioning:not([data-reduce-motion='on']) .info-popover * {
+    transition:
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
 }
 
 /* ── Reduced motion ──────────────────────────────────────── */

@@ -58,7 +58,7 @@ export function EmailReaderView({
       setError(null);
       try {
         const filePath = toFileUri(book.filePath || book.uri || '');
-        const ext = (book.originalName || book.title || filePath).split('.').pop()?.toLowerCase() || '';
+        const ext = ((book.format || '').trim() || (book.originalName || book.title || filePath).split('.').pop() || '').toLowerCase();
 
         let result: ParsedEmailArchive;
         if (ext === 'pst' || ext === 'ost') {
@@ -106,7 +106,7 @@ export function EmailReaderView({
     return () => {
       active = false;
     };
-  }, [book.filePath, book.uri, book.originalName, book.title, onProgressChange]);
+  }, [book.filePath, book.format, book.uri, book.originalName, book.title, onProgressChange]);
 
   const cssFont = getCssFontFamily(settings.fontFamily);
   const scriptNonce = createReaderNonce();

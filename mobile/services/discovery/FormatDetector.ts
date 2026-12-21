@@ -235,12 +235,33 @@ export class FormatDetector {
 
       const namesLower = entries.map((e) => e.name.toLowerCase());
 
+      // 0. OpenDocument formats (ODT, ODS, ODP) also use a "mimetype" entry
+      if (
+        headerSnippet.includes('mimetypeapplication/vnd.oasis.opendocument.spreadsheet') ||
+        ext === 'ods'
+      ) {
+        return { ...SUPPORTED_FORMATS.ods, confidence: 1.0, kind: 'book' };
+      }
+      if (
+        headerSnippet.includes('mimetypeapplication/vnd.oasis.opendocument.presentation') ||
+        ext === 'odp'
+      ) {
+        return { ...SUPPORTED_FORMATS.odp, confidence: 1.0, kind: 'book' };
+      }
+      if (
+        headerSnippet.includes('mimetypeapplication/vnd.oasis.opendocument.text') ||
+        (namesLower.includes('content.xml') && !namesLower.some((n) => n.includes('meta-inf/container.xml')))
+      ) {
+        return { ...SUPPORTED_FORMATS.odt, confidence: 1.0, kind: 'book' };
+      }
+
       // 1. EPUB and Kobo EPUB. The extension is only used to preserve the
       // reader variant after the ZIP signature has established a container.
       if (
         headerSnippet.includes('mimetypeapplication/epub+zip') ||
         headerSnippet.includes('META-INF/container.xml') ||
-        namesLower.some((n) => n === 'mimetype' || n.includes('meta-inf/container.xml'))
+        namesLower.some((n) => n.includes('meta-inf/container.xml')) ||
+        (namesLower.includes('mimetype') && !headerSnippet.includes('opendocument'))
       ) {
         const hasRights = headerSnippet.includes('rights.xml');
         const hasEncryption = headerSnippet.includes('encryption.xml');
@@ -260,8 +281,11 @@ export class FormatDetector {
         };
       }
 
-      // 2. Office Open XML / OpenDocument containers. Do not classify every
+      // 2. Office Open XML / XPS containers. Do not classify every
       // package containing [Content_Types].xml as DOCX.
+      if (ext === 'xps' || ext === 'oxps' || namesLower.some((n) => n.includes('fixeddocumentsequence.fdseq'))) {
+        return { ...SUPPORTED_FORMATS[ext === 'oxps' ? 'oxps' : 'xps'], confidence: 0.98, kind: 'book' };
+      }
       if (ext === 'xlsx' || ext === 'xlsm' || ext === 'xlsb' || ext === 'xltx' || ext === 'xltm') {
         return { ...SUPPORTED_FORMATS[ext as BookFormat], confidence: 0.98, kind: 'book' };
       }
@@ -277,15 +301,6 @@ export class FormatDetector {
         namesLower.some((n) => n.startsWith('word/document.xml'))
       ) {
         return { ...SUPPORTED_FORMATS.docx, confidence: 0.98, kind: 'book' };
-      }
-      if (
-        headerSnippet.includes('mimetypeapplication/vnd.oasis.opendocument.text') ||
-        namesLower.some((n) => n === 'content.xml' && ext === 'odt')
-      ) {
-        return { ...SUPPORTED_FORMATS.odt, confidence: 1.0, kind: 'book' };
-      }
-      if (ext === 'ods' || ext === 'odp') {
-        return { ...SUPPORTED_FORMATS[ext], confidence: 0.95, kind: 'book' };
       }
 
       // 3. Android/Java packages -> blocked:app-package
@@ -408,12 +423,15 @@ export class FormatDetector {
       };
     }
 
-    // 10. XML / FB2 / HTML
+    // 10. XML / FB2 / SVG / HTML
     const textHead = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 512)).trim();
-    if (ext === 'json' || ext === 'xml' || ext === 'yaml' || ext === 'yml' || ext === 'log' ||
+    if (ext === 'csv' || ext === 'tsv' || ext === 'json' || ext === 'xml' || ext === 'yaml' || ext === 'yml' || ext === 'log' ||
         ext === 'eml' || ext === 'mbox' || ext === 'mht' || ext === 'mhtml' ||
         ext === 'vcf' || ext === 'ics') {
       return { ...SUPPORTED_FORMATS[ext as BookFormat], confidence: 0.9 };
+    }
+    if (textHead.toLowerCase().includes('<svg') || ext === 'svg') {
+      return { ...SUPPORTED_FORMATS.svg, confidence: 0.95 };
     }
     if (textHead.includes('<FictionBook')) {
       return { ...SUPPORTED_FORMATS.fb2, confidence: 0.98 };

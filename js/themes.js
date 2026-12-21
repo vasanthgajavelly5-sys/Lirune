@@ -15,6 +15,7 @@ const ThemeManager = (() => {
   let currentReaderTheme = 'neutral';
   let customColors = null;
   let persistTimer = null;
+  let themeTransitionTimer = null;
   const DEFAULT_ACCENT = '#426F86';
 
   const THEME_COLORS = {
@@ -135,11 +136,30 @@ const ThemeManager = (() => {
     bindUIEvents();
   }
 
-  function setAppTheme(themeName, persist = true) {
+  function setAppTheme(themeName, persist = true, animate = persist) {
     if (!APP_THEMES.includes(themeName)) themeName = 'light';
+    const previousTheme = currentAppTheme;
     currentAppTheme = themeName;
 
-    document.documentElement.setAttribute('data-theme', themeName);
+    const root = document.documentElement;
+    const reduceMotion =
+      root.getAttribute('data-reduce-motion') === 'on' ||
+      (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    if (animate && previousTheme !== themeName && !reduceMotion) {
+      clearTimeout(themeTransitionTimer);
+      root.classList.add('theme-transitioning');
+      // Commit transition rules into the before-change style so body and cards start together.
+      void root.offsetWidth;
+      themeTransitionTimer = setTimeout(() => {
+        root.classList.remove('theme-transitioning');
+      }, 210);
+    } else if (!animate || reduceMotion) {
+      clearTimeout(themeTransitionTimer);
+      root.classList.remove('theme-transitioning');
+    }
+
+    root.setAttribute('data-theme', themeName);
     document.body.setAttribute('data-theme', themeName);
 
     // Write to localStorage immediately so the anti-flash <script> in index.html
@@ -196,7 +216,7 @@ const ThemeManager = (() => {
         AppPrefs.set({ followSystemTheme: true });
       }
       const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      setAppTheme(isDark ? 'dark' : 'light', false);
+      setAppTheme(isDark ? 'dark' : 'light', false, true);
       syncAppThemeSwitch();
       return;
     }

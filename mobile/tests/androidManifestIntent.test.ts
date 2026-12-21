@@ -128,3 +128,40 @@ class MainActivity : ReactActivity() {
     assert.match(liveSrc, /EXTRA_STREAM/);
   }
 });
+
+test('Expanded format intent filters and FormatRegistry sniffing cover all document/comic/archive formats', () => {
+  const raw = BASE_MANIFEST();
+  const manifest = cleanAndConfigureIntentFilters(raw.manifest);
+  const filters = manifest.application[0].activity[0]['intent-filter'];
+
+  const extFilter = filters.find((f: any) =>
+    f.data?.some((d: any) => d.$?.['android:scheme'] === 'file' && d.$?.['android:pathPattern'])
+  );
+  for (const ext of ['pptx', 'xlsx', 'md', 'json', 'csv', 'eml', 'webp', 'heic', 'tar', 'rar', '7z', 'kepub']) {
+    assert.ok(
+      extFilter.data.some((d: any) => d.$?.['android:pathPattern'] === `.*\\.${ext}`),
+      `Missing file:// intent filter pattern for .${ext}`
+    );
+  }
+
+  const sendFilter = filters.find((x: any) => x.action?.some((a: any) => a.$?.['android:name'] === 'android.intent.action.SEND'));
+  for (const mime of ['application/json', 'text/markdown', 'text/csv', 'message/rfc822', 'image/webp']) {
+    assert.ok(
+      sendFilter.data.some((d: any) => d.$?.['android:mimeType'] === mime),
+      `ACTION_SEND missing MIME ${mime}`
+    );
+  }
+
+  const ktSrc = fs.readFileSync(
+    path.join(mobileRoot, 'plugins', 'native', 'lirune-storage', 'FormatRegistry.kt'),
+    'utf8'
+  );
+  assert.ok(ktSrc.indexOf('ext == "xhtml"') < ktSrc.indexOf('ext == "xml"'), 'XHTML must match before generic <?xml');
+  assert.ok(ktSrc.indexOf('ext == "yaml"') < ktSrc.indexOf('textHead.startsWith("#")'), 'Structured yaml must precede # heuristic');
+  assert.match(ktSrc, /if \(ext == "rar"\)/);
+  assert.match(ktSrc, /"tar" -> "cbt"/);
+
+  const layoutSrc = fs.readFileSync(path.join(mobileRoot, 'app', '_layout.tsx'), 'utf8');
+  assert.match(layoutSrc, /pendingIntentUrlRef/);
+  assert.match(layoutSrc, /res\.success && res\.archive/);
+});

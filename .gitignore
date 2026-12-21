@@ -63,4 +63,6 @@ ehthumbs.db
 *.avd/
 mobile/internal/kilo-live-qa-evidence/
 mobile/internal/gpu_qa_screenshots/
+/store-submission/
+/__pycache__/
 

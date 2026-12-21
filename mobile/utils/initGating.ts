@@ -17,3 +17,17 @@ export interface InitGatingState {
 export function canHideSplashScreen(state: InitGatingState): boolean {
   return Boolean(state.settingsLoaded && state.libraryLoaded);
 }
+
+let activeExternalIntents = 0;
+
+export function beginExternalIntent(): void {
+  activeExternalIntents += 1;
+}
+
+export function endExternalIntent(): void {
+  activeExternalIntents = Math.max(0, activeExternalIntents - 1);
+}
+
+export function hasActiveExternalIntent(): boolean {
+  return activeExternalIntents > 0;
+}

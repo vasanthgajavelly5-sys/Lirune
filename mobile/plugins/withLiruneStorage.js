@@ -19,7 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const { withDangerousMod, withMainApplication, withMainActivity, withAndroidManifest } = require('@expo/config-plugins');
+const { withDangerousMod, withMainApplication, withMainActivity, withAndroidManifest, withAppBuildGradle } = require('@expo/config-plugins');
 
 const PACKAGE_CLASS = 'LiruneStoragePackage';
 const PACKAGE_IMPORT = `com.lirune.reader.storage.${PACKAGE_CLASS}`;
@@ -80,12 +80,20 @@ const SUPPORTED_MIME_TYPES = [
   'application/epub+zip',
   'application/pdf',
   'text/plain',
+  'text/markdown',
+  'text/x-markdown',
   'text/html',
+  'application/xhtml+xml',
   'application/x-fictionbook+xml',
+  'application/x-zip-compressed-fb2',
   'application/vnd.comicbook+zip',
   'application/x-cbz',
   'application/vnd.comicbook-rar',
   'application/x-cbr',
+  'application/x-cbt',
+  'application/x-tar',
+  'application/x-rar-compressed',
+  'application/vnd.rar',
   'application/x-7z-compressed',
   'application/x-cb7',
   'application/x-mobipocket-ebook',
@@ -98,8 +106,54 @@ const SUPPORTED_MIME_TYPES = [
   'application/rtf',
   'text/rtf',
   'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+  'application/vnd.oasis.opendocument.presentation',
   'application/vnd.ms-htmlhelp',
   'application/x-chm',
+  'application/oxps',
+  'application/vnd.ms-xpsdocument',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel.sheet.macroEnabled.12',
+  'application/vnd.ms-excel.sheet.binary.macroEnabled.12',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.template',
+  'application/vnd.ms-excel.template.macroEnabled.12',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.ms-powerpoint.presentation.macroEnabled.12',
+  'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
+  'application/vnd.ms-powerpoint.slideshow.macroEnabled.12',
+  'application/vnd.openxmlformats-officedocument.presentationml.template',
+  'application/vnd.ms-powerpoint.template.macroEnabled.12',
+  'text/csv',
+  'text/tab-separated-values',
+  'application/json',
+  'application/xml',
+  'text/xml',
+  'application/yaml',
+  'text/yaml',
+  'application/x-yaml',
+  'message/rfc822',
+  'application/mbox',
+  'multipart/related',
+  'application/vnd.ms-outlook',
+  'application/vnd.ms-works',
+  'text/vcard',
+  'text/x-vcard',
+  'text/calendar',
+  'application/vnd.apple.pages',
+  'application/vnd.apple.numbers',
+  'application/vnd.apple.keynote',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/bmp',
+  'image/svg+xml',
+  'image/tiff',
+  'image/avif',
+  'image/heic',
+  'image/heif',
   'application/zip',
   'application/x-zip-compressed',
   'application/x-zip',
@@ -107,14 +161,20 @@ const SUPPORTED_MIME_TYPES = [
 
 const SUPPORTED_EXTENSIONS = [
   'epub',
+  'kepub',
   'pdf',
   'txt',
+  'md',
+  'markdown',
   'html',
   'htm',
   'xhtml',
   'fb2',
+  'fbz',
   'cbz',
   'cbr',
+  'cbt',
+  'tar',
   'cb7',
   'mobi',
   'prc',
@@ -128,7 +188,57 @@ const SUPPORTED_EXTENSIONS = [
   'rtf',
   'odt',
   'chm',
+  'xps',
+  'oxps',
+  'csv',
+  'tsv',
+  'xlsx',
+  'xls',
+  'xlsm',
+  'xlsb',
+  'xltx',
+  'xltm',
+  'ods',
+  'pptx',
+  'ppt',
+  'pptm',
+  'ppsx',
+  'ppsm',
+  'potx',
+  'potm',
+  'pps',
+  'odp',
+  'mht',
+  'mhtml',
+  'xml',
+  'json',
+  'yaml',
+  'yml',
+  'log',
+  'eml',
+  'mbox',
+  'msg',
+  'wps',
+  'vcf',
+  'ics',
+  'pages',
+  'numbers',
+  'key',
+  'jpg',
+  'jpeg',
+  'png',
+  'webp',
+  'gif',
+  'bmp',
+  'svg',
+  'tiff',
+  'tif',
+  'avif',
+  'heic',
+  'heif',
   'zip',
+  'rar',
+  '7z',
 ];
 
 const BLOCKED_EXTENSIONS = [
@@ -450,10 +560,54 @@ function withOfflineManifest(config) {
   });
 }
 
+function withExifInterfaceSupport(config) {
+  const withGradleDep = withAppBuildGradle(config, (cfg) => {
+    const deps = [
+      { key: 'androidx.exifinterface:exifinterface', line: 'implementation("androidx.exifinterface:exifinterface:1.3.6")' },
+      { key: 'org.apache.commons:commons-compress', line: 'implementation("org.apache.commons:commons-compress:1.28.0")' },
+      { key: 'org.tukaani:xz', line: 'implementation("org.tukaani:xz:1.12")' },
+    ];
+    for (const dep of deps) {
+      if (!cfg.modResults.contents.includes(dep.key)) {
+        cfg.modResults.contents = cfg.modResults.contents.replace(
+          /implementation\("com\.facebook\.react:react-android"\)/,
+          `implementation("com.facebook.react:react-android")\n    ${dep.line}`
+        );
+      }
+    }
+    return cfg;
+  });
+
+  return withDangerousMod(withGradleDep, [
+    'android',
+    (cfg) => {
+      const proguardPath = path.join(cfg.modRequest.platformProjectRoot, 'app', 'proguard-rules.pro');
+      if (fs.existsSync(proguardPath)) {
+        let current = fs.readFileSync(proguardPath, 'utf8');
+        const rules = [
+          '-keep class androidx.exifinterface.media.ExifInterface { *; }',
+          '-keep class org.apache.commons.compress.archivers.sevenz.** { *; }',
+          '-keep class org.tukaani.xz.** { *; }',
+          '-dontwarn org.apache.commons.compress.**',
+          '-dontwarn org.tukaani.xz.**',
+        ];
+        const missing = rules.filter((r) => !current.includes(r));
+        if (missing.length > 0) {
+          current = `${current.trimEnd()}\n\n${missing.join('\n')}\n`;
+          fs.writeFileSync(proguardPath, current, 'utf8');
+        }
+      }
+      return cfg;
+    },
+  ]);
+}
+
 module.exports = function withLiruneStorage(config, options = {}) {
-  return withStorageManifest(
-    withOfflineManifest(withPackageRegistration(withMainActivityIntentNormalization(copyKotlinSources(config)))),
-    options
+  return withExifInterfaceSupport(
+    withStorageManifest(
+      withOfflineManifest(withPackageRegistration(withMainActivityIntentNormalization(copyKotlinSources(config)))),
+      options
+    )
   );
 };
 

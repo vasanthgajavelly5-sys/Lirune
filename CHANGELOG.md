@@ -1,3 +1,12 @@
+## Desktop v6.2.1 — Emergency UI Fixes, Icon Pipeline & Theme Sync (2026-12-22)
+
+- **Library UI Consolidation & Cleanup:** Removed the Library All Tags filter strip (preserving stored book tags, editing in Book Details, and backup/restore), moved grouping into the unified Sort menu with collapsible sections (`shared/libraryGrouping.js`), replaced archive card folder glyphs with distinct archive-box icons across Desktop and Android, and hid wrapped fallback titles inside Desktop List View thumbnails.
+- **Icon & Branding Pipeline:** Fixed transparent edge alpha contamination (`decontaminate_alpha`) in `generate_icon.py` and `scripts/generate_android_branding.py`, removed inline header `border-radius` clipping in `index.html`, and regenerated crisp multi-size ICO/PNG/APPX/Android mipmap assets from canonical `assets/branding/*.svg`.
+- **Smooth App Theme Switching:** Fixed Light/Dark surface background desynchronization by assigning `#library-view` its own themed background in `css/library.css` and flushing transition rules before theme swaps in `js/themes.js`.
+- **Build & Tooling:** Updated `scripts/audit-prod.js` to use `npm audit --omit=dev --json`.
+
+---
+
 ## Desktop v6.2.0 & Android v5.2.0 (versionCode 20) — Security, Reliability & Reader Feature Upgrade (2026-12-20)
 
 ### Security, Offline Guarantees & Resilience

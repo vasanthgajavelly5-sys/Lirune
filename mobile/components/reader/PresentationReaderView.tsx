@@ -59,7 +59,7 @@ export function PresentationReaderView({
       setError(null);
       try {
         const filePath = toFileUri(book.filePath || book.uri || '');
-        const ext = (book.originalName || book.title || filePath).split('.').pop()?.toLowerCase() || '';
+        const ext = ((book.format || '').trim() || (book.originalName || book.title || filePath).split('.').pop() || '').toLowerCase();
 
         const base64 = await FileSystem.readAsStringAsync(filePath, {
           encoding: FileSystem.EncodingType.Base64,
@@ -96,7 +96,7 @@ export function PresentationReaderView({
     return () => {
       active = false;
     };
-  }, [book.filePath, book.uri, book.originalName, book.title, onProgressChange]);
+  }, [book.filePath, book.format, book.uri, book.originalName, book.title, onProgressChange]);
 
   const cssFont = getCssFontFamily(settings.fontFamily);
   const scriptNonce = createReaderNonce();

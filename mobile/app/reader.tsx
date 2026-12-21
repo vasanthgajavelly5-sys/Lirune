@@ -1518,6 +1518,7 @@ export default function ReaderScreen() {
         onUpdateSettings={handleReaderSettingsChange}
         onResetSettings={handleResetReaderSettings}
         bookOverrideEnabled={hasBookOverride}
+        format={activeBook.format}
         onToggleBookOverride={() => {
           if (!currentBook) return;
           if (hasBookOverride) void clearBookOverride(currentBook.id);

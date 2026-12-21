@@ -30,7 +30,7 @@ import {
   ArchiveEntry,
   PickedDocumentEntry,
 } from '@/services/storage/NativeStorageBridge';
-import { createDirectOpenBook, isArchiveContainerFilename } from '@/models/Book';
+import { createDirectOpenBook } from '@/models/Book';
 import { ArchiveLibraryService } from '@/services/archive/ArchiveLibraryService';
 import { getDatabase } from '@/services/database/Database';
 import { useImportQueueStore } from '@/state/importQueueStore';
@@ -1610,7 +1610,7 @@ export default function FoldersScreen() {
                     Downloads Files ({pickedDownloadDocs.length})
                   </Text>
                   {pickedDownloadDocs.map((doc) => {
-                    const isZip = isArchiveContainerFilename(doc.name);
+                    const isZip = /\.(zip|7z)$/i.test(doc.name) || doc.format === 'zip';
                     return (
                       <TouchableOpacity
                         key={doc.uri}
@@ -1909,7 +1909,7 @@ export default function FoldersScreen() {
             const isSelected = selectedIds.has(item.docId);
             const inLibrary = !item.isDirectory && librarySet.has(item.name.toLowerCase());
 
-            const isZip = item.format === 'zip' || item.name.toLowerCase().endsWith('.zip');
+            const isZip = item.format === 'zip' || /\.(zip|7z)$/i.test(item.name);
 
             if (viewMode === 'grid') {
               return (
@@ -1954,7 +1954,7 @@ export default function FoldersScreen() {
                   {isZip ? (
                     <View style={[styles.badgeSmall, { backgroundColor: colors.accent + '22' }]}>
                       <Text style={[styles.badgeTextSmall, { color: colors.accent }]}>
-                        ZIP · ARCHIVE
+                        {item.name.toLowerCase().endsWith('.7z') ? '7Z · ARCHIVE' : 'ZIP · ARCHIVE'}
                       </Text>
                     </View>
                   ) : item.format ? (
@@ -2119,7 +2119,7 @@ export default function FoldersScreen() {
         visible={!!selectedBook}
         item={selectedBook}
         isInLibrary={selectedBook ? librarySet.has(selectedBook.name.toLowerCase()) : false}
-        isContainer={selectedBook?.format === 'zip' || Boolean(selectedBook?.name.toLowerCase().endsWith('.zip'))}
+        isContainer={selectedBook?.format === 'zip' || Boolean(selectedBook && /\.(zip|7z)$/i.test(selectedBook.name))}
         onClose={() => setSelectedBook(null)}
         onBrowseArchive={() => {
           if (selectedBook) {

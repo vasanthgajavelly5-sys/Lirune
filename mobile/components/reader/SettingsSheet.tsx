@@ -20,7 +20,8 @@ import {
 } from 'react-native';
 import { useStableInsets } from '@/hooks/useStableInsets';
 import { Ionicons } from '@expo/vector-icons';
-import { ReaderSettings, ReaderThemeName, clampReaderBrightness } from '@/models/Book';
+import { BookFormat, ReaderSettings, ReaderThemeName, clampReaderBrightness } from '@/models/Book';
+import { getDocumentCapabilities } from '@/models/DocumentCapabilities';
 import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { READER_FONTS, getNativeFontFamily } from '@/theme/Typography';
 import { useThemeContext } from '@/theme/ThemeContext';
@@ -48,6 +49,7 @@ interface SettingsSheetProps {
   onResetSettings: () => void;
   bookOverrideEnabled?: boolean;
   onToggleBookOverride?: () => void;
+  format?: BookFormat;
 }
 
 export function SettingsSheet({
@@ -58,7 +60,13 @@ export function SettingsSheet({
   onResetSettings,
   bookOverrideEnabled = false,
   onToggleBookOverride,
+  format,
 }: SettingsSheetProps) {
+  const caps = format ? getDocumentCapabilities(format) : null;
+  const showFlowSwitch = !caps || (caps.supportsPageMode && caps.supportsScrollMode);
+  const showMargins = !caps || caps.supportsMargins;
+  const showTypography = !caps || caps.supportsCustomFonts;
+  const showAutoScroll = !caps || caps.supportsScrollMode;
   const insets = useStableInsets();
   const statusBarHeight = Platform.OS === 'android' ? (StatusBar.currentHeight ?? 32) : 0;
   const safeTop = Math.max(insets.top, statusBarHeight, 28);
@@ -244,11 +252,14 @@ export function SettingsSheet({
             </View>
 
             {/* 2. READING MODE & MARGINS */}
+            {(showFlowSwitch || showMargins) && (
+              <>
             <Text style={[styles.sectionTitle, { color: mutedColor, marginTop: 18 }]}>
               Reading Layout
             </Text>
 
             {/* Flow Mode */}
+            {showFlowSwitch && (
             <View style={styles.controlRow}>
               <Text style={[styles.controlLabel, { color: textColor }]}>Reading Flow</Text>
               <View style={[styles.segmentedControl, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
@@ -279,8 +290,11 @@ export function SettingsSheet({
                 })}
               </View>
             </View>
+            )}
 
             {/* Columns — 'auto' follows the measured window, 1 and 2 force it */}
+            {showMargins && (
+            <>
             <View style={[styles.controlRow, { marginTop: 12 }]}>
               <Text style={[styles.controlLabel, { color: textColor }]}>Columns</Text>
               <View style={[styles.segmentedControl, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
@@ -363,7 +377,7 @@ export function SettingsSheet({
                 <TouchableOpacity
                   style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  onPress={() =>
+                    onPress={() =>
                     onUpdateSettings({
                       pageGap: Math.min(32, settings.pageGap + 4),
                     })
@@ -373,6 +387,10 @@ export function SettingsSheet({
                 </TouchableOpacity>
               </View>
             </View>
+            </>
+            )}
+              </>
+            )}
 
             {/* 3. READING COMFORT */}
             <Text style={[styles.sectionTitle, { color: mutedColor, marginTop: 18 }]}>
@@ -772,6 +790,8 @@ export function SettingsSheet({
             })()}
 
             {/* 4. RICH TYPOGRAPHY */}
+            {showTypography ? (
+            <>
             <Text style={[styles.sectionTitle, { color: mutedColor, marginTop: 18 }]}>
               Typeface
             </Text>
@@ -1002,6 +1022,46 @@ export function SettingsSheet({
               <Ionicons name={settings.hyphenation ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={settings.hyphenation ? activeAccent : mutedColor} />
             </TouchableOpacity>
 
+            {/* Text Alignment */}
+            <View style={[styles.controlRow, { marginTop: 12 }]}>
+              <Text style={[styles.controlLabel, { color: textColor }]}>Alignment</Text>
+              <View style={[styles.segmentedControl, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
+                {alignments.map((align) => {
+                  const isSelected = settings.alignment === align;
+                  let iconName: any = 'reorder-three-outline';
+                  if (align === 'center') iconName = 'reorder-two-outline';
+                  if (align === 'justify') iconName = 'menu-outline';
+
+                  return (
+                    <TouchableOpacity
+                      key={align}
+                      style={[
+                        styles.segmentBtn,
+                        isSelected && { backgroundColor: activeAccent },
+                      ]}
+                      onPress={() => onUpdateSettings({ alignment: align })}
+                    >
+                      <Ionicons
+                        name={iconName}
+                        size={17}
+                        color={isSelected ? activeAccentFg : mutedColor}
+                      />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+            </>
+            ) : (
+              <View style={{ marginTop: 16, padding: 12, borderRadius: 10, borderWidth: 1, borderColor, backgroundColor: surfaceBg }}>
+                <Text style={[styles.controlHint, { color: mutedColor, marginTop: 0 }]}>
+                  Fixed-layout document: original page layout and typography are preserved. Theme, brightness, warm light filter, and zoom remain active.
+                </Text>
+              </View>
+            )}
+
+            {showAutoScroll && (
+            <>
             <View style={[styles.controlRow, { marginTop: 12 }]}>
               <Text style={[styles.controlLabel, { color: textColor }]}>Auto-Scroll speed</Text>
               <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor, borderWidth: 1 }]}>
@@ -1038,36 +1098,8 @@ export function SettingsSheet({
                 color={settings.autoScrollRememberSpeed !== false ? activeAccent : mutedColor}
               />
             </TouchableOpacity>
-
-            {/* Text Alignment */}
-            <View style={[styles.controlRow, { marginTop: 12 }]}>
-              <Text style={[styles.controlLabel, { color: textColor }]}>Alignment</Text>
-              <View style={[styles.segmentedControl, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
-                {alignments.map((align) => {
-                  const isSelected = settings.alignment === align;
-                  let iconName: any = 'reorder-three-outline';
-                  if (align === 'center') iconName = 'reorder-two-outline';
-                  if (align === 'justify') iconName = 'menu-outline';
-
-                  return (
-                    <TouchableOpacity
-                      key={align}
-                      style={[
-                        styles.segmentBtn,
-                        isSelected && { backgroundColor: activeAccent },
-                      ]}
-                      onPress={() => onUpdateSettings({ alignment: align })}
-                    >
-                      <Ionicons
-                        name={iconName}
-                        size={17}
-                        color={isSelected ? activeAccentFg : mutedColor}
-                      />
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
+            </>
+            )}
 
             {/* Reading Profiles Button */}
             <TouchableOpacity

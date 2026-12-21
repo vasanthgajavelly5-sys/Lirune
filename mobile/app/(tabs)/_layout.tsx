@@ -6,8 +6,10 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
 import { LiruneNavigationProvider } from '@/components/navigation/LiruneSideNav';
+import { useThemeContext } from '@/theme/ThemeContext';
 
 export default function TabLayout() {
+  const { colors } = useThemeContext();
   return (
     <LiruneNavigationProvider>
       <Tabs
@@ -15,6 +17,7 @@ export default function TabLayout() {
           headerShown: false,
           tabBarStyle: { display: 'none' }, // Generic bottom tab bar completely removed
           freezeOnBlur: true,
+          sceneStyle: { backgroundColor: colors.background },
         }}
       >
         <Tabs.Screen

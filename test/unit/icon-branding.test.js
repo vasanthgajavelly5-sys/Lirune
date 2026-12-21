@@ -60,4 +60,55 @@ test('Windows packaging and runtime ProgID registry use separate file-icon.ico f
   const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(!indexHtml.includes('#202124'), 'Desktop header must not retain legacy black #202124 inline SVG logo');
   assert.ok(indexHtml.includes('<img src="assets/icon.png"'), 'Desktop header must render approved assets/icon.png');
+  assert.doesNotMatch(indexHtml, /<img src="assets\/icon\.png"[^>]*border-radius/, 'Header icon must not clip corners with inline border-radius');
+});
+
+test('assets/icon.png has decontaminated semi-transparent edges (zero dark halo pixels)', () => {
+  const zlib = require('node:zlib');
+  const buf = fs.readFileSync(path.join(ROOT, 'assets/icon.png'));
+  assert.equal(buf.readUInt32BE(0), 0x89504e47);
+  const w = buf.readUInt32BE(16);
+  const h = buf.readUInt32BE(20);
+  assert.equal(w, 512);
+  assert.equal(h, 512);
+  const idat = [];
+  let off = 8;
+  while (off < buf.length) {
+    const len = buf.readUInt32BE(off);
+    const type = buf.toString('ascii', off + 4, off + 8);
+    if (type === 'IDAT') idat.push(buf.subarray(off + 8, off + 8 + len));
+    off += 12 + len;
+    if (type === 'IEND') break;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const bpp = 4;
+  const stride = 1 + w * bpp;
+  const prev = new Uint8Array(w * bpp);
+  const cur = new Uint8Array(w * bpp);
+  let darkSemi = 0;
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * stride];
+    const rowOff = y * stride + 1;
+    for (let i = 0; i < cur.length; i++) {
+      const a = i >= bpp ? cur[i - bpp] : 0;
+      const b = prev[i];
+      const c = i >= bpp ? prev[i - bpp] : 0;
+      let val = raw[rowOff + i];
+      if (f === 1) val += a;
+      else if (f === 2) val += b;
+      else if (f === 3) val += (a + b) >> 1;
+      else if (f === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        val += (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+      }
+      cur[i] = val & 0xff;
+    }
+    for (let x = 0; x < w; x++) {
+      const a = cur[x * 4 + 3];
+      if (a > 0 && a < 250 && Math.max(cur[x * 4], cur[x * 4 + 1], cur[x * 4 + 2]) < 90) darkSemi++;
+    }
+    prev.set(cur);
+  }
+  assert.equal(darkSemi, 0, `Expected 0 dark semi-transparent edge pixels, found ${darkSemi}`);
 });

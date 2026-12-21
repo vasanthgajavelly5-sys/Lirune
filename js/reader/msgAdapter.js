@@ -14,20 +14,47 @@ const MsgAdapter = (() => {
 
     async buildSections() {
       const bytes = await this.loadBytes();
-      const module = await import('../../node_modules/msg-parser/dist/index.js');
-      const properties = await import('../../node_modules/msg-parser/dist/property/KnownProperties.js');
-      const message = module.Msg.fromUint8Array(bytes);
-      const read = property => {
-        try { return message.getProperty(property) || ''; } catch { return ''; }
-      };
-      const subject = read(properties.PidTagSubject) || read(properties.PidTagNormalizedSubject) || this.record.title || 'Outlook message';
-      const sender = read(properties.PidTagSenderSmtpAddress) || read(properties.PidTagSenderName);
-      const recipients = read(properties.PidTagDisplayTo);
-      const cc = read(properties.PidTagDisplayCc);
-      const html = read(properties.PidTagBodyHtml);
-      const body = read(properties.PidTagBody);
+      const desktopApi = typeof window !== 'undefined' ? (window.liruneDesktop || window.noveraDesktop) : null;
+      let subject = '';
+      let sender = '';
+      let recipients = '';
+      let cc = '';
+      let html = '';
+      let body = '';
       let attachments = [];
-      try { attachments = typeof message.attachments === 'function' ? (message.attachments() || []) : (message.getFileData?.attachments || []); } catch {}
+
+      if (desktopApi?.parseMsg) {
+        const parsed = await desktopApi.parseMsg(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+        subject = parsed?.subject || this.record.title || 'Outlook message';
+        sender = parsed?.sender || '';
+        recipients = parsed?.recipients || '';
+        cc = parsed?.cc || '';
+        html = parsed?.html || '';
+        body = parsed?.body || '';
+        attachments = Array.isArray(parsed?.attachments) ? parsed.attachments : [];
+      } else {
+        const module = await import('../../node_modules/msg-parser/dist/index.js');
+        const properties = await import('../../node_modules/msg-parser/dist/property/KnownProperties.js');
+        const message = module.Msg.fromUint8Array(bytes);
+        const read = property => {
+          try { return message.getProperty(property) || ''; } catch { return ''; }
+        };
+        subject = read(properties.PidTagSubject) || read(properties.PidTagNormalizedSubject) || this.record.title || 'Outlook message';
+        sender = read(properties.PidTagSenderSmtpAddress) || read(properties.PidTagSenderName);
+        recipients = read(properties.PidTagDisplayTo);
+        cc = read(properties.PidTagDisplayCc);
+        html = read(properties.PidTagBodyHtml);
+        if (!html && properties.PidTagHtml) {
+          const rawHtml = read(properties.PidTagHtml);
+          if (rawHtml && typeof rawHtml !== 'string' && rawHtml.length > 0) {
+            html = new TextDecoder('utf-8', { fatal: false }).decode(Uint8Array.from(rawHtml));
+          } else if (typeof rawHtml === 'string') {
+            html = rawHtml;
+          }
+        }
+        body = read(properties.PidTagBody);
+        try { attachments = typeof message.attachments === 'function' ? (message.attachments() || []) : (message.getFileData?.attachments || []); } catch {}
+      }
       const header = [
         sender && `<p><strong>From:</strong> ${escape(sender)}</p>`,
         recipients && `<p><strong>To:</strong> ${escape(recipients)}</p>`,

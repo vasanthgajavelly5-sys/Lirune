@@ -209,6 +209,9 @@ object FormatRegistry {
         if (bytes.size >= 6 && bytes[0] == 0x52.toByte() && bytes[1] == 0x61.toByte() &&
             bytes[2] == 0x72.toByte() && bytes[3] == 0x21.toByte() && bytes[4] == 0x1A.toByte() && bytes[5] == 0x07.toByte()
         ) {
+            if (ext == "rar") {
+                return SniffResult("rar", 0.95f, "Valid RAR archive container", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "container")
+            }
             return SniffResult("cbr", 0.95f, "Valid RAR archive comic container", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
         }
 
@@ -216,7 +219,17 @@ object FormatRegistry {
         if (bytes.size >= 6 && bytes[0] == 0x37.toByte() && bytes[1] == 0x7A.toByte() &&
             bytes[2] == 0xBC.toByte() && bytes[3] == 0xAF.toByte() && bytes[4] == 0x27.toByte() && bytes[5] == 0x1C.toByte()
         ) {
+            if (ext == "7z") {
+                return SniffResult("7z", 0.95f, "Valid 7-Zip archive container", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "container")
+            }
             return SniffResult("cb7", 0.95f, "Valid 7-Zip comic container", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
+        }
+
+        // 4b. TAR / CBT POSIX ustar signature at byte 257
+        if (bytes.size >= 263 && bytes[257] == 0x75.toByte() && bytes[258] == 0x73.toByte() &&
+            bytes[259] == 0x74.toByte() && bytes[260] == 0x61.toByte() && bytes[261] == 0x72.toByte()
+        ) {
+            return SniffResult("cbt", 0.95f, "Valid TAR / CBT comic container", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
         }
 
         // 5. CHM: ITSF (0x49, 0x54, 0x53, 0x46)
@@ -332,7 +345,7 @@ object FormatRegistry {
         if (textHead.contains("<FictionBook", ignoreCase = true)) {
             return SniffResult("fb2", 0.98f, "FictionBook2 XML root", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
         }
-        if (textHead.contains("<!DOCTYPE html", ignoreCase = true) || textHead.contains("<html", ignoreCase = true)) {
+        if (ext == "html" || ext == "htm" || ext == "xhtml" || textHead.contains("<!DOCTYPE html", ignoreCase = true) || textHead.contains("<html", ignoreCase = true)) {
             return SniffResult("html", 0.95f, "HTML document structure", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
         }
         if (textHead.contains("<svg", ignoreCase = true) || ext == "svg") {
@@ -352,10 +365,7 @@ object FormatRegistry {
         }
 
         if (!hasNul) {
-            if (ext == "html" || ext == "htm" || ext == "xhtml") {
-                return SniffResult("html", 0.9f, "HTML extension with text content", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
-            }
-            if (textHead.startsWith("#") || textHead.contains("```") || ext == "md" || ext == "markdown") {
+            if (ext == "md" || ext == "markdown") {
                 return SniffResult("md", 0.95f, "Markdown text content", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
             }
             if (ext == "csv") {
@@ -364,10 +374,10 @@ object FormatRegistry {
             if (ext == "tsv") {
                 return SniffResult("tsv", 0.95f, "Tab-separated values spreadsheet", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
             }
-            if (ext == "json" || textHead.startsWith("{") || textHead.startsWith("[")) {
+            if (ext == "json" || (ext.isBlank() && (textHead.startsWith("{") || textHead.startsWith("[")))) {
                 return SniffResult("json", 0.95f, "JSON structured document", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
             }
-            if (ext == "yaml" || ext == "yml" || textHead.startsWith("---")) {
+            if (ext == "yaml" || ext == "yml" || (ext.isBlank() && textHead.startsWith("---"))) {
                 return SniffResult("yaml", 0.95f, "YAML structured document", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
             }
             if (ext == "ics" || textHead.contains("BEGIN:VCALENDAR")) {
@@ -379,9 +389,12 @@ object FormatRegistry {
             if (ext == "log") {
                 return SniffResult("log", 0.95f, "Log file document", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
             }
-            if (ext == "eml" || ext == "mbox" || ext == "mht" || ext == "mhtml" || textHead.contains("MIME-Version:") || textHead.contains("From:")) {
+            if (ext == "eml" || ext == "mbox" || ext == "mht" || ext == "mhtml" || (ext.isBlank() && (textHead.contains("MIME-Version:") || textHead.contains("From:")))) {
                 val emailExt = if (ext.isNotBlank()) ext else "eml"
                 return SniffResult(emailExt, 0.95f, "Email or web archive message ($emailExt)", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
+            }
+            if (ext.isBlank() && (textHead.startsWith("#") || textHead.contains("```"))) {
+                return SniffResult("md", 0.9f, "Markdown text content", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
             }
             if (isSupported(ext)) {
                 return SniffResult(ext, 0.9f, "Text document matched by extension ($ext)", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
@@ -401,7 +414,11 @@ object FormatRegistry {
             )
         }
 
-        val resolvedExt = if (ext == "kf8") "azw3" else ext
+        val resolvedExt = when (ext) {
+            "kf8" -> "azw3"
+            "tar" -> "cbt"
+            else -> ext
+        }
         if (isSupported(resolvedExt)) {
             return SniffResult(resolvedExt, 0.6f, "Matched by supported format extension ($resolvedExt)", quickFp = computeQuickFingerprint(fileSize, bytes, null), kind = "book")
         }
@@ -540,9 +557,27 @@ object FormatRegistry {
         val ext = getExt(fallbackFilename)
         val namesLower = entries.map { it.name.lowercase(Locale.ROOT) }
 
-        // 1. EPUB / KEPUB
+        // 0. OpenDocument (ODT, ODS, ODP) — OASIS archives also contain a "mimetype" entry,
+        // so check content.xml before treating "mimetype" as an EPUB marker.
         val hasContainerXml = namesLower.any { it.replace('\\', '/').contains("meta-inf/container.xml") }
-        val hasMimetypeEpub = entries.any { it.name.trim().equals("mimetype", ignoreCase = true) }
+        val hasContentXml = namesLower.any { it == "content.xml" }
+        val hasMimetypeEntry = entries.any { it.name.trim().equals("mimetype", ignoreCase = true) }
+        val mimetypeText = if (hasMimetypeEntry && supplier != null) readMimetypeContent(supplier) else ""
+
+        if (hasContentXml && !hasContainerXml && !mimetypeText.contains("application/epub+zip")) {
+            if (ext == "ods" || mimetypeText.contains("opendocument.spreadsheet")) {
+                return SniffResult("ods", 0.98f, "ODS spreadsheet package", quickFp = quickFp, kind = "book")
+            }
+            if (ext == "odp" || mimetypeText.contains("opendocument.presentation")) {
+                return SniffResult("odp", 0.98f, "ODP presentation package", quickFp = quickFp, kind = "book")
+            }
+            if (ext == "odt" || mimetypeText.contains("opendocument.text") || hasMimetypeEntry) {
+                return SniffResult("odt", 0.98f, "ODT document package", quickFp = quickFp, kind = "book")
+            }
+        }
+
+        // 1. EPUB / KEPUB
+        val hasMimetypeEpub = mimetypeText.contains("application/epub+zip") || (hasMimetypeEntry && !hasContentXml)
         if (hasMimetypeEpub || hasContainerXml || ext == "epub" || ext == "kepub") {
             val drmInfo = if (hasContainerXml || hasMimetypeEpub) checkEpubDrm(supplier) else Pair(false, null)
             val formatId = if (ext == "kepub" || fallbackFilename?.lowercase(Locale.ROOT)?.contains(".kepub.epub") == true) "kepub" else "epub"
@@ -579,20 +614,6 @@ object FormatRegistry {
         if (hasPptxPresentation && hasContentTypes) {
             val pptxExt = if (ext == "ppsx" || ext == "pptm" || ext == "ppsm" || ext == "potx" || ext == "potm") ext else "pptx"
             return SniffResult(pptxExt, 0.98f, "PowerPoint OpenXML Presentation (.$pptxExt)", quickFp = quickFp, kind = "book")
-        }
-
-        // 3. OpenDocument (ODT, ODS, ODP)
-        val hasContentXml = namesLower.any { it == "content.xml" }
-        if (hasContentXml) {
-            if (ext == "ods" || namesLower.any { it.contains("application/vnd.oasis.opendocument.spreadsheet") }) {
-                return SniffResult("ods", 0.98f, "ODS spreadsheet package", quickFp = quickFp, kind = "book")
-            }
-            if (ext == "odp" || namesLower.any { it.contains("application/vnd.oasis.opendocument.presentation") }) {
-                return SniffResult("odp", 0.98f, "ODP presentation package", quickFp = quickFp, kind = "book")
-            }
-            if (ext == "odt" || namesLower.any { it == "mimetype" }) {
-                return SniffResult("odt", 0.98f, "ODT document package", quickFp = quickFp, kind = "book")
-            }
         }
 
         // 4. XPS / OpenXPS
@@ -727,6 +748,34 @@ object FormatRegistry {
             quickFp = quickFp,
             kind = "blocked"
         )
+    }
+
+    private fun readMimetypeContent(supplier: (() -> InputStream?)?): String {
+        if (supplier == null) return ""
+        return try {
+            supplier()?.use { stream ->
+                ZipInputStream(stream).use { zis ->
+                    var count = 0
+                    while (count < 20) {
+                        val entry = zis.nextEntry ?: break
+                        count++
+                        if (entry.name.trim().equals("mimetype", ignoreCase = true)) {
+                            val buf = ByteArray(128)
+                            var total = 0
+                            while (total < buf.size) {
+                                val n = zis.read(buf, total, buf.size - total)
+                                if (n <= 0) break
+                                total += n
+                            }
+                            return String(buf, 0, total, Charsets.UTF_8).trim().lowercase(Locale.ROOT)
+                        }
+                    }
+                    ""
+                }
+            } ?: ""
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     private fun checkEpubDrm(supplier: (() -> InputStream?)?): Pair<Boolean, String?> {

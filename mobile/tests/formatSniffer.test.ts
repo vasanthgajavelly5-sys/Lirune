@@ -185,3 +185,33 @@ test('detects FBZ FictionBook archive with .fbz extension', () => {
   assert.equal(res.supported, true);
   assert.ok(res.confidence >= 0.95);
 });
+
+test('detects ODP/ODT ZIP packages with OASIS mimetype without misclassifying as EPUB', () => {
+  const mkZipHeader = (entries: string[], snippetExtra = '') => {
+    const encoder = new TextEncoder();
+    const parts: number[] = [];
+    for (const name of entries) {
+      const n = encoder.encode(name);
+      parts.push(
+        0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        n.length & 0xff, (n.length >> 8) & 0xff, 0x00, 0x00,
+        ...n
+      );
+      if (name === 'mimetype' && snippetExtra) parts.push(...encoder.encode(snippetExtra));
+    }
+    return new Uint8Array(parts);
+  };
+
+  const odpRes = FormatDetector.fromMagicBytes(
+    mkZipHeader(['mimetype', 'content.xml'], 'application/vnd.oasis.opendocument.presentation'),
+    'slides.odp'
+  );
+  assert.equal(odpRes.id, 'odp');
+
+  const odtRes = FormatDetector.fromMagicBytes(
+    mkZipHeader(['mimetype', 'content.xml'], 'application/vnd.oasis.opendocument.text'),
+    'doc.odt'
+  );
+  assert.equal(odtRes.id, 'odt');
+});

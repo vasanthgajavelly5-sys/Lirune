@@ -669,6 +669,13 @@ export const nativeStorage = {
     }
   },
 
+  async extractComicArchiveImages(uri: string, cacheKey: string): Promise<string[]> {
+    if (!this.isAvailable() || typeof LiruneStorage.extractComicArchiveImages !== 'function') {
+      throw new Error('Native comic archive extraction is unavailable on this platform.');
+    }
+    return await LiruneStorage.extractComicArchiveImages(uri, cacheKey);
+  },
+
   async createThumbnail(sourcePath: string, targetPath: string, targetWidth = 400): Promise<boolean> {
     if (!this.isAvailable() || typeof LiruneStorage.createThumbnail !== 'function') return false;
     try {

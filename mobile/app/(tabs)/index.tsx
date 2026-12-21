@@ -11,7 +11,7 @@ import {
   Text,
   Image,
   StyleSheet,
-  FlatList,
+  SectionList,
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
@@ -25,7 +25,7 @@ import {
 } from 'react-native';
 import Constants from 'expo-constants';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -61,9 +61,11 @@ import { LibraryGreetingHeader } from '@/components/LibraryGreetingHeader';
 import { LibraryCategoryPills } from '@/components/LibraryCategoryPills';
 import { LiruneHeadingDivider } from '@/components/LiruneHeadingDivider';
 import { LIBRARY_SORT_OPTIONS } from '@/services/library/grouping';
+import { groupBooks } from '../../../shared/libraryGrouping';
 
 export default function LibraryScreen() {
   const router = useRouter();
+  const { openArchiveId } = useLocalSearchParams<{ openArchiveId?: string }>();
   const { colors } = useThemeContext();
 
   const {
@@ -77,7 +79,6 @@ export default function LibraryScreen() {
     sortDirection,
     filter,
     selectedCollectionId,
-    selectedTag,
     groupBySeries,
     loadLibrary,
     importItem,
@@ -92,7 +93,6 @@ export default function LibraryScreen() {
     setSortCriterion,
     setSortDirection,
     setSelectedCollectionId,
-    setSelectedTag,
     setGroupBySeries,
     addBookToCollection,
     removeBookFromCollection,
@@ -125,12 +125,22 @@ export default function LibraryScreen() {
   const [activeArchive, setActiveArchive] = useState<ArchiveContainer | null>(null);
   const [archiveToDelete, setArchiveToDelete] = useState<ArchiveContainer | null>(null);
   const [isInfoModalVisible, setIsInfoModalVisible] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!isLibraryLoaded) {
       loadLibrary();
     }
   }, [isLibraryLoaded, loadLibrary]);
+
+  useEffect(() => {
+    if (!openArchiveId || !isLibraryLoaded) return;
+    const match = archives.find((a) => a.id === openArchiveId);
+    if (match) {
+      setActiveArchive(match);
+      router.setParams({ openArchiveId: undefined });
+    }
+  }, [openArchiveId, isLibraryLoaded, archives, router]);
 
   // Show first-launch welcome guide ONLY if stores have finished loading from SQLite,
   // user has never completed it, and there are no books yet.
@@ -157,11 +167,6 @@ export default function LibraryScreen() {
     // 1. Collection filter
     if (selectedCollectionId !== 'all') {
       result = result.filter((b) => b.collectionIds.includes(selectedCollectionId));
-    }
-
-    // 1b. Tag filter
-    if (selectedTag) {
-      result = result.filter((b) => Array.isArray(b.metadata?.tags) && b.metadata.tags.map(String).includes(selectedTag));
     }
 
     // 2. Status filter — All, Reading, Favorites
@@ -225,7 +230,7 @@ export default function LibraryScreen() {
     });
 
     return result;
-  }, [books, selectedCollectionId, selectedTag, filter, sortCriterion, sortDirection, searchQuery]);
+  }, [books, selectedCollectionId, filter, sortCriterion, sortDirection, searchQuery]);
 
   // Background migration for legacy book covers to ~400px thumbnails
   const migrationTriggeredRef = useRef(false);
@@ -506,44 +511,18 @@ export default function LibraryScreen() {
       () => books.filter((b) => b.isFavorite).length,
       [books]
     );
-    const availableTags = useMemo(() => {
-      const set = new Set<string>();
-      for (const b of books) {
-        if (Array.isArray(b.metadata?.tags)) {
-          for (const raw of b.metadata.tags) {
-            const cleaned = String(raw || '').trim();
-            if (cleaned) set.add(cleaned);
-          }
+    const groupMode = groupBySeries ? 'series' : sortCriterion;
+    const groupedSections = useMemo(() => groupBooks(filteredBooks, groupMode).map((group) => {
+      const collapsed = Boolean(collapsedGroups[`${groupMode}:${group.id}`]);
+      const rowSize = viewMode === 'grid' ? gridColumns : 1;
+      const rows: Book[][] = [];
+      if (!collapsed) {
+        for (let i = 0; i < group.items.length; i += rowSize) {
+          rows.push(group.items.slice(i, i + rowSize));
         }
       }
-      return Array.from(set).sort((a, b) => a.localeCompare(b));
-    }, [books]);
-    const seriesGroups = useMemo(() => {
-      if (!groupBySeries) return [];
-      const groups = new Map<string, Book[]>();
-      const standalone: Book[] = [];
-      for (const b of filteredBooks) {
-        const s = typeof b.metadata?.series === 'string' ? b.metadata.series.trim() : '';
-        if (!s) standalone.push(b);
-        else {
-          const list = groups.get(s) || [];
-          list.push(b);
-          groups.set(s, list);
-        }
-      }
-      const ordered = Array.from(groups.entries())
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([title, items]) => ({
-          title,
-          items: items.slice().sort((a, b) => {
-            const ai = Number(a.metadata?.seriesIndex ?? a.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
-            const bi = Number(b.metadata?.seriesIndex ?? b.metadata?.seriesNumber ?? Number.POSITIVE_INFINITY);
-            return ai - bi || a.title.localeCompare(b.title);
-          }),
-        }));
-      if (standalone.length > 0) ordered.push({ title: 'Standalone', items: standalone });
-      return ordered;
-    }, [groupBySeries, filteredBooks]);
+      return { key: group.id, title: group.title, bookCount: group.items.length, data: rows };
+    }), [filteredBooks, groupMode, collapsedGroups, viewMode, gridColumns]);
 
     // Filter tabs with persisted status and favorite counts.
     const filterChips: { id: FilterType; label: string; count: number }[] = [
@@ -770,64 +749,6 @@ export default function LibraryScreen() {
           </View>
         )}
 
-        {availableTags.length > 0 && (
-          <View style={styles.collectionsRow}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipsScrollContent}
-            >
-              <TouchableOpacity
-                style={[
-                  styles.collectionPill,
-                  {
-                    backgroundColor: !selectedTag ? colors.accentSoft : colors.surfaceElevated,
-                    borderColor: !selectedTag ? colors.accent : colors.borderSubtle,
-                  },
-                ]}
-                onPress={() => setSelectedTag(null)}
-                activeOpacity={0.7}
-              >
-                <Text
-                  style={[
-                    styles.collectionPillText,
-                    { color: !selectedTag ? colors.text : colors.textSecondary, fontWeight: !selectedTag ? '700' : '500' },
-                  ]}
-                >
-                  All Tags
-                </Text>
-              </TouchableOpacity>
-              {availableTags.map((tag) => {
-                const isSelected = selectedTag === tag;
-                return (
-                  <TouchableOpacity
-                    key={tag}
-                    style={[
-                      styles.collectionPill,
-                      {
-                        backgroundColor: isSelected ? colors.accentSoft : colors.surfaceElevated,
-                        borderColor: isSelected ? colors.accent : colors.borderSubtle,
-                      },
-                    ]}
-                    onPress={() => setSelectedTag(isSelected ? null : tag)}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons name="pricetag-outline" size={12} color={isSelected ? colors.accent : colors.textMuted} style={{ marginRight: 4 }} />
-                    <Text
-                      style={[
-                        styles.collectionPillText,
-                        { color: isSelected ? colors.text : colors.textSecondary, fontWeight: isSelected ? '700' : '500' },
-                      ]}
-                    >
-                      {tag}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
-        )}
-
         {continueBooks.length > 0 && (
           <View style={styles.continueSection}>
             <View style={styles.continueHeadingWrap}>
@@ -927,46 +848,10 @@ export default function LibraryScreen() {
               </View>
               <LiruneHeadingDivider color={colors.accent} testID="divider-my-library" />
             </View>
-            {groupBySeries ? (
-              <FlatList
-                data={seriesGroups}
-                key="grouped_series"
-                numColumns={1}
-                keyExtractor={(group) => group.title}
-                contentContainerStyle={styles.listContent}
-                showsVerticalScrollIndicator={false}
-                refreshControl={
-                  <RefreshControl
-                    refreshing={isLoading}
-                    onRefresh={loadLibrary}
-                    tintColor={colors.accent}
-                  />
-                }
-                renderItem={({ item: group }) => (
-                  <View style={styles.seriesGroupContainer}>
-                    <View style={[styles.seriesGroupHeader, { borderBottomColor: colors.borderSubtle }]}>
-                      <Text style={[styles.seriesGroupTitle, { color: colors.text }]}>{group.title}</Text>
-                      <Text style={[styles.seriesGroupCount, { color: colors.textSecondary }]}>
-                        {group.items.length} {group.items.length === 1 ? 'book' : 'books'}
-                      </Text>
-                    </View>
-                    <View style={viewMode === 'grid' ? styles.seriesGridRow : undefined}>
-                      {group.items.map((book) => (
-                        <React.Fragment key={book.id}>
-                          {renderBookItem({ item: book })}
-                        </React.Fragment>
-                      ))}
-                    </View>
-                  </View>
-                )}
-              />
-            ) : (
-            <FlatList
-              data={filteredBooks}
-              key={viewMode === 'grid' ? `grid_${gridColumns}_cols` : `single_col_${viewMode}`}
-              numColumns={gridColumns}
-              keyExtractor={(item) => item.id}
-              columnWrapperStyle={viewMode === 'grid' ? styles.gridRow : undefined}
+            <SectionList
+              sections={groupedSections}
+              key={`${groupMode}_${viewMode}_${gridColumns}`}
+              keyExtractor={(row, index) => `${row[0]?.id ?? 'empty'}_${index}`}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
               initialNumToRender={8}
@@ -980,7 +865,29 @@ export default function LibraryScreen() {
                   tintColor={colors.accent}
                 />
               }
-              renderItem={renderBookItem}
+              renderSectionHeader={({ section }) => (
+                <TouchableOpacity
+                  style={[styles.seriesGroupHeader, { borderBottomColor: colors.borderSubtle }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${section.title}, ${section.bookCount} books`}
+                  accessibilityState={{ expanded: !collapsedGroups[`${groupMode}:${section.key}`] }}
+                  onPress={() => setCollapsedGroups((current) => ({
+                    ...current,
+                    [`${groupMode}:${section.key}`]: !current[`${groupMode}:${section.key}`],
+                  }))}
+                >
+                  <Text style={[styles.seriesGroupTitle, { color: colors.text }]} numberOfLines={1}>{section.title}</Text>
+                  <Text style={[styles.seriesGroupCount, { color: colors.textSecondary }]}>
+                    {section.bookCount} {section.bookCount === 1 ? 'book' : 'books'}
+                  </Text>
+                  <Ionicons name={collapsedGroups[`${groupMode}:${section.key}`] ? 'chevron-down' : 'chevron-up'} size={18} color={colors.textSecondary} />
+                </TouchableOpacity>
+              )}
+              renderItem={({ item: row }) => (
+                <View style={viewMode === 'grid' ? styles.gridRow : undefined}>
+                  {row.map((book) => <React.Fragment key={book.id}>{renderBookItem({ item: book })}</React.Fragment>)}
+                </View>
+              )}
               ListHeaderComponent={
                 filteredArchives.length > 0 ? (
                   <View style={styles.archiveSection}>
@@ -997,7 +904,7 @@ export default function LibraryScreen() {
                         accessibilityLabel={`Open archive folder ${arch.name}, ${arch.supportedBookCount} books inside`}
                       >
                         <View style={[styles.archiveFolderIconWrap, { backgroundColor: colors.accentSoft }]}>
-                          <Ionicons name="folder-open" size={24} color={colors.accent} />
+                          <Ionicons name="archive-outline" size={24} color={colors.accent} />
                         </View>
                         <View style={styles.archiveFolderInfo}>
                           <Text style={[styles.archiveFolderName, { color: colors.text }]} numberOfLines={1}>
@@ -1021,7 +928,6 @@ export default function LibraryScreen() {
                 ) : undefined
               }
             />
-            )}
           </>
         )}
 

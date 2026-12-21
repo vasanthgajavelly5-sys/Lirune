@@ -18,11 +18,17 @@ const ImageAdapter = (() => {
     let height;
     let rgba;
     if (ext === 'tiff' || ext === 'tif') {
+      if (typeof window !== 'undefined' && !window.pako) {
+        await import('../../node_modules/pako/dist/pako_inflate.min.js').catch(() => null);
+      }
       const module = await import('../../node_modules/utif/UTIF.js').catch(() => null);
       const UTIF = (typeof window !== 'undefined' && window.UTIF) || module?.default || module;
-      const ifd = UTIF.decode(bytes.buffer)[0];
+      const tiffBuf = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+        ? bytes.buffer
+        : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      const ifd = UTIF.decode(tiffBuf)[0];
       if (!ifd) throw new Error('This TIFF contains no readable image.');
-      UTIF.decodeImage(bytes.buffer, ifd);
+      UTIF.decodeImage(tiffBuf, ifd);
       width = ifd.width;
       height = ifd.height;
       rgba = UTIF.toRGBA8(ifd);

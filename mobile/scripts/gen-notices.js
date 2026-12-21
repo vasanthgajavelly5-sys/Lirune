@@ -19,6 +19,7 @@ const LICENSE_TEXTS = [
   { id: 'pdf-lib', title: 'PDF-Lib (v1.17.1)', license: 'MIT', text: readText('licenses/MIT-pdf-lib.txt') },
   { id: 'pdfjs-cmaps', title: 'PDF.js / Adobe CMaps', license: 'BSD-3-Clause', text: readText('licenses/BSD-3-Clause-pdfjs-cmaps.txt') },
   { id: 'libarchive-wasm', title: 'libarchive-wasm (v1.2.0)', license: 'MIT', text: readText('licenses/MIT-libarchive-wasm.txt') },
+  { id: 'utif', title: 'UTIF.js (v3.1.0)', license: 'MIT', text: readText('licenses/MIT-utif.txt') },
   { id: 'xlsb-parser', title: 'xlsb-parser (v1.0.0-rc.2)', license: 'MIT', text: readText('licenses/MIT-xlsb-parser.txt') },
 ];
 
@@ -29,6 +30,8 @@ const MOBILE_COMPONENTS = [
   { name: 'PDF-Lib (pdf-lib)', version: '1.17.1', license: 'MIT', scope: 'Local PDF signature embedding' },
   { name: 'libarchive-wasm', version: '1.2.0', license: 'MIT', scope: 'Optional archive decompression module' },
   { name: 'xlsb-parser', version: '1.0.0-rc.2', license: 'MIT', scope: 'Excel XLSB binary workbook reader' },
+  { name: 'UTIF.js', version: '3.1.0', license: 'MIT', scope: 'Multi-page TIFF image decoder (Android ImageReaderView)' },
+  { name: 'Apache Commons Compress & XZ for Java', version: '1.28.0 / 1.12', license: 'Apache-2.0 / Public Domain (0BSD)', scope: 'Android native 7Z and CB7 streaming archive support' },
   { name: 'React & React Native', version: '19.3.0 / 0.88.1', license: 'MIT', scope: 'Android & iOS UI runtime & Hermes engine' },
   { name: 'Expo SDK & @expo/vector-icons', version: '~58.1.1 / 15.1.1', license: 'MIT', scope: 'Storage, SQLite, Speech, Splash, Font, Document Picker' },
   { name: 'React Native WebView / Reanimated / Gesture Handler / Screens / Safe Area / Worklets / Zustand', version: '14.0.1 / 4.7.1 / 3.3.0 / 4.30.1 / 5.11.1 / 0.13.0 / 5.1.0', license: 'MIT', scope: 'Mobile rendering & navigation' },

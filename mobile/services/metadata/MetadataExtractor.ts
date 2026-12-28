@@ -130,32 +130,42 @@ function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function readComicInfoTag(xml: string, tag: string): string | undefined {
-  const match = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}\\s*>`, 'i').exec(xml);
-  if (!match) return undefined;
-  const value = match[1].replace(/<[^>]+>/g, '').replace(/&#x([\da-f]+);/gi, (_entity, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_entity, decimal: string) => String.fromCodePoint(parseInt(decimal, 10)))
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
-  return value || undefined;
+function stripTagsSafely(input: string): string {
+  let text = String(input || '');
+  let prev: string;
+  do {
+    prev = text;
+    text = text
+      .replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, ' ')
+      .replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ');
+  } while (text !== prev);
+  return text.replace(/[<>]/g, ' ');
 }
 
 function decodeXmlBasic(str: string): string {
-  return String(str || '')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;|&#39;/g, "'");
+  const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" };
+  return String(str || '').replace(/&(amp|lt|gt|quot|apos|#39|#x([0-9a-fA-F]+)|#(\d+));/g, (entity, key: string, hex?: string, dec?: string) => {
+    if (key in named) return named[key];
+    const cp = hex ? parseInt(hex, 16) : parseInt(dec || '', 10);
+    return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : entity;
+  });
+}
+
+function readComicInfoTag(xml: string, tag: string): string | undefined {
+  const match = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}\\s*>`, 'i').exec(xml);
+  if (!match) return undefined;
+  const value = decodeXmlBasic(stripTagsSafely(match[1])).trim();
+  return value || undefined;
 }
 
 function stripMarkupLines(html: string): string[] {
   const text = decodeXmlBasic(
-    String(html || '')
-      .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
-      .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
-      .replace(/<\/(p|div|h[1-6]|li|tr|br|section)\s*>/gi, '\n')
-      .replace(/<br\b[^>]*\/?>/gi, '\n')
-      .replace(/<[^>]+>/g, ' ')
+    stripTagsSafely(
+      String(html || '')
+        .replace(/<\/(p|div|h[1-6]|li|tr|br|section)\s*>/gi, '\n')
+        .replace(/<br\b[^>]*\/?>/gi, '\n')
+    )
   );
   return text.split(/\r?\n/).map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
@@ -522,13 +532,7 @@ export class MetadataExtractor {
       const annotMatch = xml.match(/<annotation[^>]*>([\s\S]*?)<\/annotation>/i);
       let description: string | undefined;
       if (annotMatch) {
-        let desc = annotMatch[1];
-        let prevDesc = '';
-        while (desc !== prevDesc) {
-          prevDesc = desc;
-          desc = desc.replace(/<[^>]+>/g, '');
-        }
-        description = desc.trim();
+        description = stripTagsSafely(annotMatch[1]).trim();
       }
 
       // Cover image binary
@@ -850,7 +854,7 @@ export class MetadataExtractor {
             lines.push(`Sheet: ${decodeXmlBasic(tables[0][1])}`);
             for (const rm of [...tables[0][2].matchAll(/<table:table-row\b[^>]*>([\s\S]*?)<\/table:table-row>/gi)].slice(0, 7)) {
               const cells = [...rm[1].matchAll(/<text:p\b[^>]*>([\s\S]*?)<\/text:p>/gi)]
-                .map((m) => decodeXmlBasic(m[1].replace(/<[^>]+>/g, '')).trim())
+                .map((m) => decodeXmlBasic(stripTagsSafely(m[1])).trim())
                 .filter(Boolean)
                 .slice(0, 4);
               if (cells.length) lines.push(cells.join(' · '));

@@ -582,8 +582,10 @@ function withExifInterfaceSupport(config) {
     'android',
     (cfg) => {
       const proguardPath = path.join(cfg.modRequest.platformProjectRoot, 'app', 'proguard-rules.pro');
-      if (fs.existsSync(proguardPath)) {
-        let current = fs.readFileSync(proguardPath, 'utf8');
+      let fd = null;
+      try {
+        fd = fs.openSync(proguardPath, 'r+');
+        const current = fs.readFileSync(fd, 'utf8');
         const rules = [
           '-keep class androidx.exifinterface.media.ExifInterface { *; }',
           '-keep class org.apache.commons.compress.archivers.sevenz.** { *; }',
@@ -593,9 +595,14 @@ function withExifInterfaceSupport(config) {
         ];
         const missing = rules.filter((r) => !current.includes(r));
         if (missing.length > 0) {
-          current = `${current.trimEnd()}\n\n${missing.join('\n')}\n`;
-          fs.writeFileSync(proguardPath, current, 'utf8');
+          const updated = `${current.trimEnd()}\n\n${missing.join('\n')}\n`;
+          fs.ftruncateSync(fd, 0);
+          fs.writeSync(fd, updated, 0, 'utf8');
         }
+      } catch (err) {
+        if (err && err.code !== 'ENOENT') throw err;
+      } finally {
+        if (fd !== null) fs.closeSync(fd);
       }
       return cfg;
     },

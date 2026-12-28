@@ -35,7 +35,9 @@ function hasTraversalSegment(rawPath) {
 function normalizeArchiveEntryPath(rawPath) {
   if (hasTraversalSegment(rawPath)) return null;
   const slashNorm = rawPath.replace(/\\/g, '/').trim();
-  const parts = slashNorm.replace(/\/+$/, '').split('/');
+  let end = slashNorm.length;
+  while (end > 0 && slashNorm.charCodeAt(end - 1) === 47) end--;
+  const parts = slashNorm.slice(0, end).split('/');
   if (parts.some(seg => seg === '..' || seg === '.')) {
     return null;
   }

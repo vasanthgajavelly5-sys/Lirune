@@ -36,20 +36,12 @@
   }
 
   function decodeXmlEntities(str) {
-    return String(str || '')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&apos;/g, "'")
-      .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
-        const cp = parseInt(hex, 16);
-        return Number.isFinite(cp) ? String.fromCodePoint(cp) : _;
-      })
-      .replace(/&#(\d+);/g, (_, dec) => {
-        const cp = parseInt(dec, 10);
-        return Number.isFinite(cp) ? String.fromCodePoint(cp) : _;
-      });
+    const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" };
+    return String(str || '').replace(/&(amp|lt|gt|quot|apos|#39|#x([0-9a-fA-F]+)|#(\d+));/g, (entity, key, hex, dec) => {
+      if (key in named) return named[key];
+      const cp = hex ? parseInt(hex, 16) : parseInt(dec, 10);
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : entity;
+    });
   }
 
   function getAttr(tagOpen, attrName) {

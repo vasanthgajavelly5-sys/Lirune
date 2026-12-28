@@ -87,3 +87,9 @@ test('Standalone image viewer CSS centers image inside viewport with safe overfl
   const imgBlock = readerCss.slice(readerCss.indexOf('.image-viewport img {'));
   assert.ok(imgBlock.includes('margin: auto') && imgBlock.includes('object-fit: contain'), 'Standalone image must center safely via margin: auto and object-fit: contain');
 });
+
+test('CoverPreview strips tags safely and decodes XML entities in a single pass without double-unescaping', async () => {
+  const html = Buffer.from('<script >ignored</script ><p>&amp;lt;b&amp;gt;Safe Title&amp;lt;/b&amp;gt;</p>', 'utf8');
+  const snippet = await CoverPreview.extractPreviewSnippet(html, 'html', { originalName: 'note.html' });
+  assert.equal(snippet.lines[0], '&lt;b&gt;Safe Title&lt;/b&gt;');
+});

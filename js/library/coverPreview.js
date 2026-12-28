@@ -32,26 +32,32 @@ const CoverPreview = (() => {
     if (typeof Utils !== 'undefined' && typeof Utils.decodeXmlEntities === 'function') {
       return Utils.decodeXmlEntities(str);
     }
-    return String(str)
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&apos;|&#39;/g, "'");
+    const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" };
+    return String(str).replace(/&(amp|lt|gt|quot|apos|#39|#x([0-9a-fA-F]+)|#(\d+));/g, (entity, key, hex, dec) => {
+      if (key in named) return named[key];
+      const cp = hex ? parseInt(hex, 16) : parseInt(dec, 10);
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : entity;
+    });
+  }
+
+  function stripTagsSafely(input) {
+    let text = String(input || '');
+    let prev;
+    do {
+      prev = text;
+      text = text
+        .replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, ' ')
+        .replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ');
+    } while (text !== prev);
+    return text.replace(/[<>]/g, ' ');
   }
 
   function stripHtmlToLines(html) {
     let text = String(html || '')
-      .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
-      .replace(/<script\b[\s\S]*?<\/script>/gi, ' ');
-    text = text
       .replace(/<\/(p|div|h[1-6]|li|tr|blockquote|section|article|br)\s*>/gi, '\n')
       .replace(/<br\b[^>]*\/?>/gi, '\n');
-    if (typeof Utils !== 'undefined' && typeof Utils.stripTagsToText === 'function') {
-      text = Utils.stripTagsToText(text);
-    } else {
-      text = text.replace(/<[^>]+>/g, ' ');
-    }
+    text = stripTagsSafely(text);
     return decodeXml(text)
       .split(/\r?\n/)
       .map(line => line.replace(/\s+/g, ' ').trim())
@@ -442,7 +448,7 @@ const CoverPreview = (() => {
             for (const rm of tables[0][2].matchAll(/<table:table-row\b[^>]*>([\s\S]*?)<\/table:table-row>/gi)) {
               const row = [];
               for (const cm of rm[1].matchAll(/<table:table-cell\b[^>]*>([\s\S]*?)<\/table:table-cell>/gi)) {
-                const cellTxt = [...cm[1].matchAll(/<text:p\b[^>]*>([\s\S]*?)<\/text:p>/gi)].map(p => decodeXml(p[1].replace(/<[^>]+>/g, ''))).join(' ').trim();
+                const cellTxt = [...cm[1].matchAll(/<text:p\b[^>]*>([\s\S]*?)<\/text:p>/gi)].map(p => decodeXml(stripTagsSafely(p[1]))).join(' ').trim();
                 row.push(cellTxt);
                 if (row.length >= 4) break;
               }
@@ -488,7 +494,7 @@ const CoverPreview = (() => {
             snippet.extracted.chapterCount = pages.length;
             snippet.subtitle = `Slide 1 of ${pages.length}`;
             snippet.lines = [...pages[0][1].matchAll(/<text:p\b[^>]*>([\s\S]*?)<\/text:p>/gi)]
-              .map(p => decodeXml(p[1].replace(/<[^>]+>/g, '')).trim())
+              .map(p => decodeXml(stripTagsSafely(p[1])).trim())
               .filter(Boolean)
               .slice(0, 12);
           }
@@ -515,7 +521,7 @@ const CoverPreview = (() => {
         if (content) {
           const xml = await content.async('text');
           snippet.lines = [...xml.matchAll(/<text:(?:h|p)\b[^>]*>([\s\S]*?)<\/text:(?:h|p)>/gi)]
-            .map(p => decodeXml(p[1].replace(/<[^>]+>/g, '')).trim())
+            .map(p => decodeXml(stripTagsSafely(p[1])).trim())
             .filter(Boolean)
             .slice(0, 15);
         }

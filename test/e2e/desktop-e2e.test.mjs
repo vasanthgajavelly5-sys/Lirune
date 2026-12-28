@@ -547,10 +547,11 @@ try {
   const vaZip = new JSZip();
   vaZip.file('fiction/archive-novel.txt', 'Virtual archive story chapter 1. '.repeat(60));
   vaZip.file('fiction/archive-other.txt', 'Sibling book that must not become a permanent Library book.');
-  const vaZipPath = path.join(os.tmpdir(), `lirune-e2e-va-${Date.now()}.zip`);
-  fs.writeFileSync(vaZipPath, await vaZip.generateAsync({ type: 'nodebuffer' }));
+  const vaZipBuf = await vaZip.generateAsync({ type: 'nodebuffer' });
+  const vaZipPath = path.join(tmpUserData, 'e2e-unauthorized.zip');
+  fs.writeFileSync(vaZipPath, vaZipBuf);
 
-  const vaZipBytes = Array.from(fs.readFileSync(vaZipPath));
+  const vaZipBytes = Array.from(vaZipBuf);
 
   const vaRes = await cdp.eval(`
     const hasOldDirect = Boolean(document.getElementById('direct-open-file-btn'));

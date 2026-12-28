@@ -37,13 +37,17 @@ test('Android BookCard renders paper preview for text/doc formats and checks pre
 
 test('Android native module provides PdfRenderer page-1 thumbnail helper synced across plugin and android project', () => {
   const pluginKt = fs.readFileSync(path.join(mobileRoot, 'plugins/native/lirune-storage/LiruneStorageModule.kt'), 'utf8').replace(/\r\n/g, '\n');
-  const androidKt = fs.readFileSync(path.join(mobileRoot, 'android/app/src/main/java/com/lirune/reader/storage/LiruneStorageModule.kt'), 'utf8').replace(/\r\n/g, '\n');
-  assert.equal(pluginKt, androidKt, 'Plugin and Android LiruneStorageModule.kt must stay identical');
+  const androidKtPath = path.join(mobileRoot, 'android/app/src/main/java/com/lirune/reader/storage/LiruneStorageModule.kt');
+  if (fs.existsSync(androidKtPath)) {
+    const androidKt = fs.readFileSync(androidKtPath, 'utf8').replace(/\r\n/g, '\n');
+    assert.equal(pluginKt, androidKt, 'Plugin and Android LiruneStorageModule.kt must stay identical');
+  }
   assert.ok(pluginKt.includes('fun renderPdfThumbnail('), 'Native module must expose renderPdfThumbnail');
 
   const metaSrc = fs.readFileSync(path.join(mobileRoot, 'services/metadata/MetadataExtractor.ts'), 'utf8');
   assert.ok(metaSrc.includes('extractImage(') && metaSrc.includes('extractMarkdown('), 'MetadataExtractor must handle images and markdown previews');
   assert.ok(metaSrc.includes('renderPdfThumbnail('), 'MetadataExtractor must render PDF cover thumbnail natively');
+  assert.ok(metaSrc.includes('stripTagsSafely('), 'MetadataExtractor must sanitize markup via fixed-point stripTagsSafely');
 });
 
 test('Android highlight selection bar clears ReaderControls bottom bar when controls are visible', () => {

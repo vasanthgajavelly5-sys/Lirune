@@ -1534,7 +1534,13 @@ registerHandle('dialog:open-archive', async (event) => {
     return { canceled: true, file: null };
   }
   const resolved = path.resolve(result.filePaths[0]);
-  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+  let resolvedStat;
+  try {
+    resolvedStat = fs.statSync(resolved);
+  } catch {
+    return { canceled: true, file: null };
+  }
+  if (!resolvedStat.isFile()) {
     return { canceled: true, file: null };
   }
   authorizeBookPath(resolved, { session: true });
@@ -1543,7 +1549,7 @@ registerHandle('dialog:open-archive', async (event) => {
     file: {
       name: path.basename(resolved),
       path: resolved,
-      size: fs.statSync(resolved).size,
+      size: resolvedStat.size,
       isArchive: true
     }
   };
@@ -1554,11 +1560,27 @@ async function inspectManagedArchiveFile(managedPath, ext) {
     const parsed = ArchiveIndex.parseZipCentralDirectory(managedPath, SUPPORTED_EXTENSIONS);
     return parsed;
   }
-  const stat = fs.statSync(managedPath);
-  if (stat.size > MAX_BOOK_FILE_SIZE) {
-    throw new Error(`Archive exceeds maximum supported size (${MAX_BOOK_FILE_SIZE / 1024 / 1024}MB)`);
+  // Open once and validate size via fstatSync on the handle to avoid path-based TOCTOU races.
+  const fd = fs.openSync(managedPath, 'r');
+  let buf;
+  try {
+    const stat = fs.fstatSync(fd);
+    if (stat.size > MAX_BOOK_FILE_SIZE) {
+      throw new Error(`Archive exceeds maximum supported size (${MAX_BOOK_FILE_SIZE / 1024 / 1024}MB)`);
+    }
+    buf = Buffer.allocUnsafe(stat.size);
+    let offset = 0;
+    while (offset < stat.size) {
+      const read = fs.readSync(fd, buf, offset, stat.size - offset, offset);
+      if (read === 0) break;
+      offset += read;
+    }
+    if (offset !== stat.size) {
+      buf = buf.subarray(0, offset);
+    }
+  } finally {
+    fs.closeSync(fd);
   }
-  const buf = fs.readFileSync(managedPath);
   const { ArchiveReader, libarchiveWasm } = require('libarchive-wasm');
   const mod = await libarchiveWasm();
   const i8 = new Int8Array(buf.buffer, buf.byteOffset, buf.byteLength);

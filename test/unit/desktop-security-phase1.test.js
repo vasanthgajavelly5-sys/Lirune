@@ -164,7 +164,7 @@ test('1.1: Dialog-authorized paths succeed across archive:inspect, archive:extra
 test('1.2: Failed fs:read-book does not consume authorization so retry succeeds', () => {
   mainModule._clearAuthorizedPaths();
   const retryBook = path.join(tempRoot, 'retry-later.txt');
-  if (fs.existsSync(retryBook)) fs.unlinkSync(retryBook);
+  fs.rmSync(retryBook, { force: true });
 
   mainModule.authorizeBookPath(retryBook);
   assert.throws(

@@ -12,12 +12,12 @@ import {
   TouchableOpacity,
   Modal,
   FlatList,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 interface ThumbnailsSheetProps {
   visible: boolean;
@@ -45,8 +45,10 @@ export function ThumbnailsSheet({
   // Measured per render: the sheet is opened from the reader, often after a
   // rotation, and a module-level width would size the thumbnails for the
   // orientation the app started in.
-  const { width: windowWidth } = useWindowDimensions();
-  const itemWidth = (windowWidth - 48) / 3;
+  const layout = useResponsiveLayout();
+  const cols = layout.thumbnailColumns;
+  const availableGridWidth = Math.min(layout.width, layout.pageMaxWidth ?? layout.width);
+  const itemWidth = Math.max(88, Math.floor((availableGridWidth - 16 * (cols + 1)) / cols));
 
   if (!visible) return null;
 
@@ -88,12 +90,13 @@ export function ThumbnailsSheet({
         <FlatList
           data={pages}
           keyExtractor={(p) => `page-${p}`}
-          numColumns={3}
-          contentContainerStyle={styles.gridContent}
+          key={`thumb-cols-${cols}`}
+          numColumns={cols}
+          contentContainerStyle={[styles.gridContent, layout.pageContainerStyle]}
           initialScrollIndex={Math.max(0, Math.min(currentPage - 1, totalPages - 1))}
           getItemLayout={(_, index) => ({
             length: itemWidth * 1.45 + 16,
-            offset: (itemWidth * 1.45 + 16) * Math.floor(index / 3),
+            offset: (itemWidth * 1.45 + 16) * Math.floor(index / cols),
             index,
           })}
           renderItem={({ item: pageNum }) => {

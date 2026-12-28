@@ -85,6 +85,8 @@ export function DictionaryModal({
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Close dictionary"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
               <Ionicons name="close" size={20} color={palette.muted} />

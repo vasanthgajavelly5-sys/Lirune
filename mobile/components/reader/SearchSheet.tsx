@@ -13,12 +13,15 @@ import {
   FlatList,
   Modal,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { SearchResult } from '@/models/Book';
 import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 interface SearchSheetProps {
   visible: boolean;
@@ -40,6 +43,7 @@ export function SearchSheet({
   themeName,
 }: SearchSheetProps) {
   const { colors } = useThemeContext();
+  const layout = useResponsiveLayout();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
 
@@ -70,10 +74,14 @@ export function SearchSheet({
       statusBarTranslucent={true}
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <View
           style={[
             styles.sheetContainer,
+            layout.sheetContainerStyle,
             {
               backgroundColor: sheetBg,
               borderTopColor: borderColor,
@@ -138,6 +146,7 @@ export function SearchSheet({
             <FlatList
               data={results}
               keyExtractor={(_item, idx) => `search_res_${idx}`}
+              keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.resultsList}
               renderItem={({ item }) => (
                 <TouchableOpacity
@@ -170,7 +179,7 @@ export function SearchSheet({
             </View>
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

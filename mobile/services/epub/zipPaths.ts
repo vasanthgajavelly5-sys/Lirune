@@ -61,6 +61,17 @@ export function resolveZipHref(baseDir: string, href: string): { path: string; f
   };
 }
 
+/** Resolve an in-book link against the document containing it. */
+export function resolveDocumentHref(documentPath: string, href: string): { path: string; fragment?: string } {
+  const hash = href.indexOf('#');
+  const path = (hash < 0 ? href : href.slice(0, hash)).split('?')[0];
+  const fragment = hash < 0 ? '' : href.slice(hash + 1);
+  return {
+    path: path ? resolveZipPath(archiveDirname(documentPath), path) : normalizeEntryPath(documentPath),
+    fragment: fragment ? safeDecode(fragment) : undefined,
+  };
+}
+
 /**
  * Canonical form of a ZIP entry name, used as the archive lookup key.
  *

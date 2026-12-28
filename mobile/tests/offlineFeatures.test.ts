@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DictionaryService } from '../services/dictionary/DictionaryService.ts';
+import { buildReaderDocument } from '../services/epub/readerDocument.ts';
+import { computeReaderLayout } from '../services/reader/readerLayout.ts';
+import { buildHighlightPainterScript } from '../services/reader/selectionBridge.ts';
 
 test('Offline Dictionary: 20,000-word Lexicon and Lookup Verification', () => {
   // Test common words
@@ -82,4 +85,64 @@ test('User Dictionary Packs: imports JSON and StarDict archives and prioritizes 
 
   await DictionaryService.removeUserDictionary(importedJson.id, mockRepo);
   await DictionaryService.removeUserDictionary(importedStar.id, mockRepo);
+});
+
+test('Paginated EPUB enables word selection for DictionaryModal and DictionaryService preserves punctuation fallback', () => {
+  const layout = computeReaderLayout({
+    containerWidth: 360,
+    containerHeight: 640,
+    insets: { top: 24, bottom: 24, left: 0, right: 0 },
+    fontSize: 18,
+    userMargin: 16,
+    pageGap: 24,
+    fontScale: 1,
+  });
+  const html = buildReaderDocument({
+    mode: 'paginated',
+    bookCss: '',
+    body: '<p>The market was large.</p>',
+    palette: { bg: '#FDFCF8', text: '#1A1410', muted: '#6B6055', link: '#245A8D' },
+    fontFamily: 'serif',
+    fontSize: 18,
+    lineHeight: 1.6,
+    alignment: 'left',
+    paragraphSpacing: 1,
+    layout,
+    twoColumn: false,
+    startAtEnd: false,
+    initialScrollY: 0,
+  });
+  assert.ok(!html.includes('user-select: none'), 'Paginated EPUB must allow text selection');
+  assert.ok(html.includes('user-select: text'), 'Paginated EPUB must explicitly allow text selection');
+  assert.ok(html.includes('__liruneSelectionWatcher'), 'Paginated EPUB must inject selection watcher');
+
+  const punctuated = DictionaryService.lookup('market.');
+  assert.equal(punctuated.word, 'market');
+
+  const symbolFallback = DictionaryService.lookup('...');
+  assert.equal(symbolFallback.word, '...');
+  assert.equal(symbolFallback.partOfSpeech, 'not found offline');
+});
+
+test('Highlight painter splits segments safely for adjacent/multi-line marks and BrightnessEdgeOverlay clears 20dp text margin', async () => {
+  const fs = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const overlayPath = fileURLToPath(new URL('../components/reader/BrightnessEdgeOverlay.tsx', import.meta.url).href);
+  const overlaySrc = fs.readFileSync(overlayPath, 'utf8');
+  assert.match(overlaySrc, /const EDGE_ZONE_DP = 18;/, 'Edge brightness zone must stay within 20dp margin gutter');
+
+  const script = buildHighlightPainterScript(
+    [
+      { id: 'h1', cfiRange: 'text:v1:body:0:4', color: '#FFEB3B' },
+      { id: 'h2', cfiRange: 'text:v1:9:5:12', color: '#4ECDC4' },
+      { id: 'bad', cfiRange: 'text:v1:9:10:5', color: '#FFEB3B' },
+      { id: 'xss', cfiRange: 'text:v1:9:0:4', color: 'javascript:alert(1)' },
+    ],
+    9
+  );
+  assert.ok(script.includes('"id":"h1","chapter":9,"start":0,"end":4'), 'Resolves body chapter to active chapter');
+  assert.ok(script.includes('"id":"h2","chapter":9,"start":5,"end":12'), 'Keeps explicit chapter highlight');
+  assert.ok(!script.includes('"bad"') && !script.includes('"xss"'), 'Rejects invalid offsets and non-hex colors');
+  assert.ok(script.includes('splitText'), 'Uses per-slice splitText wrapping');
+  assert.ok(script.includes("mark.style.color = '#1A1A1A'"), 'Ensures dark text contrast on pastel swatches');
 });

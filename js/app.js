@@ -153,6 +153,10 @@ const App = (() => {
 
   async function openDirectReader(book) {
     if (!book) return;
+    if (typeof ReadAloud !== 'undefined') ReadAloud.stop();
+    if (typeof ReaderSettings !== 'undefined') {
+      await ReaderSettings.unloadBookSettings?.();
+    }
     currentDirectBook = book;
     currentBookId = book.id || `direct_${Date.now()}`;
     activeView = 'reader';
@@ -169,7 +173,7 @@ const App = (() => {
 
     const success = await Reader.open(book);
     if (!success) {
-      openLibrary();
+      await openLibrary();
       return;
     }
     if (!book.isDirectOpen && !book.isArchiveEntry && book.id) {
@@ -180,6 +184,7 @@ const App = (() => {
 
   async function openReader(bookId, overrideRecord = null) {
     currentDirectBook = null;
+    if (typeof ReadAloud !== 'undefined') ReadAloud.stop();
     const book = overrideRecord || await NoveraDB.getBook(bookId);
     if (!book) {
       Utils.toast('Could not find book in storage', 'error');
@@ -209,7 +214,7 @@ const App = (() => {
 
     const success = await Reader.open(book);
     if (!success) {
-      openLibrary();
+      await openLibrary();
       return;
     }
     if (!book.isDirectOpen && !book.isArchiveEntry && book.id) {
@@ -380,6 +385,7 @@ const App = (() => {
       button.addEventListener('click', () => {
         Reader.renderNavigation();
         toggleDrawer(tocPanel);
+        if (tocPanel?.classList.contains('open')) Reader.refreshNavigationPanel();
       });
     });
     if (closeTocBtn) {
@@ -935,8 +941,10 @@ const App = (() => {
 
     if (e.key.toLowerCase() === 't') {
       e.preventDefault();
+      const tocPanel = document.getElementById('toc-panel');
       Reader.renderNavigation();
-      toggleDrawer(document.getElementById('toc-panel'));
+      toggleDrawer(tocPanel);
+      if (tocPanel?.classList.contains('open')) Reader.refreshNavigationPanel();
     } else if (e.key.toLowerCase() === 's') {
       e.preventDefault();
       SettingsUI.refresh();

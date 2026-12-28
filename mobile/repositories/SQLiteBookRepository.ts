@@ -311,14 +311,49 @@ export class SQLiteBookRepository implements BookRepository {
         ? JSON.stringify(metaObj.metadataOverrides)
         : '{}';
 
+      const validCollectionIds: string[] = [];
+      for (const collId of book.collectionIds || []) {
+        if (typeof collId === 'string' && collId.trim() && !validCollectionIds.includes(collId)) {
+          validCollectionIds.push(collId);
+        }
+      }
+
+      // ON CONFLICT upsert keeps child FK rows (bookmarks, highlights, notes) intact instead of DELETE+INSERT.
       await db.runAsync(
-        `INSERT OR REPLACE INTO books (
+        `INSERT INTO books (
           id, title, author, description, format, uri, filePath, fileSize,
           coverUrl, thumbnailUrl, coverColor, progress, currentCfi, currentChapter,
           chapterCount, isFavorite, collectionIds, dateAdded, lastReadDate,
           availability, metadata, series, seriesIndex, tagsJson, finishedAt,
           isMetadataEdited, metadataOverrides
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          title = excluded.title,
+          author = excluded.author,
+          description = excluded.description,
+          format = excluded.format,
+          uri = excluded.uri,
+          filePath = excluded.filePath,
+          fileSize = excluded.fileSize,
+          coverUrl = excluded.coverUrl,
+          thumbnailUrl = excluded.thumbnailUrl,
+          coverColor = excluded.coverColor,
+          progress = excluded.progress,
+          currentCfi = excluded.currentCfi,
+          currentChapter = excluded.currentChapter,
+          chapterCount = excluded.chapterCount,
+          isFavorite = excluded.isFavorite,
+          collectionIds = excluded.collectionIds,
+          dateAdded = excluded.dateAdded,
+          lastReadDate = excluded.lastReadDate,
+          availability = excluded.availability,
+          metadata = excluded.metadata,
+          series = excluded.series,
+          seriesIndex = excluded.seriesIndex,
+          tagsJson = excluded.tagsJson,
+          finishedAt = excluded.finishedAt,
+          isMetadataEdited = excluded.isMetadataEdited,
+          metadataOverrides = excluded.metadataOverrides`,
         [
           book.id,
           book.title,
@@ -336,7 +371,7 @@ export class SQLiteBookRepository implements BookRepository {
           book.currentChapter || null,
           book.chapterCount || 0,
           book.isFavorite ? 1 : 0,
-          JSON.stringify(book.collectionIds || []),
+          JSON.stringify(validCollectionIds),
           book.dateAdded,
           book.lastReadDate || null,
           book.availability || 'available',
@@ -350,11 +385,11 @@ export class SQLiteBookRepository implements BookRepository {
         ]
       );
 
-      // Sync book_collections join table
+      // Sync book_collections join table against existing collections so stale IDs cannot raise FK errors.
       await db.runAsync('DELETE FROM book_collections WHERE bookId = ?', [book.id]);
-      for (const collId of book.collectionIds || []) {
+      for (const collId of validCollectionIds) {
         await db.runAsync(
-          'INSERT OR IGNORE INTO book_collections (bookId, collectionId) VALUES (?, ?)',
+          'INSERT OR IGNORE INTO book_collections (bookId, collectionId) SELECT ?, id FROM collections WHERE id = ?',
           [book.id, collId]
         );
       }
@@ -581,6 +616,23 @@ export class SQLiteBookRepository implements BookRepository {
     try {
       await db.runAsync('DELETE FROM collections WHERE id = ?', [id]);
       await db.runAsync('DELETE FROM book_collections WHERE collectionId = ?', [id]);
+      const affected = await db.getAllAsync<{ id: string; collectionIds: string | null }>(
+        'SELECT id, collectionIds FROM books WHERE collectionIds LIKE ?',
+        [`%"${id}"%`]
+      );
+      for (const row of affected) {
+        try {
+          const parsed = JSON.parse(row.collectionIds || '[]');
+          if (Array.isArray(parsed) && parsed.includes(id)) {
+            await db.runAsync(
+              'UPDATE books SET collectionIds = ? WHERE id = ?',
+              [JSON.stringify(parsed.filter((cid) => cid !== id)), row.id]
+            );
+          }
+        } catch {
+          // ignore malformed collectionIds JSON
+        }
+      }
     } catch (err) {
       logger.error(TAG, `Error removing collection ${id}`, err);
       throw err;

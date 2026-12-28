@@ -37,6 +37,20 @@ export function redactSensitive(input: string): string {
     .replace(URL_QUERY_PATTERN, '[REDACTED_URL]');
 }
 
+const TECHNICAL_ERROR_PATTERN = /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|SQLITE_[A-Z_]+|Error code \d+|ENOENT|EACCES|EPERM|null is not|undefined is not|Cannot read prop|JSON Parse|Unexpected token)\b|\[REDACTED_|\bat\s+\S+:\d+/i;
+
+/**
+ * Strips raw stack/engine internals so error alerts show calm, readable guidance.
+ */
+export function toUserErrorMessage(error: unknown, fallback: string): string {
+  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  const cleaned = redactSensitive(raw).replace(/\s+/g, ' ').trim();
+  if (!cleaned || cleaned.length > 180 || TECHNICAL_ERROR_PATTERN.test(cleaned)) {
+    return fallback;
+  }
+  return cleaned;
+}
+
 function pushToBuffer(line: string) {
   LOG_BUFFER.push(line);
   if (LOG_BUFFER.length > MAX_LOG_BUFFER) {

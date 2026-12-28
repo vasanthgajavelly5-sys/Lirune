@@ -134,3 +134,20 @@ test('TOC Bug 5: Scroll mode TOC navigation bypasses paginated resets to avoid b
     'goTo must call rendition.display directly in scrolled mode'
   );
 });
+
+test('EPUB saved-progress alignment aborts cleanly when user already navigated', () => {
+  const epubAdapterJs = fs.readFileSync(path.resolve(__dirname, '../js/reader/epubAdapter.js'), 'utf8');
+  const epubLoaderJs = fs.readFileSync(path.resolve(__dirname, '../js/epubLoader.js'), 'utf8');
+
+  assert.match(epubLoaderJs, /hasUserInteracted:\s*\(\)\s*=>\s*userInteracted/);
+  assert.match(epubAdapterJs, /if\s*\(EpubLoader\.hasUserInteracted\?\.\(\)\)\s*return;/);
+  assert.match(epubAdapterJs, /!EpubLoader\.isLoaded\(\)\s*\|\|\s*EpubLoader\.hasUserInteracted\?\.\(\)/);
+});
+
+test('Windows TOC panel scrolls to the active chapter when opened', () => {
+  const readerControllerJs = fs.readFileSync(path.resolve(__dirname, '../js/reader/readerController.js'), 'utf8');
+  const appJs = fs.readFileSync(path.resolve(__dirname, '../js/app.js'), 'utf8');
+
+  assert.match(readerControllerJs, /scrollIntoView\(\{\s*block:\s*'center'\s*\}\)/);
+  assert.match(appJs, /toggleDrawer\(tocPanel\);\s*\r?\n\s*if \(tocPanel\?\.classList\.contains\('open'\)\) Reader\.refreshNavigationPanel\(\);/);
+});

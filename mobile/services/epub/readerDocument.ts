@@ -161,7 +161,7 @@ export function readerCss(input: ReaderDocumentInput): string {
       word-spacing: ${input.wordSpacing ?? 0}em;
       -webkit-hyphens: ${input.hyphenation ? 'auto' : 'manual'};
       hyphens: ${input.hyphenation ? 'auto' : 'manual'};
-      ${input.mode === 'paginated' ? 'height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none;' : 'overflow-x: hidden;'}
+      ${input.mode === 'paginated' ? 'height: 100%; overflow: hidden; user-select: text; -webkit-user-select: text;' : 'overflow-x: hidden;'}
     }
 
     /* --- reading column -------------------------------------------------- */
@@ -844,9 +844,11 @@ const LINK_INTERCEPTOR_JS = `
     // Internal EPUB navigation (#fragment or relative *.xhtml#fragment)
     e.preventDefault();
     try {
+      var section = target.closest ? target.closest('[data-chapter-index]') : null;
       window.ReactNativeWebView.postMessage(JSON.stringify({
         type: 'internalLink',
-        href: href
+        href: href,
+        sourceChapter: section ? section.getAttribute('data-chapter-index') : null
       }));
     } catch (err) {}
   }, true);

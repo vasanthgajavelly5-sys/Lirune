@@ -12,7 +12,7 @@ import { nativeStorage } from './NativeStorageBridge';
 const TAG = 'FileStorage';
 
 const BOOKS_DIR = `${FileSystem.documentDirectory || ''}books/`;
-const COVERS_DIR = `${FileSystem.documentDirectory || ''}covers/`;
+export const COVERS_DIR = `${FileSystem.documentDirectory || ''}covers/`;
 
 export interface StorageIntegrityReport {
   missingBookIds: string[];
@@ -25,8 +25,14 @@ export const MAX_BASE64_FILE_BYTES = 15 * 1024 * 1024;
 
 export function toFileUri(pathOrUri: string): string {
   if (!pathOrUri) return '';
+  if (pathOrUri.startsWith('/sdcard/')) {
+    return `file:///storage/emulated/0/${pathOrUri.slice('/sdcard/'.length)}`;
+  }
   if (pathOrUri.startsWith('/')) {
     return `file://${pathOrUri}`;
+  }
+  if (pathOrUri.startsWith('file:///sdcard/')) {
+    return `file:///storage/emulated/0/${pathOrUri.slice('file:///sdcard/'.length)}`;
   }
   return pathOrUri;
 }

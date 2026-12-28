@@ -153,8 +153,10 @@ test('Library header shows Lirune brand title, removes offline shelf card, and c
   assert.ok(navIdx > 0 && brandMatch, 'Lirune title must sit in headerLeft before Import button');
 
   assert.match(libraryScreen, /styles\.filterSortRow[\s\S]*?<LibraryCategoryPills[\s\S]*?styles\.inlineSortButton/);
-  assert.match(categoryPills, /height:\s*3[02]/);
+  assert.match(categoryPills, /height:\s*3[268]/);
   assert.match(categoryPills, /flex:\s*1/);
+  assert.match(categoryPills, /flexGrow:\s*1/);
+  assert.match(categoryPills, /overflow:\s*'hidden'/);
   assert.match(categoryPills, /from 'react-native-reanimated'/);
   assert.match(categoryPills, /useSharedValue/);
   assert.match(categoryPills, /useAnimatedStyle/);
@@ -167,4 +169,59 @@ test('Library header shows Lirune brand title, removes offline shelf card, and c
   assert.match(categoryPills, /pendingRevertTimerRef/);
   const timingCalls = categoryPills.match(/translateX\.value\s*=\s*withTiming/g) || [];
   assert.equal(timingCalls.length, 1, 'Category pill glide animation must trigger from one effect path per press');
+});
+
+test('Mobile pins controls below greeting, removes Library collection filters, adds dedicated Collection screen with rename, and normalizes ns0 OPF covers', () => {
+  const libraryScreen = fs.readFileSync(path.join(MOBILE_ROOT, 'app/(tabs)/index.tsx'), 'utf8');
+  const collectionsScreen = fs.readFileSync(path.join(MOBILE_ROOT, 'app/(tabs)/collections.tsx'), 'utf8');
+  const collectionDetail = fs.readFileSync(path.join(MOBILE_ROOT, 'app/collection/[id].tsx'), 'utf8');
+  const metadataExtractor = fs.readFileSync(path.join(MOBILE_ROOT, 'services/metadata/MetadataExtractor.ts'), 'utf8');
+  const foldersScreen = fs.readFileSync(path.join(MOBILE_ROOT, 'app/folders/index.tsx'), 'utf8');
+  const storeSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'state/libraryStore.ts'), 'utf8');
+
+  assert.doesNotMatch(libraryScreen, /collectionsRow/, 'Library must not render collection filter chips');
+  assert.ok(libraryScreen.indexOf('styles.pinnedControls') < libraryScreen.indexOf('<SectionList'), 'Search and categories must stay pinned above SectionList');
+  assert.match(libraryScreen, /ListHeaderComponent=\{\s*<>/);
+  assert.doesNotMatch(collectionsScreen, /router\.push\(['"]\/['"]\)/, 'Collections must not redirect to Library home');
+  assert.match(collectionsScreen, /\/collection\/\[id\]/, 'Collections screen must navigate to dedicated collection view');
+  assert.match(collectionDetail, /renameCollection/, 'Dedicated collection view must support renaming collections');
+  assert.match(storeSrc, /renameCollection:\s*async/, 'libraryStore must expose renameCollection');
+  assert.match(metadataExtractor, /normalizeOpfElements\(/, 'MetadataExtractor must normalize prefixed OPF tags for covers');
+  assert.match(foldersScreen, /hasStoredCover/, 'Folders cover loader must still extract covers for In Library books lacking stored cover');
+  assert.match(foldersScreen, /isMountedRef/, 'Folders cover loader must commit resolved covers without dropping mid-scroll updates');
+});
+
+test('SQLite book upsert preserves FK rows, cleans deleted collectionIds, CMake uses LOCALAPPDATA, and error helper hides internals', async () => {
+  const repoSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'repositories/SQLiteBookRepository.ts'), 'utf8');
+  const storeSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'state/libraryStore.ts'), 'utf8');
+  const cxxPlugin = fs.readFileSync(path.join(MOBILE_ROOT, 'plugins/withWindowsShortCxxPath.js'), 'utf8');
+  const { toUserErrorMessage } = await import('../utils/logger.ts');
+
+  assert.match(repoSrc, /ON CONFLICT\(id\) DO UPDATE SET/, 'addBook must upsert instead of INSERT OR REPLACE (avoiding ON DELETE CASCADE)');
+  assert.match(repoSrc, /SELECT \?, id FROM collections WHERE id = \?/, 'book_collections sync must ignore deleted collectionIds');
+  assert.match(storeSrc, /deleteCollection[\s\S]*?collectionIds\.filter/, 'deleteCollection must purge deleted collectionId from state.books');
+  assert.match(cxxPlugin, /\.\.\/\.\.\/\.lcx/, 'CMake staging directory on Windows must prefer writable repo-local short path');
+  assert.equal(toUserErrorMessage(new Error('SQLITE_CONSTRAINT: FOREIGN KEY constraint failed'), 'Could not load document.'), 'Could not load document.');
+  assert.equal(toUserErrorMessage(new Error('Original file is no longer accessible.'), 'Fallback'), 'Original file is no longer accessible.');
+});
+
+test('Android warm-launch external open intercepts system URIs, serializes intents, and keeps reader init loop-free', async () => {
+  const { redirectSystemPath } = await import('../app/+native-intent.ts');
+  const layoutSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'app/_layout.tsx'), 'utf8');
+  const readerSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'app/reader.tsx'), 'utf8');
+
+  assert.equal(redirectSystemPath({ path: 'content://com.android.providers.downloads/123', initial: true }), '/');
+  assert.equal(redirectSystemPath({ path: 'content://com.android.providers.downloads/123', initial: false }), null);
+  assert.equal(redirectSystemPath({ path: 'file:///sdcard/Book.epub', initial: false }), null);
+  assert.equal(redirectSystemPath({ path: '/settings', initial: false }), '/settings');
+  assert.match(layoutSrc, /incomingQueueRef\.current/, '_layout must serialize incoming file intents');
+  assert.match(layoutSrc, /router\.setParams\(params\)/, 'Switching books on /reader must use setParams rather than pushing/replacing');
+  assert.match(readerSrc, /\}, \[bookId, openBook\]\);/, 'reader initBook must not depend on currentBook to avoid reverting to old book');
+  assert.match(readerSrc, /resolvedSource\?\.bookId !== activeBook\.id/, 'reader must wait for resolvedSource for the active book before mounting view');
+  const fileStorageSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'services/storage/FileStorage.ts'), 'utf8');
+  assert.match(fileStorageSrc, /export function toFileUri\([\s\S]*?\/storage\/emulated\/0\//);
+  assert.match(fileStorageSrc, /file:\/\/\/sdcard\//);
+  const emptySrc = fs.readFileSync(path.join(MOBILE_ROOT, 'components/EmptyState.tsx'), 'utf8');
+  assert.match(emptySrc, /export function EmptyFilterState/);
+  assert.match(emptySrc, /onClearSearch\?:/);
 });

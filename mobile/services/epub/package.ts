@@ -10,7 +10,7 @@
  */
 
 import type { EpubArchive } from './archive.ts';
-import { resolveZipHref, resolveZipPath, normalizeEntryPath } from './zipPaths.ts';
+import { resolveZipHref, resolveZipPath, normalizeEntryPath, archiveDirname } from './zipPaths.ts';
 import { createSpineTarget, buildLogicalNavigationModel, type LogicalChapterInfo } from './navigation.ts';
 import { scanTokens, parseAttributes, toPlainText, elementInner, findElementEnd } from './markup.ts';
 import type { TOCItem } from '../../models/Book.ts';
@@ -105,7 +105,13 @@ function allTagTexts(xml: string, tag: string): string[] {
  * (which has two ZIP entries to hand), so the file list and the imported book can
  * never disagree about a title or an author.
  */
+// OPF elements can use a namespace prefix as well as a default namespace.
+export function normalizeOpfElements(xml: string): string {
+  return xml.replace(/(<\/?)(?:[\w.-]+:)(package|metadata|manifest|item|spine|itemref|meta|guide|reference)(?=[\s/>])/gi, '$1$2');
+}
+
 export function parseOpfMetadata(opfXml: string, opfPath?: string): OpfMetadata {
+  opfXml = normalizeOpfElements(opfXml);
   const metadataBlock = /<metadata\b[^>]*>([\s\S]*?)<\/metadata\s*>/i.exec(opfXml);
   const metadataXml = metadataBlock ? metadataBlock[1] : opfXml;
   const manifestBlock = /<manifest\b[^>]*>([\s\S]*?)<\/manifest\s*>/i.exec(opfXml);
@@ -169,7 +175,7 @@ function attribute(raw: string, name: string): string | null {
 }
 
 function parseFullPath(containerXml: string): string | null {
-  const rootFile = /<rootfile\b([^>]*)>/i.exec(containerXml);
+  const rootFile = /<(?:[\w.-]+:)?rootfile\b([^>]*)>/i.exec(containerXml);
   if (rootFile) {
     const fullPath = attribute(rootFile[1], 'full-path');
     if (fullPath) return fullPath;
@@ -274,7 +280,7 @@ interface NavEntry {
  * what most EPUB 3 files use anyway. `<ol>` nesting is counted while walking so
  * a nested entry indents under its parent instead of flattening to the left.
  */
-function parseNavDocument(navXhtml: string, navDir: string): NavEntry[] {
+function parseNavDocument(navXhtml: string, navPath: string): NavEntry[] {
   const tokens = scanTokens(navXhtml);
   const tocNavs: number[] = [];
   const navs: number[] = [];
@@ -308,7 +314,7 @@ function parseNavDocument(navXhtml: string, navDir: string): NavEntry[] {
       if (!href) continue;
       const label = toPlainText(elementInner(navXhtml, tokens, i));
       if (!label) continue;
-      const target = resolveZipHref(navDir, href);
+      const target = href.startsWith('#') ? { path: navPath, fragment: decodeXmlText(href.slice(1)) } : resolveZipHref(archiveDirname(navPath), decodeXmlText(href));
       if (!target.path) continue;
       entries.push({ label, path: target.path, fragment: target.fragment, depth: Math.max(0, olDepth - 1) });
     }
@@ -325,43 +331,35 @@ function parseNavDocument(navXhtml: string, navDir: string): NavEntry[] {
  * as the OPF), never to the archive root — resolving it against the archive root
  * is why NCX entries in `OEBPS/toc.ncx` used to point at nothing.
  */
-function parseNcxDocument(ncxXml: string, ncxDir: string): NavEntry[] {
+function parseNcxDocument(ncxXml: string, ncxPath: string): NavEntry[] {
   const tokens = scanTokens(ncxXml);
-  const entries: NavEntry[] = [];
-  const navPointDepth: number[] = [];
-  let depth = 0;
-
-  tokens.forEach((token, index) => {
-    if (token.lower !== 'navpoint') return;
-    const closing = token.closing;
-    const selfClosing = token.selfClosing;
-
-    if (closing) {
-      depth = Math.max(0, depth - 1);
-      navPointDepth.pop();
-      return;
+  const stack: { label?: string; src?: string; depth: number; order: number }[] = [];
+  const ordered: { order: number; entry: NavEntry }[] = [];
+  let order = 0;
+  const local = (name: string) => name.split(':').pop();
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    const name = local(token.lower);
+    if (name === 'navpoint') {
+      if (token.closing) {
+        const point = stack.pop();
+        if (point?.label && point.src) {
+          const src = decodeXmlText(point.src);
+          const target = src.startsWith('#') ? { path: ncxPath, fragment: decodeXmlText(src.slice(1)) } : resolveZipHref(archiveDirname(ncxPath), src);
+          if (target.path) ordered.push({ order: point.order, entry: { label: point.label, path: target.path, fragment: target.fragment, depth: point.depth } });
+        }
+      } else if (!token.selfClosing) {
+        const point = { depth: stack.length, order: order++ };
+        // Keep parent entries ahead of their children in document order.
+        stack.push(point);
+      }
+    } else if (stack.length && !token.closing) {
+      const point = stack[stack.length - 1];
+      if (name === 'text' && !point.label) point.label = toPlainText(elementInner(ncxXml, tokens, i));
+      if (name === 'content' && !point.src) point.src = parseAttributes(token.attrs).find(a => a.name === 'src')?.value || undefined;
     }
-    if (selfClosing) return;
-
-    const currentDepth = depth;
-    depth++;
-    navPointDepth.push(currentDepth);
-
-    const close = findElementEnd(tokens, index);
-    const block = ncxXml.slice(token.end, close === -1 ? ncxXml.length : tokens[close].start);
-
-    const textMatch = /<text\b[^>]*>([\s\S]{0,300}?)<\/text\s*>/i.exec(block);
-    const contentMatch = /<content\b([^>]*)\/?>/i.exec(block);
-    if (!textMatch || !contentMatch) return;
-    const label = toPlainText(textMatch[1]);
-    const src = attribute(contentMatch[1], 'src');
-    if (!label || !src) return;
-    const target = resolveZipHref(ncxDir, src);
-    if (!target.path) return;
-    entries.push({ label, path: target.path, fragment: target.fragment, depth: currentDepth });
-  });
-
-  return entries;
+  }
+  return ordered.sort((a, b) => a.order - b.order).map(item => item.entry);
 }
 
 /**
@@ -375,7 +373,8 @@ export async function readEpubPackage(archive: EpubArchive): Promise<EpubPackage
   if (!containerXml) throw new Error('Missing META-INF/container.xml in EPUB archive.');
 
   const opfPath = parseFullPath(containerXml) || 'OEBPS/content.opf';
-  const opfXml = await archive.readText(opfPath);
+  const rawOpfXml = await archive.readText(opfPath);
+  const opfXml = rawOpfXml ? normalizeOpfElements(rawOpfXml) : null;
   if (!opfXml) throw new Error(`Missing OPF manifest at ${opfPath}`);
 
   const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
@@ -415,16 +414,19 @@ export async function readEpubPackage(archive: EpubArchive): Promise<EpubPackage
     });
   }
 
-  // Fallback for malformed packages: every XHTML manifest item, in document order.
+  // Only when a legacy/malformed OPF omits spine itemrefs altogether, fall back
+  // to readable manifest HTML items in document order (preferring non-nav items).
   if (spine.length === 0) {
-    for (const item of manifest.values()) {
-      if (
+    const htmlItems = [...manifest.values()].filter(
+      (item) =>
         item.mediaType.includes('xhtml') ||
         item.mediaType.includes('html') ||
         /\.(?:xhtml|html|htm)$/i.test(item.href)
-      ) {
-        spine.push({ idref: item.id, path: item.path, linear: true });
-      }
+    );
+    const contentItems = htmlItems.filter((item) => !item.properties?.split(/\s+/).includes('nav'));
+    const fallbackItems = contentItems.length > 0 ? contentItems : htmlItems;
+    for (const item of fallbackItems) {
+      spine.push({ idref: item.id, path: item.path, linear: true });
     }
   }
 
@@ -432,44 +434,29 @@ export async function readEpubPackage(archive: EpubArchive): Promise<EpubPackage
     throw new Error('This EPUB publication contains no readable chapter items.');
   }
 
-  // Spine index lookup, tolerant of case differences in publisher manifests.
+  // Match exact archive paths first. A unique basename is useful for publishers
+  // whose navigation repeats a directory prefix. Ambiguous names never match.
   const spineIndexByPath = new Map<string, number>();
+  const uniqueBasenames = new Map<string, number | null>();
   spine.forEach((item, index) => {
-    const key = normalizeEntryPath(item.path).toLowerCase();
-    if (item.path && !spineIndexByPath.has(key)) spineIndexByPath.set(key, index);
+    const key = normalizeEntryPath(item.path);
+    if (!spineIndexByPath.has(key)) spineIndexByPath.set(key, index);
+    const name = key.split('/').pop() || '';
+    uniqueBasenames.set(name, uniqueBasenames.has(name) ? null : index);
   });
   const spineIndexFor = (archivePath: string): number | null => {
-    if (!archivePath) return null;
-    const normalized = normalizeEntryPath(archivePath).toLowerCase();
-    const direct = spineIndexByPath.get(normalized);
-    if (direct !== undefined) return direct;
-    // Fallback: match by filename if path prefix differed (e.g. OEBPS/ vs root)
-    const fileName = normalized.split('/').pop();
-    if (fileName) {
-      const match = spine.findIndex((item) => {
-        const p = normalizeEntryPath(item.path).toLowerCase();
-        return p.endsWith('/' + fileName) || p === fileName;
-      });
-      if (match !== -1) return match;
-    }
-    return null;
+    const key = normalizeEntryPath(archivePath);
+    return spineIndexByPath.get(key) ?? uniqueBasenames.get(key.split('/').pop() || '') ?? null;
   };
 
   // Table of contents
   let entries: NavEntry[] = [];
-  const navItem = [...manifest.values()].find(
-    (item) =>
-      item.properties?.split(/\s+/).includes('nav') ||
-      /nav\.xhtml$/i.test(item.href) ||
-      /toc\.xhtml$/i.test(item.href)
-  );
+  const navItem = [...manifest.values()].find(item => item.properties?.split(/\s+/).includes('nav'))
+    || [...manifest.values()].find(item => /(?:nav|toc)\.xhtml$/i.test(item.href));
   if (navItem) {
     const navXhtml = await archive.readText(navItem.path);
     if (navXhtml) {
-      const navDir = navItem.path.includes('/')
-        ? navItem.path.slice(0, navItem.path.lastIndexOf('/') + 1)
-        : '';
-      entries = parseNavDocument(navXhtml, navDir);
+      entries = parseNavDocument(navXhtml, navItem.path);
     }
   }
   if (entries.length === 0) {
@@ -479,10 +466,7 @@ export async function readEpubPackage(archive: EpubArchive): Promise<EpubPackage
     if (ncxItem) {
       const ncxXml = await archive.readText(ncxItem.path);
       if (ncxXml) {
-        const ncxDir = ncxItem.path.includes('/')
-          ? ncxItem.path.slice(0, ncxItem.path.lastIndexOf('/') + 1)
-          : '';
-        entries = parseNcxDocument(ncxXml, ncxDir);
+        entries = parseNcxDocument(ncxXml, ncxItem.path);
       }
     }
   }
@@ -503,7 +487,7 @@ export async function readEpubPackage(archive: EpubArchive): Promise<EpubPackage
       // The book's own navigation metadata is the best chapter title there is.
       chapterTitleByIndex.set(index, entry.label);
     }
-    toc.push({ id, label: entry.label, href, depth: entry.depth });
+    toc.push({ id, label: entry.label, href, depth: entry.depth, ...(index === null ? { unavailable: true } : {}) });
   });
 
   /**

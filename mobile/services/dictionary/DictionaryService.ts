@@ -233,7 +233,7 @@ export class DictionaryService {
     // Keep unsupported words explicit; never present a made-up definition as
     // dictionary content.
     return {
-      word: cleanWord,
+      word: cleanWord || rawWord.trim(),
       partOfSpeech: 'not found offline',
       definition: 'No offline definition is available for this word.',
       synonyms: [],

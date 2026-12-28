@@ -685,6 +685,15 @@ export const nativeStorage = {
     }
   },
 
+  async renderPdfThumbnail(sourcePath: string, targetPath: string, targetWidth = 480): Promise<boolean> {
+    if (!this.isAvailable() || typeof LiruneStorage.renderPdfThumbnail !== 'function') return false;
+    try {
+      return await LiruneStorage.renderPdfThumbnail(sourcePath, targetPath, targetWidth);
+    } catch {
+      return false;
+    }
+  },
+
   async openDocumentsPicker(initialHint: 'downloads' | 'documents' = 'downloads'): Promise<PickedDocumentEntry[]> {
     if (!this.isAvailable() || typeof LiruneStorage.openDocumentsPicker !== 'function') return [];
     return await LiruneStorage.openDocumentsPicker(initialHint);

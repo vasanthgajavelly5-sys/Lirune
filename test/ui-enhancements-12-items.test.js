@@ -135,7 +135,7 @@ test('Item 15: Read Aloud TTS module, tray button, controller, and settings sect
 
 test('Item 16: Centered chapter name, expanded max-width, and removed percentage', () => {
   const readerCss = fs.readFileSync(path.join(root, 'css/reader.css'), 'utf8');
-  assert.match(readerCss, /\.toolbar-center\s*\{[^}]*position:\s*absolute/i, '.toolbar-center must be absolutely centered');
+  assert.match(readerCss, /\.toolbar-center\s*\{[^}]*flex:\s*1\s+1\s+0[^}]*justify-content:\s*center/i, '.toolbar-center must stay centered inside flex flow without overlapping .toolbar-right');
   assert.match(readerCss, /#progress-chapter\s*\{[^}]*max-width:\s*min\(520px/i, '#progress-chapter must have expanded max-width');
   const epubLoader = fs.readFileSync(path.join(root, 'js/epubLoader.js'), 'utf8');
   assert.ok(!epubLoader.includes('pageInfoEl.textContent = pageLabel ?'), 'epubLoader must not append percentage to pageInfoEl');

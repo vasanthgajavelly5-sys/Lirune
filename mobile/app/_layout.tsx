@@ -14,7 +14,7 @@ import { READER_THEMES } from '@/theme/Colors';
 import { useSettingsStore } from '@/state/settingsStore';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useReaderStore } from '@/state/readerStore';
-import { fileStorage } from '@/services/storage/FileStorage';
+import { fileStorage, toFileUri } from '@/services/storage/FileStorage';
 import { nativeStorage } from '@/services/storage/NativeStorageBridge';
 import { ImportService } from '@/services/import/ImportService';
 import { DictionaryService } from '@/services/dictionary/DictionaryService';
@@ -26,7 +26,7 @@ import {
   canHideSplashScreen,
   endExternalIntent,
 } from '@/utils/initGating';
-import { logger } from '@/utils/logger';
+import { logger, toUserErrorMessage } from '@/utils/logger';
 import { scheduleAfterPaint } from '@/utils/perf';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -147,6 +147,7 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
   }, []);
 
   const lastHandledRef = useRef<{ url: string; time: number } | null>(null);
+  const incomingQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingIntentUrlRef = useRef<string | null>(null);
   const isReadyRef = useRef(isReady);
   isReadyRef.current = isReady;
@@ -154,14 +155,14 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
   const [blockedInfo, setBlockedInfo] = useState<BlockedFileInfo | null>(null);
 
   useEffect(() => {
-    async function handleIncomingUri(url: string | null) {
+    async function processIncomingUri(url: string | null) {
       if (!url) return;
       if (!isReadyRef.current) {
         pendingIntentUrlRef.current = url;
         return;
       }
       const now = Date.now();
-      if (lastHandledRef.current?.url === url && now - lastHandledRef.current.time < 1500) {
+      if (lastHandledRef.current?.url === url && now - lastHandledRef.current.time < 800) {
         return;
       }
       // Check if it is a content:// or file:// URI for an ebook or document
@@ -192,9 +193,7 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
           }
           logger.debug(TAG, 'Received external file intent');
 
-          if (targetUri.startsWith('file:///sdcard/')) {
-            targetUri = targetUri.replace('file:///sdcard/', 'file:///storage/emulated/0/');
-          }
+          targetUri = toFileUri(targetUri);
 
           // Pre-sniff content to detect blocked app packages (.apk, .jar, .aab) or containers (.zip)
           const sniff = await nativeStorage.sniff(targetUri, fileName);
@@ -248,16 +247,11 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
           if (res.success && res.book) {
             await loadLibrary();
             await useReaderStore.getState().openBook(res.book);
+            const params = { bookId: res.book.id, t: String(Date.now()) };
             if (pathnameRef.current === '/reader') {
-              router.replace({
-                pathname: '/reader',
-                params: { bookId: res.book.id, t: String(Date.now()) },
-              });
+              router.setParams(params);
             } else {
-              router.push({
-                pathname: '/reader',
-                params: { bookId: res.book.id, t: String(Date.now()) },
-              });
+              router.push({ pathname: '/reader', params });
             }
           } else if (res.success && res.archive) {
             await loadLibrary();
@@ -268,7 +262,7 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
           } else if (!res.success && !res.cancelled) {
             setBlockedInfo({
               fileName,
-              reason: res.error?.message || 'This file could not be opened by Lirune.',
+              reason: toUserErrorMessage(res.error, 'This file could not be opened by Lirune.'),
               uri: targetUri,
             });
           }
@@ -277,13 +271,22 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
           void nativeStorage.clearCurrentIntent();
           setBlockedInfo({
             fileName,
-            reason: err instanceof Error ? err.message : 'Unable to open the incoming file.',
+            reason: toUserErrorMessage(err, 'Unable to open the incoming file.'),
             uri: targetUri,
           });
         } finally {
           endExternalIntent();
         }
       }
+    }
+
+    async function handleIncomingUri(url: string | null) {
+      incomingQueueRef.current = incomingQueueRef.current
+        .then(() => processIncomingUri(url))
+        .catch((err) => {
+          logger.error(TAG, 'Queued incoming file intent failed', err);
+        });
+      return incomingQueueRef.current;
     }
 
     handleIncomingUriRef.current = handleIncomingUri;
@@ -349,6 +352,7 @@ function ThemedStack() {
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="collection/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="legal-notices" options={{ headerShown: false }} />
       <Stack.Screen
         name="reader"

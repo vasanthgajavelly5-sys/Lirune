@@ -2,6 +2,6 @@ appId: com.lirune.reader
 ---
 - launchApp:
     stopApp: false
-- assertVisible: "Lirune Reader"
+- assertVisible: "Library"
 - assertVisible: "Import"
 - assertVisible: "All"

@@ -46,3 +46,21 @@ test('scripts/check-i18n verifies full locale parity and valid placeholders acro
   assert.ok(audit.mobileKeyCount > 20);
   assert.ok(audit.desktopKeyCount > 15);
 });
+
+test('desktop applyDocumentLocale updates title/aria-label attributes and all expanded keys resolve cleanly', () => {
+  const titleEl = {
+    title: 'Add a book or folder',
+    attributes: {},
+    getAttribute: (n) => (n === 'data-i18n-title' ? 'nav.addBookTitle' : n === 'data-i18n-aria-label' ? 'nav.addBookTitle' : null),
+    setAttribute(k, v) { this.attributes[k] = v; },
+  };
+  const fakeDoc = {
+    documentElement: { lang: 'en', dir: 'ltr' },
+    querySelectorAll: (sel) => (sel === '[data-i18n-title]' || sel === '[data-i18n-aria-label]' ? [titleEl] : []),
+  };
+  const res = LiruneI18n.applyDocumentLocale(fakeDoc, 'xx');
+  assert.equal(res.locale, 'xx');
+  assert.equal(titleEl.title, LiruneI18n.LOCALES.xx.nav.addBookTitle);
+  assert.equal(titleEl.attributes['aria-label'], LiruneI18n.LOCALES.xx.nav.addBookTitle);
+  LiruneI18n.applyDocumentLocale(fakeDoc, 'system');
+});

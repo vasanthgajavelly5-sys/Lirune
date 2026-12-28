@@ -120,8 +120,14 @@ describe('Mobile PDF Signing & Build/UI Parity', () => {
     assert.ok(storeSrc.includes('currentBook.isDirectOpen'));
 
     const foldersSrc = fs.readFileSync(path.join(mobileRoot, 'app/folders/index.tsx'), 'utf8');
-    assert.ok(foldersSrc.includes('createDirectOpenBook'));
-    assert.equal(foldersSrc.includes('ImportService.importFile'), false);
+    assert.equal(foldersSrc.includes('createDirectOpenBook'), false);
+    assert.ok(foldersSrc.includes('ImportService.importFile'));
+
+    const clearSettingsSrc = fs.readFileSync(path.join(mobileRoot, 'app/(tabs)/settings.tsx'), 'utf8');
+    const librarySrc = fs.readFileSync(path.join(mobileRoot, 'app/(tabs)/index.tsx'), 'utf8');
+    assert.match(clearSettingsSrc, /allFilesAccessGranted/);
+    assert.match(clearSettingsSrc, /setHasSeenPermissionPrompt\(true\)/);
+    assert.match(librarySrc, /nativeStorage\.hasAllFilesAccess\(\)/);
 
     const queuePillSrc = fs.readFileSync(path.join(mobileRoot, 'components/ImportQueuePill.tsx'), 'utf8');
     assert.ok(queuePillSrc.includes('Successfully Imported'));
@@ -138,6 +144,7 @@ describe('Mobile PDF Signing & Build/UI Parity', () => {
     const homeSrc = fs.readFileSync(path.join(mobileRoot, 'app/(tabs)/index.tsx'), 'utf8');
     assert.ok(homeSrc.includes('continueBooks'));
     assert.ok(homeSrc.includes('.slice(0, 2)'));
+    assert.match(homeSrc, /gridRow:\s*\{\s*flexDirection: 'row'/);
     assert.ok(homeSrc.includes('information-circle-outline'));
     assert.ok(homeSrc.includes('Lirune Dev'));
 
@@ -179,6 +186,26 @@ describe('Mobile PDF Signing & Build/UI Parity', () => {
     for (const rel of otherScreens) {
       const src = fs.readFileSync(path.join(mobileRoot, rel), 'utf8');
       assert.equal(src.includes('LiruneHeadingDivider'), false, `${rel} must not use LiruneHeadingDivider`);
+    }
+  });
+
+  it('wires Buy Me a Coffee support button in Android side drawer and rail cleanly', () => {
+    const extSrc = fs.readFileSync(path.join(mobileRoot, 'utils/externalLinks.ts'), 'utf8');
+    const navSrc = fs.readFileSync(path.join(mobileRoot, 'components/navigation/LiruneSideNav.tsx'), 'utf8');
+    const aboutSrc = fs.readFileSync(path.join(mobileRoot, 'app/(tabs)/about.tsx'), 'utf8');
+
+    assert.ok(extSrc.includes("BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/vasanthgajavelly'"));
+    assert.ok(extSrc.includes('Linking.openURL(url)'));
+    assert.equal(extSrc.includes('Linking.canOpenURL'), false, 'openExternalUrl must not pre-gate https URLs behind Android 11+ <queries> canOpenURL');
+    assert.ok(aboutSrc.includes('openExternalUrl(url)'));
+
+    assert.ok(navSrc.includes('openExternalUrl(BUY_ME_A_COFFEE_URL)'));
+    const coffeeMatches = navSrc.match(/BUY_ME_A_COFFEE_URL/g) || [];
+    assert.ok(coffeeMatches.length >= 2, 'Both slide drawer and side rail must expose the Buy Me a Coffee button');
+
+    for (const localeFile of ['i18n/en.ts', 'i18n/xx.ts', 'i18n/yy.ts']) {
+      const src = fs.readFileSync(path.join(mobileRoot, localeFile), 'utf8');
+      assert.ok(src.includes('support:'), `${localeFile} must define nav.support`);
     }
   });
 });

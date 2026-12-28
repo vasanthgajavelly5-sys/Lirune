@@ -276,3 +276,60 @@ test('Desktop emergency UI fixes: distinct archive icon, list view thumbnail cle
   assert.match(libraryCss, /#library-view\s*\{[\s\S]*?background-color:\s*var\(--bg-base\);/, '#library-view must own its theme background for synced transition');
   assert.match(themesJs, /classList\.add\('theme-transitioning'\)[\s\S]*?offsetWidth/, 'ThemeManager must flush style before toggling data-theme');
 });
+
+test('Desktop keeps greeting/controls pinned above scroll, keeps inline collection filter beside All, and falls back on ns0 OPF covers', () => {
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const libraryJs = fs.readFileSync(path.join(ROOT, 'js', 'library.js'), 'utf8');
+
+  const filterPos = indexHtml.indexOf('id="filter-select"');
+  const collPos = indexHtml.indexOf('id="collection-select"');
+  const sortPos = indexHtml.indexOf('id="sort-menu-wrap"');
+  assert.ok(filterPos !== -1 && collPos !== -1 && sortPos !== -1, 'Library controls must contain filter, collection, and sort controls');
+  assert.ok(filterPos < collPos && collPos < sortPos, 'Collection filter dropdown must sit beside All (#filter-select) before Sort');
+  assert.ok(indexHtml.indexOf('class="library-search-row"') < indexHtml.indexOf('<main id="lib-content"'), 'Greeting and Library controls must stay pinned above #lib-content scroll');
+  assert.doesNotMatch(indexHtml, /id="open-collections-btn"/, 'Desktop header must not include dedicated Collections view button');
+  assert.doesNotMatch(indexHtml, /id="collections-view"/, 'Desktop must not mount dedicated #collections-view');
+  assert.match(libraryJs, /function renderCollectionOptions\(/, 'Desktop must populate inline collection filter options');
+  assert.match(libraryJs, /async function extractEpubFallbackCover\(/, 'Desktop must fall back to OPF manifest cover extraction when epub.js coverUrl() is null');
+});
+
+test('Desktop collection checklists use accessible label checkboxes and Utils.friendlyError strips internal stacks', () => {
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const libraryJs = fs.readFileSync(path.join(ROOT, 'js', 'library.js'), 'utf8');
+  const utilsJs = fs.readFileSync(path.join(ROOT, 'js', 'utils.js'), 'utf8');
+  const Utils = new Function('document', 'window', 'module', `${utilsJs}; return Utils;`)(
+    { querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {} },
+    {},
+    {}
+  );
+
+  assert.match(indexHtml, /id="add-to-collection-list"[^>]*role="group"/, 'Checklist container must use semantic group around label checkboxes');
+  assert.match(libraryJs, /createElement\('label'\)[\s\S]*?add-to-collection-item/, 'Collection checklist rows must use semantic keyboard-focusable labels');
+  assert.doesNotMatch(libraryJs, /class="add-to-collection-checkbox"[^>]*aria-hidden="true"/, 'Collection checkboxes must remain screen-reader accessible');
+  assert.equal(Utils.friendlyError(new Error('TypeError: Cannot read C:\\secret\\file.epub'), 'Could not open file.'), 'Could not open file.');
+  assert.equal(Utils.friendlyError(new Error('Unsupported file format.'), 'Fallback'), 'Unsupported file format.');
+});
+
+test('Windows warm-launch external open serializes requests, leaves Reader for archives, and cleans up on openDirectReader', () => {
+  const appJs = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
+  const libraryJs = fs.readFileSync(path.join(ROOT, 'js', 'library.js'), 'utf8');
+
+  assert.match(appJs, /async function openDirectReader\(book\)[\s\S]*?ReadAloud\.stop\(\)[\s\S]*?unloadBookSettings/, 'openDirectReader must stop ReadAloud and unload previous per-book settings');
+  assert.match(libraryJs, /isArchiveFilename\(fileName\)[\s\S]*?await App\.openLibrary\(\)/, 'Opening an external archive while Reader is active must return to Library before showing archive modal');
+  assert.match(libraryJs, /let externalOpenQueue = Promise\.resolve\(\)/, 'External OS file opens must be serialized sequentially');
+});
+
+test('Android About icon omits circular orb padding and both platforms apply scroll-border shading', () => {
+  const aboutTsx = fs.readFileSync(path.join(ROOT, 'mobile', 'app', '(tabs)', 'about.tsx'), 'utf8');
+  const homeTsx = fs.readFileSync(path.join(ROOT, 'mobile', 'app', '(tabs)', 'index.tsx'), 'utf8');
+  const collModalTsx = fs.readFileSync(path.join(ROOT, 'mobile', 'components', 'collections', 'CollectionBooksModal.tsx'), 'utf8');
+  const libraryCss = fs.readFileSync(path.join(ROOT, 'css', 'library.css'), 'utf8');
+  const componentsCss = fs.readFileSync(path.join(ROOT, 'css', 'components.css'), 'utf8');
+
+  assert.doesNotMatch(aboutTsx, /\blogoOrb\b/, 'About screen must render app icon directly without circular orb wrapper');
+  assert.doesNotMatch(homeTsx, /\binfoModalIconOrb\b/, 'Info modal must render app icon directly without padded orb wrapper');
+  assert.match(homeTsx, /<ScrollEdgeFade[\s\S]*?fadingEdgeLength|fadingEdgeLength[\s\S]*?<ScrollEdgeFade/, 'Android Library must combine native fadingEdgeLength with ScrollEdgeFade shading');
+  assert.match(collModalTsx, /<ScrollEdgeFade[\s\S]*?edge="bottom"/, 'CollectionBooksModal must shade top and bottom scroll borders');
+  assert.match(libraryCss, /#lib-content:not\(\.is-empty-library\)::before[\s\S]*?position:\s*sticky;[\s\S]*?linear-gradient/, 'Windows Library must render sticky mist fade at scroll border');
+  assert.match(componentsCss, /\.modal-body::before[\s\S]*?linear-gradient/, 'Windows scrollable modals must shade scroll borders');
+});

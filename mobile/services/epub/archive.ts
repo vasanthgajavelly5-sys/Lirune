@@ -189,7 +189,26 @@ export class EpubArchive {
     const entry = this.file(key);
     if (!entry) return null;
     try {
-      const text = await entry.async('text');
+      const bytes = await entry.async('uint8array');
+      const littleEndian = bytes[0] === 0xff && bytes[1] === 0xfe || bytes[0] === 0x3c && bytes[1] === 0;
+      const bigEndian = bytes[0] === 0xfe && bytes[1] === 0xff || bytes[0] === 0 && bytes[1] === 0x3c;
+      let text: string;
+      if (littleEndian || bigEndian) {
+        const start = bytes[0] === 0xff || bytes[0] === 0xfe ? 2 : 0;
+        const chunks: string[] = [];
+        for (let i = start; i + 1 < bytes.length; i += 2) {
+          chunks.push(String.fromCharCode(littleEndian ? bytes[i] | bytes[i + 1] << 8 : bytes[i] << 8 | bytes[i + 1]));
+        }
+        text = chunks.join('');
+      } else {
+        const declaration = String.fromCharCode(...bytes.subarray(0, 160)).match(/encoding\s*=\s*["']([^"']+)["']/i)?.[1];
+        if (declaration && !/^utf-?8$/i.test(declaration) && typeof TextDecoder !== 'undefined') {
+          try { text = new TextDecoder(declaration).decode(bytes); }
+          catch { text = await entry.async('text'); }
+        } else {
+          text = await entry.async('text');
+        }
+      }
       // Only cache small-ish documents; a 40 MB XHTML chapter is not re-read
       // often enough to be worth holding twice.
       if (text.length <= 2 * 1024 * 1024) this.textCache.set(key, text);

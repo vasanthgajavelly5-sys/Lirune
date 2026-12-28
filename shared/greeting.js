@@ -14,25 +14,33 @@ const GREETINGS = {
     { id: 'morning-1', text: 'Good morning, reader!' },
     { id: 'morning-2', text: 'Morning! Ready for a fresh chapter?' },
     { id: 'morning-3', text: 'Fresh day, fresh pages!' },
-    { id: 'morning-4', text: "Let's start the day with a story!" }
+    { id: 'morning-4', text: "Let's start the day with a story!" },
+    { id: 'morning-5', text: 'Coffee, quiet, and a good chapter.' },
+    { id: 'morning-6', text: 'A calm morning for reading.' }
   ],
   afternoon: [
     { id: 'afternoon-1', text: 'Good afternoon!' },
     { id: 'afternoon-2', text: "Hey, reader! What's next?" },
     { id: 'afternoon-3', text: 'Time for a few good pages!' },
-    { id: 'afternoon-4', text: 'Your next chapter awaits!' }
+    { id: 'afternoon-4', text: 'Your next chapter awaits!' },
+    { id: 'afternoon-5', text: 'Taking a reading break?' },
+    { id: 'afternoon-6', text: 'Afternoon pages, zero rush.' }
   ],
   evening: [
     { id: 'evening-1', text: 'Good evening, reader!' },
     { id: 'evening-2', text: "Evening! Let's get reading!" },
     { id: 'evening-3', text: 'Ready for a little story time?' },
-    { id: 'evening-4', text: "Another chapter? Let's go!" }
+    { id: 'evening-4', text: "Another chapter? Let's go!" },
+    { id: 'evening-5', text: 'Unwinding with a chapter tonight?' },
+    { id: 'evening-6', text: 'Quiet evening, good company.' }
   ],
   lateNight: [
     { id: 'late-night-1', text: 'Hello, night owl!' },
     { id: 'late-night-2', text: "Still up? Let's read!" },
     { id: 'late-night-3', text: 'One more chapter?' },
-    { id: 'late-night-4', text: "Late-night pages, let's go!" }
+    { id: 'late-night-4', text: "Late-night pages, let's go!" },
+    { id: 'late-night-5', text: 'Quiet hours, calm reading.' },
+    { id: 'late-night-6', text: 'Just one more chapter before sleep?' }
   ]
 };
 
@@ -49,10 +57,19 @@ const GREETING_BY_ID = new Map(
   [...Object.values(GREETINGS).flat(), ...Object.values(SITUATIONS)]
     .map(greeting => [greeting.id, greeting])
 );
-const GREETING_BY_TEXT = new Map(
-  [...Object.values(GREETINGS).flat(), ...Object.values(SITUATIONS)]
-    .map(greeting => [greeting.text, greeting.id])
-);
+const GREETING_BY_TEXT = new Map([
+  ...[...Object.values(GREETINGS).flat(), ...Object.values(SITUATIONS)]
+    .map(greeting => [greeting.text, greeting.id]),
+  ['Morning! Ready for a fresh chapter ?', 'morning-2'],
+  ["Hey, reader! What's next ?", 'afternoon-2'],
+  ['Ready for a little story time ?', 'evening-3'],
+  ["Another chapter ? Let's go!", 'evening-4'],
+  ["Still up ? Let's read!", 'late-night-2'],
+  ['One more chapter ?', 'late-night-3'],
+  ['Back for another chapter ?', 'unfinished'],
+  ["Finished a story ? What's next ?", 'completed'],
+  ['Ready for your first chapter ?', 'empty']
+]);
 
 let sessionSequence = 0;
 
@@ -203,20 +220,41 @@ function getBooksContext(books, previousVisitAt) {
   };
 }
 
-function chooseGreeting(context, period, returning, state) {
+function chooseGreeting(context, period, returning, state, previousPeriod) {
   if (!hasPreviousVisit(state)) return SITUATIONS.firstLaunch;
 
   const booksContext = getBooksContext(context.books, getPreviousVisitAt(state));
   if (booksContext.completedSinceLastVisit) return SITUATIONS.completed;
-  if (booksContext.hasResumableUnfinishedBook) return SITUATIONS.unfinished;
-  if (returning) {
-    return period === 'lateNight' ? SITUATIONS.returningLateNight : SITUATIONS.returning;
-  }
-  if (booksContext.empty) return SITUATIONS.empty;
 
+  const periodChanged = Boolean(previousPeriod && previousPeriod !== period);
   const pool = GREETINGS[period];
   const position = state.rotationPositions[period] % pool.length;
   const ordered = pool.slice(position).concat(pool.slice(0, position));
+  const hasShownPeriodGreeting = ordered.some(greeting => state.usedToday.includes(greeting.id));
+
+  if (booksContext.empty) {
+    if (returning && !periodChanged) {
+      const returnGreeting = period === 'lateNight' ? SITUATIONS.returningLateNight : SITUATIONS.returning;
+      if (!state.usedToday.includes(returnGreeting.id)) return returnGreeting;
+    }
+    if (!periodChanged && !state.usedToday.includes(SITUATIONS.empty.id)) return SITUATIONS.empty;
+  } else if (!periodChanged) {
+    if (returning) {
+      const returnGreeting = period === 'lateNight' ? SITUATIONS.returningLateNight : SITUATIONS.returning;
+      if (state.lastGreetingId !== returnGreeting.id && !state.usedToday.includes(returnGreeting.id)) {
+        return returnGreeting;
+      }
+    }
+    if (
+      booksContext.hasResumableUnfinishedBook
+      && hasShownPeriodGreeting
+      && state.lastGreetingId !== SITUATIONS.unfinished.id
+      && !state.usedToday.includes(SITUATIONS.unfinished.id)
+    ) {
+      return SITUATIONS.unfinished;
+    }
+  }
+
   const unusedToday = ordered.filter(greeting => !state.usedToday.includes(greeting.id));
   const preferred = unusedToday.find(greeting => greeting.id !== state.lastGreetingId);
   return preferred
@@ -239,10 +277,11 @@ function makeResult(state, changed, started) {
 }
 
 function startSession(context, date, state, sessionId, absenceMs) {
+  const previousPeriod = state.activePeriod || null;
   const dayState = prepareLocalDay(state, date);
   const period = getGreetingPeriod(date);
   const returning = hasPreviousVisit(dayState) && absenceMs >= FOUR_HOURS_MS;
-  const greeting = chooseGreeting(context, period, returning, dayState);
+  const greeting = chooseGreeting(context, period, returning, dayState, previousPeriod);
   const rotationPositions = { ...dayState.rotationPositions };
   const usedToday = [...dayState.usedToday];
 
@@ -279,31 +318,39 @@ function resolveSession(context, date, persisted, sessionId = activeSessionId) {
   const original = persisted && typeof persisted === 'object' ? persisted : {};
   const state = normalizeState(original);
   const isSameSession = state.activeSessionId === sessionId && state.activeGreetingId;
+  const currentPeriod = getGreetingPeriod(date);
+  const currentDateKey = getLocalDateKey(date);
+  const periodOrDayChanged = Boolean(
+    (state.activePeriod && state.activePeriod !== currentPeriod)
+    || (state.localDateKey && state.localDateKey !== currentDateKey)
+  );
 
-  if (isSameSession && state.inactiveAt) {
-    const absenceMs = Math.max(0, date.getTime() - Number(state.inactiveAt));
-    if (absenceMs >= FOUR_HOURS_MS) {
+  if (isSameSession) {
+    const absenceMs = state.inactiveAt
+      ? Math.max(0, date.getTime() - Number(state.inactiveAt))
+      : 0;
+    if ((state.inactiveAt && absenceMs >= FOUR_HOURS_MS) || periodOrDayChanged) {
       const nextSessionId = sessionId === activeSessionId ? createSession() : sessionId;
       return startSession(context, date, state, nextSessionId, absenceMs);
     }
 
-    const dayState = prepareLocalDay(state, date);
-    const usedToday = [...dayState.usedToday];
-    if (!usedToday.includes(state.activeGreetingId)) usedToday.push(state.activeGreetingId);
-    const resumedState = {
-      ...dayState,
-      usedToday,
-      inactiveAt: null,
-      lastActiveAt: date.getTime()
-    };
-    return makeResult(
-      resumedState,
-      JSON.stringify(original) !== JSON.stringify(resumedState),
-      false
-    );
-  }
+    if (state.inactiveAt) {
+      const dayState = prepareLocalDay(state, date);
+      const usedToday = [...dayState.usedToday];
+      if (!usedToday.includes(state.activeGreetingId)) usedToday.push(state.activeGreetingId);
+      const resumedState = {
+        ...dayState,
+        usedToday,
+        inactiveAt: null,
+        lastActiveAt: date.getTime()
+      };
+      return makeResult(
+        resumedState,
+        JSON.stringify(original) !== JSON.stringify(resumedState),
+        false
+      );
+    }
 
-  if (isSameSession) {
     const normalizedChanged = JSON.stringify(original) !== JSON.stringify(state);
     return makeResult(state, normalizedChanged, false);
   }

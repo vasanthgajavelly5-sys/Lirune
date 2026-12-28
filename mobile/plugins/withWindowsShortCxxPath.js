@@ -19,7 +19,7 @@ function applyShortCxxConfig(buildGradle) {
   if (!out.includes('buildStagingDirectory') && out.includes('    androidResources {')) {
     out = out.replace(
       '    androidResources {',
-      `    if (System.getProperty('os.name').toLowerCase().contains('windows')) {\n        externalNativeBuild {\n            cmake {\n                buildStagingDirectory new File((System.getenv('SystemDrive') ? System.getenv('SystemDrive') + '/' : System.getProperty('java.io.tmpdir') + '/') + '.lcx')\n            }\n        }\n    }\n    androidResources {`
+      `    if (System.getProperty('os.name').toLowerCase().contains('windows')) {\n        def localLcx = rootProject.file('../../.lcx')\n        def stagingDir = localLcx.absolutePath.length() <= 24 ? localLcx : new File((System.getenv('SystemDrive') ? System.getenv('SystemDrive') + '/' : System.getProperty('java.io.tmpdir') + '/') + '.lcx')\n        externalNativeBuild {\n            cmake {\n                buildStagingDirectory stagingDir\n            }\n        }\n    }\n    androidResources {`
     );
   }
   return out;

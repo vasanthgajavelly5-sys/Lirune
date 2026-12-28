@@ -9,12 +9,17 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Modal,
+  Pressable,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { Book } from '@/models/Book';
 import { READER_THEMES } from '@/theme/Colors';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n/useTranslation';
+import { getVisibleReaderActionCount } from '@/services/layout/responsiveLayout';
 
 interface ReaderControlsProps {
   book: Book;
@@ -68,7 +73,28 @@ export function ReaderControls({
   const activeTheme = READER_THEMES[themeName] || READER_THEMES.neutral;
   const { colors } = useThemeContext();
 
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const [menuVisible, setMenuVisible] = React.useState(false);
+  const secondary = [
+    ...(onOpenSearch ? [{ id: 'search', label: t('ui.readerSearch'), icon: 'search-outline' as const, action: onOpenSearch }] : []),
+    ...(onOpenTabs ? [{ id: 'tabs', label: t('ui.readerTabs'), icon: 'albums-outline' as const, action: onOpenTabs }] : []),
+    ...(onOpenTTS ? [{ id: 'tts', label: t('ui.readerReadAloud'), icon: 'volume-high-outline' as const, action: onOpenTTS }] : []),
+  ];
+  // Reserve room for Back, Bookmark, Settings, and a legible title.
+  const visibleCount = getVisibleReaderActionCount(width, fontScale, secondary.length);
+  const visibleActions = secondary.slice(0, visibleCount);
+  const overflowActions = secondary.slice(visibleCount);
+  const showAction = (id: string) => visibleActions.some(action => action.id === id);
+  const openFromMenu = (action: () => void) => {
+    setMenuVisible(false);
+    requestAnimationFrame(action);
+  };
+  React.useEffect(() => {
+    if (!overflowActions.length) setMenuVisible(false);
+  }, [overflowActions.length]);
+
   const barBg = activeTheme.surface;
   const textColor = activeTheme.text;
   const mutedColor = activeTheme.muted;
@@ -87,7 +113,7 @@ export function ReaderControls({
     if (isCurrentChapterExplicit) {
       chapterSubtitle = currentChapter;
     } else {
-      const label = `Chapter ${chapterNumber} of ${chapterCount}`;
+      const label = t('ui.chapterOf', { number: chapterNumber, count: chapterCount });
       chapterSubtitle = currentChapter ? `${label} · ${currentChapter}` : label;
     }
   } else {
@@ -102,7 +128,8 @@ export function ReaderControls({
           <TouchableOpacity
             onPress={onBack}
             style={styles.iconButton}
-            accessibilityLabel="Back to library"
+            accessibilityRole="button"
+            accessibilityLabel={t('ui.readerBack')}
           >
             <Ionicons name="arrow-back" size={24} color={iconColor} />
           </TouchableOpacity>
@@ -117,11 +144,12 @@ export function ReaderControls({
           </View>
 
           <View style={styles.rightActions}>
-            {onOpenTTS && (
+            {onOpenTTS && showAction('tts') && (
               <TouchableOpacity
                 onPress={onOpenTTS}
                 style={styles.iconButton}
-                accessibilityLabel="Read aloud (TTS)"
+                accessibilityRole="button"
+                accessibilityLabel={t('ui.readerReadAloud')}
               >
                 <Ionicons name="volume-high-outline" size={22} color={iconColor} />
               </TouchableOpacity>
@@ -130,7 +158,9 @@ export function ReaderControls({
             <TouchableOpacity
               onPress={onToggleBookmark}
               style={styles.iconButton}
-              accessibilityLabel="Bookmark this page"
+              accessibilityRole="button"
+              accessibilityState={{ selected: isBookmarked }}
+              accessibilityLabel={t(isBookmarked ? 'ui.readerRemoveBookmark' : 'ui.readerBookmark')}
             >
               <Ionicons
                 name={isBookmarked ? 'bookmark' : 'bookmark-outline'}
@@ -139,35 +169,62 @@ export function ReaderControls({
               />
             </TouchableOpacity>
 
-            {onOpenTabs && (
+            {onOpenTabs && showAction('tabs') && (
               <TouchableOpacity
                 onPress={onOpenTabs}
                 style={styles.iconButton}
                 accessibilityRole="button"
-                accessibilityLabel="Reading tabs and open books"
+                accessibilityLabel={t('ui.readerTabs')}
               >
                 <Ionicons name="albums-outline" size={21} color={iconColor} />
               </TouchableOpacity>
             )}
 
-            <TouchableOpacity
-              onPress={onOpenSearch}
-              style={styles.iconButton}
-              accessibilityLabel="Search in book"
-            >
-              <Ionicons name="search-outline" size={22} color={iconColor} />
-            </TouchableOpacity>
+            {showAction('search') && (
+              <TouchableOpacity onPress={onOpenSearch} style={styles.iconButton}
+                accessibilityRole="button" accessibilityLabel={t('ui.readerSearch')}>
+                <Ionicons name="search-outline" size={22} color={iconColor} />
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               onPress={onOpenSettings}
               style={styles.iconButton}
-              accessibilityLabel="Reader settings"
+              accessibilityRole="button"
+              accessibilityLabel={t('ui.readerSettings')}
             >
               <Ionicons name="text-outline" size={22} color={iconColor} />
             </TouchableOpacity>
+            {overflowActions.length > 0 && (
+              <TouchableOpacity onPress={() => setMenuVisible(true)} style={styles.iconButton}
+                accessibilityRole="button" accessibilityLabel={t('ui.readerMore')}
+                accessibilityState={{ expanded: menuVisible }}>
+                <Ionicons name="ellipsis-vertical" size={22} color={iconColor} />
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       </View>
+      <Modal visible={menuVisible && overflowActions.length > 0} transparent animationType="none"
+        onRequestClose={() => setMenuVisible(false)}>
+        <View style={styles.menuOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuVisible(false)}
+            accessibilityLabel={t('ui.readerCloseMenu')} />
+          <View style={[styles.menuPanel, { backgroundColor: barBg }]} accessibilityViewIsModal>
+            {overflowActions.map(item => (
+              <TouchableOpacity key={item.id} style={styles.menuItem}
+                onPress={() => openFromMenu(item.action)} accessibilityRole="button">
+                <Ionicons name={item.icon} size={22} color={iconColor} />
+                <Text style={[styles.menuText, { color: textColor }]}>{item.label}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity style={styles.menuItem} onPress={() => setMenuVisible(false)} accessibilityRole="button">
+              <Ionicons name="close-outline" size={22} color={iconColor} />
+              <Text style={[styles.menuText, { color: textColor }]}>{t('ui.readerCloseMenu')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Bottom Bar */}
       <View style={[styles.bottomBarWrapper, { backgroundColor: barBg, paddingBottom: insets.bottom }]}>
@@ -175,7 +232,8 @@ export function ReaderControls({
           <TouchableOpacity
             onPress={onOpenTOC}
             style={styles.iconButton}
-            accessibilityLabel="Table of contents"
+            accessibilityRole="button"
+            accessibilityLabel={t('ui.readerContents')}
           >
             <Ionicons name="list-outline" size={24} color={iconColor} />
           </TouchableOpacity>
@@ -184,7 +242,8 @@ export function ReaderControls({
             <TouchableOpacity
               onPress={onOpenThumbnails}
               style={styles.iconButton}
-              accessibilityLabel="Page thumbnails"
+              accessibilityRole="button"
+            accessibilityLabel={t('ui.readerThumbnails')}
             >
               <Ionicons name="grid-outline" size={20} color={iconColor} />
             </TouchableOpacity>
@@ -211,7 +270,8 @@ export function ReaderControls({
           <TouchableOpacity
             onPress={onOpenAnnotations}
             style={styles.iconButton}
-            accessibilityLabel="Annotations and notes"
+            accessibilityRole="button"
+            accessibilityLabel={t('ui.readerAnnotations')}
           >
             <Ionicons name="create-outline" size={22} color={iconColor} />
           </TouchableOpacity>
@@ -226,12 +286,12 @@ export function ReaderControls({
               accessibilityRole="button"
               accessibilityLabel={
                 autoScrollStatus === 'disabled'
-                  ? 'Auto-Scroll unavailable'
+                  ? t('ui.autoScrollUnavailable')
                   : autoScrollStatus === 'running'
-                    ? 'Auto-Scroll running'
+                    ? t('ui.autoScrollRunning')
                     : autoScrollStatus === 'paused'
-                      ? 'Auto-Scroll paused'
-                      : 'Auto-Scroll'
+                      ? t('ui.autoScrollPaused')
+                      : t('ui.autoScroll')
               }
               accessibilityHint={autoScrollReason}
               accessibilityState={{
@@ -269,6 +329,10 @@ export function ReaderControls({
 }
 
 const styles = StyleSheet.create({
+  menuOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.35)', padding: 16 },
+  menuPanel: { width: '100%', maxWidth: 340, borderRadius: 16, padding: 8, elevation: 8 },
+  menuItem: { minHeight: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
+  menuText: { fontSize: 16, flex: 1, marginStart: 12 },
   topBarWrapper: {
     position: 'absolute',
     top: 0,

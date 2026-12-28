@@ -517,6 +517,7 @@ export interface TOCItem {
   href?: string;
   cfi?: string;
   depth?: number;
+  unavailable?: boolean;
   subitems?: TOCItem[];
 }
 

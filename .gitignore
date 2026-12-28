@@ -6,6 +6,7 @@ dist/
 *.apk
 SHA256SUMS.txt
 release_notes_*.md
+github-releases-backup/
 
 # Test corpus / EPUB library
 Master_EPUB_Library_All/
@@ -21,6 +22,7 @@ downloads/
 # repository, and none of it should ever reach a build; these entries exist so
 # an accidental `git add -A` cannot commit them.
 /.local-private/
+/.lcx/
 scratch/
 artifacts/
 Batch1-Fixes/

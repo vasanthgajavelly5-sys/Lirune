@@ -21,7 +21,7 @@ import { useWebViewRecovery } from '@/hooks/useWebViewRecovery';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { READER_WEBVIEW_PROPS, createReaderNonce, withReaderCsp } from '@/services/security/webviewPolicy';
-import { parseSelectionMessage, type SelectionPayload } from '@/services/reader/selectionBridge';
+import { buildHighlightPainterScript, parseSelectionMessage, type SelectionPayload } from '@/services/reader/selectionBridge';
 import { useWebViewAutoScroll } from '@/hooks/useAutoScroll';
 import { subscribePageNavigation } from '@/services/reader/pageNavigationBus';
 import type { AutoScrollCommand, AutoScrollWebViewEvent } from '@/services/reader/autoScroll';
@@ -47,7 +47,7 @@ import {
   annotateAndChunkChapterBlocks,
   isSmallBookTier,
 } from '@/utils/scrollEngineV2Utils';
-import { resolveZipHref, archiveDirname } from '@/services/epub/zipPaths';
+import { resolveDocumentHref } from '@/services/epub/zipPaths';
 import { toPlainText } from '@/services/epub/markup';
 import { resolveInitialCoverHtml } from '@/services/epub/coverHelper';
 import { fileStorage } from '@/services/storage/FileStorage';
@@ -80,61 +80,6 @@ const PAINT_REVEAL_FALLBACK_MS = 400;
  * report.
  */
 const HYDRATION_WATCHDOG_MS = 2500;
-
-function buildHighlightPainterScript(highlights: Highlight[], currentChapterIndex: number): string {
-  const entries = highlights.flatMap((highlight) => {
-    const match = /^text:v1:(\d+|body):(\d+):(\d+)$/.exec(highlight.cfiRange);
-    if (!match || !/^#[\da-f]{6}$/i.test(highlight.color)) return [];
-    const chapter = match[1] === 'body' ? currentChapterIndex : Number(match[1]);
-    const start = Number(match[2]);
-    const end = Number(match[3]);
-    if (!Number.isSafeInteger(chapter) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end <= start) return [];
-    return [{ id: highlight.id, chapter, start, end, color: highlight.color }];
-  });
-  return `
-    (function (items, activeChapter) {
-      document.querySelectorAll('mark[data-lirune-highlight]').forEach(function (mark) {
-        mark.replaceWith(document.createTextNode(mark.textContent || ''));
-      });
-      document.body.normalize();
-      items.forEach(function (item) {
-        var section = document.querySelector('[data-chapter-index="' + item.chapter + '"]');
-        var root = section || (item.chapter === activeChapter ? document.body : null);
-        if (!root) return;
-        var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-        var nodes = [], total = 0, node;
-        while ((node = walker.nextNode())) {
-          var length = (node.nodeValue || '').length;
-          nodes.push({ node: node, start: total, end: total + length });
-          total += length;
-        }
-        if (item.end > total) return;
-        var startNode = null, endNode = null, startOffset = 0, endOffset = 0;
-        for (var i = 0; i < nodes.length; i++) {
-          var entry = nodes[i];
-          if (!startNode && item.start >= entry.start && item.start < entry.end) {
-            startNode = entry.node; startOffset = item.start - entry.start;
-          }
-          if (item.end > entry.start && item.end <= entry.end) {
-            endNode = entry.node; endOffset = item.end - entry.start; break;
-          }
-        }
-        if (!startNode || !endNode) return;
-        try {
-          var range = document.createRange();
-          range.setStart(startNode, startOffset);
-          range.setEnd(endNode, endOffset);
-          var mark = document.createElement('mark');
-          mark.setAttribute('data-lirune-highlight', item.id);
-          mark.style.backgroundColor = item.color;
-          mark.style.color = 'inherit';
-          mark.appendChild(range.extractContents());
-          range.insertNode(mark);
-        } catch (e) {}
-      });
-    })(${JSON.stringify(entries)}, ${currentChapterIndex}); true;
-  `;
-}
 
 /**
  * Chapters that outlive a reader session, keyed by resolved source path.
@@ -265,9 +210,11 @@ interface EpubReaderViewProps {
   onChapterCountLoaded?: (count: number) => void;
   onTOCLoaded?: (toc: TOCItem[]) => void;
   targetCfi?: string | null;
+  navigationRequest?: { target: string; id: number } | null;
   searchQuery?: string;
   onSearchResults?: (results: SearchResult[]) => void;
   onSelectionChange?: (selection: SelectionPayload) => void;
+  clearSelectionTick?: number;
   highlights?: Highlight[];
   onContentTextChange?: (html: string) => void;
   isControlsVisible?: boolean;
@@ -377,9 +324,11 @@ export function EpubReaderView({
   onChapterCountLoaded,
   onTOCLoaded,
   targetCfi,
+  navigationRequest,
   searchQuery,
   onSearchResults,
   onSelectionChange,
+  clearSelectionTick = 0,
   highlights = [],
   onContentTextChange,
   autoScroll,
@@ -473,6 +422,7 @@ export function EpubReaderView({
   const publishedCfisRef = useRef<Set<string>>(new Set());
   /** The last `targetCfi` this reader acted on, so one request runs exactly once. */
   const lastAppliedCfiRef = useRef<string | null>(null);
+  const handledNavigationRequestRef = useRef<number | null>(null);
   const geometryRequestRef = useRef<AppliedGeometry | null>(null);
   /** Pending debounce for the next geometry application. */
   const geometrySettleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1184,22 +1134,26 @@ export function EpubReaderView({
 
   // Jump to the requested target chapter.
   useEffect(() => {
-    if (!targetCfi || chapters.length === 0) return;
+    const explicit = navigationRequest && navigationRequest.id !== handledNavigationRequestRef.current;
+    const requestedCfi = explicit ? navigationRequest.target : targetCfi;
+    if (!requestedCfi || chapters.length === 0) return;
 
-    const target = resolveSpineTarget(targetCfi, chapters);
+    const target = resolveSpineTarget(requestedCfi, chapters);
     if (!target) return;
 
     // Detect if this target is simply an echo of recent scroll progress
     const isProgressEcho =
-      targetCfi === lastPublishedCfiRef.current ||
-      (publishedCfisRef.current && publishedCfisRef.current.has(targetCfi));
+      requestedCfi === lastPublishedCfiRef.current ||
+      (publishedCfisRef.current && publishedCfisRef.current.has(requestedCfi));
 
-    if (isProgressEcho) {
+    if (!explicit && isProgressEcho) {
       return;
     }
 
-    const decision = decideNavigation({
-      targetCfi,
+    const decision = explicit
+      ? (target.spineIndex === currentChapterIndex && target.anchor ? 'anchor-only' : 'navigate')
+      : decideNavigation({
+      targetCfi: requestedCfi,
       lastPublishedCfi: lastPublishedCfiRef.current,
       recentPublishedCfis: publishedCfisRef.current,
       lastAppliedCfi: lastAppliedCfiRef.current,
@@ -1212,10 +1166,11 @@ export function EpubReaderView({
     if (decision === 'ignore-unparseable' || decision === 'ignore-out-of-range') {
       return;
     }
+    if (explicit) handledNavigationRequestRef.current = navigationRequest.id;
 
     // Continuous scroll mode navigation
     if (continuousDocumentRef.current) {
-      lastAppliedCfiRef.current = targetCfi;
+      lastAppliedCfiRef.current = requestedCfi;
       setCurrentChapterIndex(target.spineIndex);
       pendingChapterNavigationRef.current = target.spineIndex;
 
@@ -1248,7 +1203,7 @@ export function EpubReaderView({
 
     // Paginated mode navigation
     if (decision === 'anchor-only' && target.anchor) {
-      lastAppliedCfiRef.current = targetCfi;
+      lastAppliedCfiRef.current = requestedCfi;
       webViewRef.current?.injectJavaScript(
         restorePositionScript('paginated', { anchorId: target.anchor, page: currentPageRef.current }, 0)
       );
@@ -1257,27 +1212,20 @@ export function EpubReaderView({
 
     if (decision !== 'navigate' && decision !== 'ignore-same-chapter') return;
 
-    lastAppliedCfiRef.current = targetCfi;
+    lastAppliedCfiRef.current = requestedCfi;
     const idx = target.spineIndex;
+    setStartAtEnd(false);
+    if (target.anchor) positionToRestoreRef.current = { anchorId: target.anchor, page: 0 };
     setCurrentChapterIndex(idx);
 
-    if (target.anchor) {
-      setTimeout(() => {
-        webViewRef.current?.injectJavaScript(`
-          (function () {
-            var anchor = document.getElementById(${JSON.stringify(target.anchor)}) ||
-                         document.querySelector('[name=' + JSON.stringify(${JSON.stringify(target.anchor)}) + ']');
-            if (anchor && window.__lirunePager && typeof window.__lirunePager.goToElement === 'function') {
-              window.__lirunePager.goToElement(anchor);
-            }
-          })(); true;
-        `);
-      }, 120);
-    } else {
+    if (!target.anchor) {
       setCurrentPage(0);
       setInitialScrollY(target.scrollY || 0);
+      if (idx === currentChapterIndex) {
+        webViewRef.current?.injectJavaScript('if (window.__lirunePager) window.__lirunePager.setPage(0); true;');
+      }
     }
-  }, [targetCfi, chapters, currentChapterIndex, hydrateChapters]);
+  }, [targetCfi, navigationRequest, chapters, currentChapterIndex, hydrateChapters]);
 
   /* ---------------------------------------------------------------------- */
   /* Progress                                                                 */
@@ -1418,6 +1366,11 @@ export function EpubReaderView({
     if (!webViewPainted) return;
     webViewRef.current?.injectJavaScript(buildHighlightPainterScript(highlights, currentChapterIndex));
   }, [webViewPainted, highlights, currentChapterIndex, appliedGeometry.mode]);
+
+  useEffect(() => {
+    if (!clearSelectionTick) return;
+    webViewRef.current?.injectJavaScript('if (window.getSelection) window.getSelection().removeAllRanges(); true;');
+  }, [clearSelectionTick]);
 
   /* ---------------------------------------------------------------------- */
   /* Messages                                                                 */
@@ -1579,49 +1532,49 @@ export function EpubReaderView({
           const rawHref = data.href;
           if (!rawHref || typeof rawHref !== 'string') break;
 
-          const currentSpineItem = chaptersRef.current[currentIndexRef.current];
-          const baseDir = currentSpineItem ? archiveDirname(currentSpineItem.itemPath) : '';
-          const resolved = resolveZipHref(baseDir, rawHref);
-
-          let targetSpineIdx = -1;
-          if (!resolved.path || resolved.path === currentSpineItem?.itemPath) {
-            targetSpineIdx = currentIndexRef.current;
-          } else {
-            const normPath = resolved.path.toLowerCase();
-            targetSpineIdx = chaptersRef.current.findIndex(
-              (ch) => ch.itemPath.toLowerCase() === normPath
-            );
+          const sourceIndex = typeof data.sourceChapter === 'string' && /^\d+$/.test(data.sourceChapter)
+            ? Number(data.sourceChapter) : currentIndexRef.current;
+          const source = chaptersRef.current[sourceIndex];
+          if (!source) break;
+          const resolved = resolveDocumentHref(source.itemPath, rawHref);
+          let targetSpineIdx = chaptersRef.current.findIndex(ch => ch.itemPath === resolved.path);
+          if (targetSpineIdx === -1) {
+            const matches = chaptersRef.current.map((ch, index) => ({ ch, index }))
+              .filter(({ ch }) => ch.itemPath.toLowerCase() === resolved.path.toLowerCase());
+            if (matches.length === 1) targetSpineIdx = matches[0].index;
           }
-
-          if (targetSpineIdx !== -1) {
-            lastAppliedCfiRef.current = null; // Ensure navigation takes effect
-            setCurrentChapterIndex(targetSpineIdx);
-
-            if (!continuousDocumentRef.current) {
-              setCurrentPage(0);
-              if (resolved.fragment) {
-                setTimeout(() => {
-                  webViewRef.current?.injectJavaScript(
-                    restorePositionScript('paginated', { anchorId: resolved.fragment, page: 0 }, 0)
-                  );
-                }, 100);
+          if (targetSpineIdx === -1) {
+            const name = resolved.path.split('/').pop()?.toLowerCase();
+            const matches = chaptersRef.current.map((ch, index) => ({ ch, index }))
+              .filter(({ ch }) => ch.itemPath.split('/').pop()?.toLowerCase() === name);
+            if (name && matches.length === 1) targetSpineIdx = matches[0].index;
+          }
+          if (targetSpineIdx === -1) break;
+          lastAppliedCfiRef.current = null;
+          setStartAtEnd(false);
+          const sameChapter = targetSpineIdx === currentIndexRef.current;
+          if (!continuousDocumentRef.current) {
+            setCurrentPage(0);
+            if (resolved.fragment) {
+              const position = { anchorId: resolved.fragment, page: 0 };
+              if (sameChapter) {
+                webViewRef.current?.injectJavaScript(restorePositionScript('paginated', position, 0));
+              } else {
+                positionToRestoreRef.current = position;
               }
-            } else {
-              pendingChapterNavigationRef.current = targetSpineIdx;
-              void hydrateChapters([targetSpineIdx]).then(() => {
-                webViewRef.current?.injectJavaScript(`
-                  (function () {
-                    var section = document.getElementById('chapter-${targetSpineIdx}');
-                    if (!section) return;
-                    ${resolved.fragment
-                    ? `var anchor = document.getElementById(${JSON.stringify(resolved.fragment)});
-                         (anchor && section.contains(anchor) ? anchor : section).scrollIntoView({ behavior: 'smooth' });`
-                    : `section.scrollIntoView({ behavior: 'smooth' });`
-                  }
-                  })(); true;
-                `);
-              });
+            } else if (sameChapter) {
+              webViewRef.current?.injectJavaScript('if (window.__lirunePager) window.__lirunePager.setPage(0); true;');
             }
+            setCurrentChapterIndex(targetSpineIdx);
+          } else {
+            pendingChapterNavigationRef.current = targetSpineIdx;
+            setCurrentChapterIndex(targetSpineIdx);
+            void hydrateChapters([targetSpineIdx]).then(() => {
+              webViewRef.current?.injectJavaScript(
+                'if (window.__liruneV2) window.__liruneV2.scrollToChapter(' +
+                targetSpineIdx + ',' + JSON.stringify(resolved.fragment || null) + ',false); true;'
+              );
+            });
           }
           break;
         }

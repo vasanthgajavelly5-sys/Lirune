@@ -3,11 +3,11 @@
 > **Lirune — 50+ formats supported. One reader. Every document. Your device. Your privacy.**
 
 [![Download on Microsoft Store](https://img.shields.io/badge/Microsoft_Store-Get_the_App-0078D7?logo=microsoft&logoColor=white)](https://apps.microsoft.com/detail/9PDNFZ146HDX?hl=en-us&gl=IN&ocid=pdpshare)
-[![GitHub Windows Release](https://img.shields.io/github/v/release/vasanthgajavelly5-sys/Lirune?label=Windows%20Release)](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/v6.0.0)
-[![Android APK Release](https://img.shields.io/badge/Android%20APK-v5.0.0-3DDC84?logo=android&logoColor=white)](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/android-v5.0.0)
+[![GitHub Windows Release](https://img.shields.io/github/v/release/vasanthgajavelly5-sys/Lirune?label=Windows%20Release)](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/v6.2.1)
+[![Android APK Release](https://img.shields.io/badge/Android%20APK-v5.2.0-3DDC84?logo=android&logoColor=white)](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/android-v5.2.0)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-Lirune Reader is a free, private, and open-source multi-format reading application available on the **[Microsoft Store](https://apps.microsoft.com/detail/9PDNFZ146HDX?hl=en-us&gl=IN&ocid=pdpshare)**, as a **Windows Desktop Installer / Portable Executable** (v6.0.0), and for **Android** (v5.0.0 Direct Release APK). It keeps your library, reading progress, highlights, notes, typography themes, and preferences strictly on your device without requiring an account, cloud sync, telemetry, or an internet connection.
+Lirune Reader is a free, private, and open-source multi-format reading application available on the **[Microsoft Store](https://apps.microsoft.com/detail/9PDNFZ146HDX?hl=en-us&gl=IN&ocid=pdpshare)**, as a **Windows Desktop Installer** (v6.2.1), and for **Android** (v5.2.0 Direct Release APK). It keeps your library, reading progress, highlights, notes, typography themes, and preferences strictly on your device without requiring an account, cloud sync, telemetry, or an internet connection.
 
 ---
 
@@ -52,12 +52,12 @@ Lirune Reader features full cross-platform parity across **50 canonical primary 
 
 ### 1. Windows (Desktop & Microsoft Store)
 - **Microsoft Store (Official)**: [Install from the Microsoft Store](https://apps.microsoft.com/detail/9PDNFZ146HDX?hl=en-us&gl=IN&ocid=pdpshare) (Product ID: `9PDNFZ146HDX`).
-- **Direct Installer**: Download `Lirune Reader-6.0.0-Setup.exe` from [GitHub Releases](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/v6.0.0).
+- **Direct Installer**: Download `Lirune.Reader-6.2.1-Setup.exe` from [GitHub Releases](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/v6.2.1).
 - **Portable / Batch Launcher**: Run `Launch-Lirune.bat` to launch the local build directly.
 
 ### 2. Android (Mobile & Tablet)
-- **Edition**: Lirune Reader for Android (v5.0.0), powered by React Native and Expo Router.
-- **Direct APK**: Download `Lirune-Reader-v5.0.0-release.apk` directly from [GitHub Releases](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/android-v5.0.0).
+- **Edition**: Lirune Reader for Android (v5.2.0), powered by React Native and Expo Router.
+- **Direct APK**: Download `Lirune-Reader-v5.2.0-release.apk` directly from [GitHub Releases](https://github.com/vasanthgajavelly5-sys/Lirune/releases/tag/android-v5.2.0).
 - **Mobile Engine**: Features exclusive virtualized **Scroll Engine v2**, native SQLite storage, Android Storage Access Framework (SAF) folder browsing, and zero network permissions (`android.permission.INTERNET` stripped from production release builds).
 - **Source Code**: Maintained in the `android` branch under the `mobile/` directory.
 

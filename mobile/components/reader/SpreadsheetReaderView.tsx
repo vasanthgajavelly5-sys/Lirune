@@ -4,7 +4,7 @@
  * Renders structured table with sheet tabs, theme support, and text search.
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { View, StyleSheet, ActivityIndicator, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -55,6 +55,11 @@ export function SpreadsheetReaderView({
   const [selectedSheetIndex, setSelectedSheetIndex] = useState(0);
   const webViewRef = useRef<WebView>(null);
   const targetRowRef = useRef<number | null>(null);
+  const scriptNonceRef = useRef<string | null>(null);
+  if (!scriptNonceRef.current) {
+    scriptNonceRef.current = createReaderNonce();
+  }
+  const scriptNonce = scriptNonceRef.current;
 
   const palette = READER_THEMES[settings.theme] || READER_THEMES.sepia;
 
@@ -169,7 +174,6 @@ export function SpreadsheetReaderView({
   const selectedSheetHtml = parsedData && selectedSheet
     ? SpreadsheetParser.renderHtml([selectedSheet], parsedData.title)
     : parsedData?.html;
-  const scriptNonce = createReaderNonce();
   const injectedHtml = parsedData && selectedSheetHtml
     ? `<!DOCTYPE html>
 <html>
@@ -206,20 +210,22 @@ export function SpreadsheetReaderView({
     .lirune-table {
       border-collapse: collapse;
       width: 100%;
-      min-width: 400px;
+      min-width: 100%;
     }
     .lirune-table th {
       background-color: ${palette.surface || palette.bg};
       color: ${palette.text};
       font-weight: bold;
       border: 1px solid ${palette.border};
-      padding: 8px 12px;
+      padding: 8px 10px;
       text-align: left;
+      white-space: nowrap;
     }
     .lirune-table td {
       border: 1px solid ${palette.border};
-      padding: 6px 12px;
+      padding: 6px 10px;
       color: ${palette.text};
+      overflow-wrap: break-word;
     }
     .lirune-table tr:nth-child(even) {
       background-color: rgba(128, 128, 128, 0.05);
@@ -232,6 +238,11 @@ export function SpreadsheetReaderView({
 </body>
 </html>`
     : '';
+
+  const webViewSource = useMemo(
+    () => ({ html: injectedHtml ? withReaderCsp(injectedHtml, scriptNonce) : '' }),
+    [injectedHtml, scriptNonce]
+  );
 
   const { onMessage: handleAutoScrollMessage, syncAutoScrollOnLoad } = useWebViewAutoScroll(
     webViewRef,
@@ -266,7 +277,7 @@ export function SpreadsheetReaderView({
   return (
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       {parsedData.sheets.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sheetTabs}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sheetTabsScroll} contentContainerStyle={styles.sheetTabs}>
           {parsedData.sheets.map((sheet, index) => {
             const active = index === selectedSheetIndex;
             return (
@@ -288,7 +299,7 @@ export function SpreadsheetReaderView({
       )}
       <WebView
         ref={webViewRef}
-        source={{ html: withReaderCsp(injectedHtml, scriptNonce) }}
+        source={webViewSource}
         {...READER_WEBVIEW_PROPS}
         onShouldStartLoadWithRequest={allowReaderNavigation}
         onLoadEnd={() => {
@@ -299,7 +310,7 @@ export function SpreadsheetReaderView({
           webViewRef.current?.injectJavaScript(`(function(){var row=document.querySelector('[data-row="${row}"]');if(row)row.scrollIntoView({block:'center'});})();true;`);
         }}
         onMessage={handleAutoScrollMessage}
-        style={{ backgroundColor: palette.bg }}
+        style={{ flex: 1, backgroundColor: palette.bg }}
       />
     </View>
   );
@@ -309,7 +320,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  sheetTabs: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
+  sheetTabsScroll: { flexGrow: 0, flexShrink: 0 },
+  sheetTabs: { paddingHorizontal: 12, paddingVertical: 8, gap: 6, alignItems: 'center' },
   sheetTab: { maxWidth: 180, minHeight: 32, paddingHorizontal: 12, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   center: {
     flex: 1,

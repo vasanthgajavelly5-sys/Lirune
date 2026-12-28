@@ -24,8 +24,17 @@ import { useThemeContext } from '@/theme/ThemeContext';
 
 import { LiruneBottomTabBar } from '@/components/navigation/LiruneBottomTabBar';
 import { AppThemeSwitch } from '@/components/navigation/AppThemeSwitch';
+import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
 import { NavigationContext, isNavRouteActive, useLiruneNavigation } from '@/components/navigation/NavigationContext';
 import { useTranslation } from '@/i18n/useTranslation';
+import { BUY_ME_A_COFFEE_URL, openExternalUrl } from '@/utils/externalLinks';
+import { useScrollShadow } from '@/hooks/useScrollShadow';
+import {
+  SIDE_RAIL_WIDTH,
+  WIDE_SCREEN_OFF_DP,
+  WIDE_SCREEN_ON_DP,
+  getSidePanelWidth,
+} from '@/services/layout/responsiveLayout';
 
 export { useLiruneNavigation, isNavRouteActive };
 
@@ -102,9 +111,6 @@ const NAV_ITEMS: NavItem[] = [
     activeIcon: 'sparkles',
   },
 ];
-
-const WIDE_SCREEN_OFF_DP = 640;
-const WIDE_SCREEN_ON_DP = 680;
 
 export function LiruneNavigationProvider({ children }: { children: React.ReactNode }) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -225,7 +231,7 @@ function LiruneSlideDrawer({
 
   if (!isRendered && !isOpen) return null;
 
-  const drawerWidth = Math.min(320, windowWidth * 0.82);
+  const drawerWidth = getSidePanelWidth(windowWidth, 'drawer');
 
   const translateX = anim.interpolate({
     inputRange: [0, 1],
@@ -269,9 +275,7 @@ function LiruneSlideDrawer({
       >
         {/* Brand Header */}
         <View style={styles.brandHeader}>
-          <View style={[styles.brandIconOrb, { backgroundColor: colors.accentSoft }]}>
-            <Image source={require('../../assets/icon.png')} style={{ width: 38, height: 38, borderRadius: 10 }} />
-          </View>
+          <Image source={require('../../assets/icon.png')} style={{ width: 40, height: 40, borderRadius: 11 }} />
           <View style={styles.brandInfo}>
             <Text style={[styles.brandTitle, { color: colors.text }]}>Lirune Reader</Text>
             <Text style={[styles.brandTagline, { color: colors.textMuted }]}>
@@ -283,7 +287,12 @@ function LiruneSlideDrawer({
         <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
         {/* Separate Rounded Navigation Tiles */}
-        <View style={styles.navList}>
+        <ScrollView
+          style={styles.navScroll}
+          contentContainerStyle={styles.navList}
+          showsVerticalScrollIndicator={false}
+          fadingEdgeLength={{ start: 12, end: 16 }}
+        >
           {NAV_ITEMS.map((item) => {
             const isActive = isNavRouteActive(item.route, pathname);
 
@@ -335,7 +344,7 @@ function LiruneSlideDrawer({
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
 
         {/* Footer Area */}
         <View style={styles.footerArea}>
@@ -354,6 +363,28 @@ function LiruneSlideDrawer({
               colors={colors}
             />
           </View>
+
+          <TouchableOpacity
+            style={[
+              styles.coffeeBtn,
+              {
+                backgroundColor: colors.accentSoft,
+                borderColor: colors.accent,
+              },
+            ]}
+            onPress={() => {
+              onClose();
+              void openExternalUrl(BUY_ME_A_COFFEE_URL);
+            }}
+            activeOpacity={0.75}
+            accessibilityRole="link"
+            accessibilityLabel={t('nav.support')}
+          >
+            <Ionicons name="cafe-outline" size={18} color={colors.accent} />
+            <Text style={[styles.coffeeBtnText, { color: colors.accent }]}>
+              {t('nav.support')}
+            </Text>
+          </TouchableOpacity>
         </View>
       </Animated.View>
     </View>
@@ -366,6 +397,7 @@ function LiruneSlideDrawer({
 function LiruneSideRail() {
   const { colors, scheme, appTheme, setAppThemeMode, toggleScheme } = useThemeContext();
   const { t } = useTranslation();
+  const { isScrolling, scrollProps } = useScrollShadow();
   const isDark = scheme === 'dark';
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -392,16 +424,20 @@ function LiruneSideRail() {
       ]}
     >
       {/* Top Brand Logo */}
-      <View style={[styles.railLogoOrb, { backgroundColor: colors.accentSoft }]}>
-        <Image source={require('../../assets/icon.png')} style={{ width: 34, height: 34, borderRadius: 9 }} />
-      </View>
+      <Image
+        source={require('../../assets/icon.png')}
+        style={{ width: 40, height: 40, borderRadius: 11, marginBottom: 18, flexShrink: 0 }}
+      />
 
       {/* Nav Buttons */}
-      <ScrollView
-        style={styles.railNavScroll}
-        contentContainerStyle={styles.railNavList}
-        showsVerticalScrollIndicator={false}
-      >
+      <View style={styles.railNavScroll}>
+        <ScrollView
+          style={{ flex: 1, width: '100%' }}
+          contentContainerStyle={styles.railNavList}
+          showsVerticalScrollIndicator={false}
+          fadingEdgeLength={isScrolling ? { start: 12, end: 18 } : 0}
+          {...scrollProps}
+        >
         {NAV_ITEMS.map((item) => {
           const isActive = isNavRouteActive(item.route, pathname);
 
@@ -438,10 +474,28 @@ function LiruneSideRail() {
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+        </ScrollView>
+        <ScrollEdgeFade edge="bottom" color={colors.surface} height={16} visible={isScrolling} />
+      </View>
 
       {/* Bottom Rail Actions */}
       <View style={styles.railBottom}>
+        <TouchableOpacity
+          style={[
+            styles.railIconBtn,
+            {
+              backgroundColor: colors.accentSoft,
+              borderWidth: 1,
+              borderColor: colors.accent,
+            },
+          ]}
+          onPress={() => { void openExternalUrl(BUY_ME_A_COFFEE_URL); }}
+          activeOpacity={0.75}
+          accessibilityRole="link"
+          accessibilityLabel={t('nav.support')}
+        >
+          <Ionicons name="cafe-outline" size={19} color={colors.accent} />
+        </TouchableOpacity>
         <AppThemeSwitch
           isDark={isDark}
           appTheme={appTheme}
@@ -500,13 +554,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     marginBottom: 16,
   },
-  brandIconOrb: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   brandInfo: {
     flex: 1,
   },
@@ -523,10 +570,14 @@ const styles = StyleSheet.create({
     height: 1,
     marginVertical: 12,
   },
-  navList: {
+  navScroll: {
     flex: 1,
+    minHeight: 0,
+  },
+  navList: {
     gap: 8,
     paddingTop: 4,
+    paddingBottom: 8,
   },
   navItem: {
     flexDirection: 'row',
@@ -602,19 +653,10 @@ const styles = StyleSheet.create({
 
   // Side Rail (Tablets)
   sideRail: {
-    width: 84,
+    width: SIDE_RAIL_WIDTH,
     borderRightWidth: 1,
     alignItems: 'center',
     zIndex: 100,
-  },
-  railLogoOrb: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-    flexShrink: 0,
   },
   railNavScroll: {
     flex: 1,

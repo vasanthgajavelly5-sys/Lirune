@@ -99,7 +99,7 @@ function writeDeterministicZip(outputPath, files) {
 }
 
 function getTrackedFiles() {
-  const out = execFileSync('git', ['ls-files', '-z'], { cwd: root });
+  const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root });
   return out
     .toString('utf8')
     .split('\0')
@@ -155,6 +155,7 @@ const ANDROID_PATHS = [
   'mobile/components/',
   'mobile/constants/',
   'mobile/hooks/',
+  'mobile/i18n/',
   'mobile/models/',
   'mobile/plugins/',
   'mobile/repositories/',

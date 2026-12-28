@@ -40,6 +40,7 @@ import {
 import { ZipInspectionModal } from '@/components/ZipInspectionModal';
 import { getFormatFromExtension, BookFormat, SUPPORTED_DOCUMENT_MIMES, SUPPORTED_FORMATS } from '@/models/Book';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { LiruneToast } from '@/components/LiruneToast';
 import { LiruneDialog } from '@/components/LiruneDialog';
 import { logger } from '@/utils/logger';
@@ -156,6 +157,7 @@ export default function FilesScreen() {
     scanAccessDismissed,
     setScanAccessDismissed,
   } = useSettingsStore();
+  const layout = useResponsiveLayout();
 
   const [discoveredFiles, setDiscoveredFiles] = useState<DiscoveredFile[]>([]);
   const [selectedFormat, setSelectedFormat] = useState<string>('all');
@@ -1271,6 +1273,7 @@ export default function FilesScreen() {
         viewabilityConfig={{ itemVisiblePercentThreshold: 60, minimumViewTime: 80 }}
         contentContainerStyle={[
           styles.listContent,
+          layout.pageContainerStyle,
           displayedFiles.length === 0 && styles.listContentEmpty,
         ]}
         renderItem={({ item }) => {

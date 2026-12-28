@@ -240,7 +240,12 @@ test('Android polish: Archive EPUB open flow, Downloads multi-picker, and UI pol
   const foldersSrc = fs.readFileSync(path.join(__dirname, '../app/folders/index.tsx'), 'utf8');
   assert.match(foldersSrc, /openArchiveSessionEntryToTempReader/);
   assert.match(foldersSrc, /handlePickDownloadFiles/);
-  assert.match(foldersSrc, /persisted_download_docs/);
+  assert.match(foldersSrc, /ImportService\.importFile/);
+  assert.match(foldersSrc, /Imported \$\{imported\} of \$\{picked\.length\} selected file/);
+  assert.doesNotMatch(foldersSrc, /Downloads Files \(/);
+  assert.match(foldersSrc, /getStoredCoverUri/);
+  assert.match(foldersSrc, /Migrate files selected by older versions/);
+  assert.match(foldersSrc, /DELETE FROM preferences WHERE key = \?/);
 
   const readerStoreSrc = fs.readFileSync(path.join(__dirname, '../state/readerStore.ts'), 'utf8');
   const libraryTabSrc = fs.readFileSync(path.join(__dirname, '../app/(tabs)/index.tsx'), 'utf8');

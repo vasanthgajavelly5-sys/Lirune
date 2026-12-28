@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Book, ViewMode } from '@/models/Book';
 import { BorderRadius, Spacing, Typography } from '@/theme';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { WIDE_SCREEN_ON_DP, getContentWidth } from '@/services/layout/responsiveLayout';
 import { getListCoverUri } from '@/services/storage/ThumbnailService';
 
 export interface BookCardProps {
@@ -43,8 +44,8 @@ function BookCardComponent({
   const isDark = scheme === 'dark';
   // Measured responsive width: adapts to tablet side rail and dynamic column counts.
   const { width: windowWidth } = useWindowDimensions();
-  const isTablet = windowWidth >= 680;
-  const contentWidth = availableWidth ?? (isTablet ? windowWidth - 84 : windowWidth);
+  const isTablet = windowWidth >= WIDE_SCREEN_ON_DP;
+  const contentWidth = availableWidth ?? getContentWidth(windowWidth, isTablet);
   const cols = Math.max(1, columnsCount);
   const totalHorizontalGaps = 32 + (cols - 1) * 12;
   const gridCardWidth = Math.max(120, Math.floor((contentWidth - totalHorizontalGaps) / cols));
@@ -76,6 +77,8 @@ function BookCardComponent({
     : undefined;
 
   const activeCoverUri = triedFallback ? fallbackUri : (primaryUri || fallbackUri);
+  const previewText = typeof book.metadata?.previewText === 'string' ? book.metadata.previewText.trim() : '';
+  const previewKind = typeof book.metadata?.previewKind === 'string' ? book.metadata.previewKind : 'document';
 
   const handleImageError = React.useCallback(() => {
     if (!triedFallback && fallbackUri && primaryUri !== fallbackUri) {
@@ -117,6 +120,40 @@ function BookCardComponent({
               resizeMode="cover"
               onError={handleImageError}
             />
+          ) : previewText ? (
+            <View style={[styles.paperPreviewCard, { backgroundColor: colors.surfaceElevated }]}>
+              <View
+                style={[
+                  styles.paperPreviewAccent,
+                  {
+                    backgroundColor:
+                      previewKind === 'sheet'
+                        ? colors.success
+                        : previewKind === 'slide'
+                          ? colors.warning
+                          : previewKind === 'code'
+                            ? colors.accent
+                            : previewKind === 'mail'
+                              ? colors.accentAlternative
+                              : colors.textMuted,
+                  },
+                ]}
+              />
+              <Text style={[styles.paperPreviewTitle, { color: colors.text }]} numberOfLines={2}>
+                {book.title}
+              </Text>
+              <View style={[styles.paperPreviewDivider, { backgroundColor: colors.borderSubtle }]} />
+              <Text
+                style={[
+                  styles.paperPreviewBody,
+                  { color: colors.textSecondary },
+                  previewKind === 'code' && styles.paperPreviewMono,
+                ]}
+                numberOfLines={9}
+              >
+                {previewText}
+              </Text>
+            </View>
           ) : (
             <View style={styles.fallbackCoverContent}>
               <Ionicons name="book" size={28} color="rgba(255,255,255,0.7)" style={{ marginBottom: 8 }} />
@@ -404,6 +441,40 @@ const styles = StyleSheet.create({
     fontSize: 11,
     textAlign: 'center',
   },
+  paperPreviewCard: {
+    width: '100%',
+    height: '100%',
+    paddingTop: 44,
+    paddingHorizontal: 11,
+    paddingBottom: 12,
+    justifyContent: 'flex-start',
+  },
+  paperPreviewAccent: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 4,
+  },
+  paperPreviewTitle: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    lineHeight: 15,
+    marginBottom: 5,
+  },
+  paperPreviewDivider: {
+    height: 1,
+    marginBottom: 6,
+  },
+  paperPreviewBody: {
+    fontSize: 9.5,
+    lineHeight: 13.5,
+  },
+  paperPreviewMono: {
+    fontFamily: 'monospace',
+    fontSize: 8.5,
+    lineHeight: 12.5,
+  },
   badge: {
     position: 'absolute',
     top: 10,
@@ -613,6 +684,8 @@ function areBookCardPropsEqual(prev: BookCardProps, next: BookCardProps): boolea
   if (pb.isFavorite !== nb.isFavorite) return false;
   if (pb.format !== nb.format) return false;
   if (pb.currentChapter !== nb.currentChapter) return false;
+  if (pb.metadata?.previewText !== nb.metadata?.previewText) return false;
+  if (pb.metadata?.previewKind !== nb.metadata?.previewKind) return false;
 
   return true;
 }

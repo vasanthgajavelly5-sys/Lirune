@@ -201,3 +201,92 @@ export function buildLogicalNavigationModel(
 
   return result;
 }
+
+export interface TocNavigationItem {
+  label?: string;
+  href?: string;
+}
+
+/**
+ * Resolves at most one active TOC entry index so spine positional fallback
+ * cannot accidentally highlight a second chapter alongside an explicit match.
+ */
+export function findActiveTocIndex(
+  toc: readonly TocNavigationItem[],
+  currentCfi?: string | null,
+  currentChapter?: string | null
+): number {
+  if (!toc.length) return -1;
+
+  let activeSpineIdx: number | null = null;
+  if (currentCfi) {
+    const spineMatch =
+      currentCfi.match(/^spine:(\d+)/) ||
+      currentCfi.match(/^loc:v2:ch:(\d+)/) ||
+      currentCfi.match(/^block:(\d+)/) ||
+      currentCfi.match(/chapter-(\d+)/);
+    if (spineMatch) {
+      activeSpineIdx = Number(spineMatch[1]);
+    } else {
+      const cfiMatch = currentCfi.match(/epubcfi\(\/6\/(\d+)/);
+      if (cfiMatch) {
+        activeSpineIdx = Math.max(0, Math.floor(Number(cfiMatch[1]) / 2) - 1);
+      }
+    }
+  }
+
+  if (activeSpineIdx !== null) {
+    const explicitSpineIdx = toc.findIndex(
+      (item) =>
+        item.href === 'spine:' + activeSpineIdx ||
+        item.href?.startsWith('spine:' + activeSpineIdx + ':')
+    );
+    if (explicitSpineIdx >= 0) return explicitSpineIdx;
+  }
+
+  if (currentCfi) {
+    const cfiFile = currentCfi.split('#')[0];
+    const hrefMatchIdx = toc.findIndex((item) => {
+      if (!item.href) return false;
+      const itemFile = item.href.split('#')[0];
+      return (
+        currentCfi.includes(item.href) ||
+        item.href.includes(currentCfi) ||
+        Boolean(itemFile && cfiFile.endsWith(itemFile)) ||
+        Boolean(itemFile && cfiFile && itemFile.endsWith(cfiFile))
+      );
+    });
+    if (hrefMatchIdx >= 0) return hrefMatchIdx;
+  }
+
+  const normChapter = currentChapter ? currentChapter.trim().toLowerCase() : '';
+  if (normChapter) {
+    const exactLabelIdx = toc.findIndex(
+      (item) => (item.label ? item.label.trim().toLowerCase() : '') === normChapter
+    );
+    if (exactLabelIdx >= 0) return exactLabelIdx;
+
+    const currentNumber = extractExplicitChapterNumber(normChapter);
+    const partialLabelIdx = toc.findIndex((item) => {
+      const normLabel = item.label ? item.label.trim().toLowerCase() : '';
+      if (!normLabel) return false;
+      if (currentNumber !== null) {
+        const labelNumber = extractExplicitChapterNumber(normLabel);
+        if (labelNumber !== null && labelNumber !== currentNumber) return false;
+      }
+      return normChapter.includes(normLabel) || normLabel.includes(normChapter);
+    });
+    if (partialLabelIdx >= 0) return partialLabelIdx;
+  }
+
+  if (
+    activeSpineIdx !== null &&
+    activeSpineIdx >= 0 &&
+    activeSpineIdx < toc.length &&
+    !toc.some((item) => item.href?.startsWith('spine:'))
+  ) {
+    return activeSpineIdx;
+  }
+
+  return -1;
+}

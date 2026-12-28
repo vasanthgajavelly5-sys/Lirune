@@ -10,9 +10,12 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -1007,6 +1010,60 @@ class LiruneStorageModule(private val reactContext: ReactApplicationContext) :
                 promise.resolve(true)
             } catch (_: Exception) {
                 promise.resolve(false)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun renderPdfThumbnail(sourcePath: String, targetPath: String, targetWidth: Int, promise: Promise) {
+        moduleScope.launch(Dispatchers.IO) {
+            var pfd: ParcelFileDescriptor? = null
+            var renderer: PdfRenderer? = null
+            var page: PdfRenderer.Page? = null
+            try {
+                val cleanSource = if (sourcePath.startsWith("file://")) sourcePath.substring(7) else sourcePath
+                val cleanTarget = if (targetPath.startsWith("file://")) targetPath.substring(7) else targetPath
+                pfd = if (sourcePath.startsWith("content://")) {
+                    reactContext.contentResolver.openFileDescriptor(Uri.parse(sourcePath), "r")
+                } else {
+                    val srcFile = File(cleanSource)
+                    if (!srcFile.exists()) {
+                        promise.resolve(false)
+                        return@launch
+                    }
+                    ParcelFileDescriptor.open(srcFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                }
+                if (pfd == null) {
+                    promise.resolve(false)
+                    return@launch
+                }
+                renderer = PdfRenderer(pfd)
+                if (renderer.pageCount <= 0) {
+                    promise.resolve(false)
+                    return@launch
+                }
+                page = renderer.openPage(0)
+                val targetW = if (targetWidth > 0) targetWidth else 420
+                val ratio = page.height.toFloat() / maxOf(1, page.width).toFloat()
+                val targetH = maxOf(1, minOf((targetW * 2.2f).toInt(), (targetW * ratio).toInt()))
+                val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(Color.WHITE)
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+                val outFile = File(cleanTarget)
+                outFile.parentFile?.mkdirs()
+                FileOutputStream(outFile).use { fos ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 85, fos)
+                    fos.flush()
+                }
+                bitmap.recycle()
+                promise.resolve(true)
+            } catch (_: Exception) {
+                promise.resolve(false)
+            } finally {
+                try { page?.close() } catch (_: Exception) {}
+                try { renderer?.close() } catch (_: Exception) {}
+                try { pfd?.close() } catch (_: Exception) {}
             }
         }
     }

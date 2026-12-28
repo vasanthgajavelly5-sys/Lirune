@@ -107,3 +107,71 @@ export function parseSelectionMessage(
     locator: typeof data.locator === 'string' ? data.locator : undefined,
   };
 }
+
+export interface HighlightPaintInput {
+  id: string;
+  cfiRange: string;
+  color: string;
+}
+
+/**
+ * Generates WebView JS that unwraps old highlight marks and paints active highlights
+ * cleanly via text-node splitting so adjacent, out-of-order, and cross-paragraph marks work.
+ */
+export function buildHighlightPainterScript(
+  highlights: readonly HighlightPaintInput[],
+  currentChapterIndex: number
+): string {
+  const entries = highlights.flatMap((highlight) => {
+    const match = /^text:v1:(\d+|body):(\d+):(\d+)$/.exec(highlight.cfiRange);
+    if (!match || !/^#[\da-f]{6}$/i.test(highlight.color)) return [];
+    const chapter = match[1] === 'body' ? currentChapterIndex : Number(match[1]);
+    const start = Number(match[2]);
+    const end = Number(match[3]);
+    if (!Number.isSafeInteger(chapter) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end <= start) return [];
+    return [{ id: highlight.id, chapter, start, end, color: highlight.color }];
+  });
+  return `
+    (function (items, activeChapter) {
+      document.querySelectorAll('mark[data-lirune-highlight]').forEach(function (mark) {
+        mark.replaceWith(document.createTextNode(mark.textContent || ''));
+      });
+      document.body.normalize();
+      items.forEach(function (item) {
+        var section = document.querySelector('[data-chapter-index="' + item.chapter + '"]');
+        var root = section || (item.chapter === activeChapter ? document.body : null);
+        if (!root) return;
+        var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        var slices = [], total = 0, node;
+        while ((node = walker.nextNode())) {
+          var length = (node.nodeValue || '').length;
+          var segStart = total;
+          var segEnd = total + length;
+          total = segEnd;
+          if (segEnd <= item.start || segStart >= item.end || length === 0) continue;
+          slices.push({
+            node: node,
+            localStart: Math.max(0, item.start - segStart),
+            localEnd: Math.min(length, item.end - segStart)
+          });
+        }
+        slices.forEach(function (slice) {
+          try {
+            var parent = slice.node.parentNode;
+            if (!parent) return;
+            var target = slice.localStart > 0 ? slice.node.splitText(slice.localStart) : slice.node;
+            var spanLen = slice.localEnd - slice.localStart;
+            if (spanLen < (target.nodeValue || '').length) target.splitText(spanLen);
+            var mark = document.createElement('mark');
+            mark.setAttribute('data-lirune-highlight', item.id);
+            mark.style.backgroundColor = item.color;
+            mark.style.color = '#1A1A1A';
+            mark.style.borderRadius = '2px';
+            parent.replaceChild(mark, target);
+            mark.appendChild(target);
+          } catch (e) {}
+        });
+      });
+    })(${JSON.stringify(entries)}, ${currentChapterIndex}); true;
+  `;
+}

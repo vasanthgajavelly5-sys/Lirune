@@ -81,11 +81,35 @@ import {
 import type { SelectionPayload } from '@/services/reader/selectionBridge';
 import { SourceUnavailableError, UnsupportedFormatError } from '@/utils/errors';
 import { getBookRepository } from '@/repositories';
-import { logger } from '@/utils/logger';
+import { logger, toUserErrorMessage } from '@/utils/logger';
 import { perf } from '@/utils/perf';
 
 const TAG = 'ReaderScreen';
 const HIGHLIGHT_COLORS = ['#FFEB3B', '#4ECDC4', '#FF8A80', '#A8E6CF', '#FFD3B6', '#DED2F9'];
+const SELF_INSETTED_FORMATS = new Set([
+  'epub',
+  'kepub',
+  'pdf',
+  'cbz',
+  'cbr',
+  'cb7',
+  'cbt',
+  'jpg',
+  'png',
+  'webp',
+  'tiff',
+  'bmp',
+  'gif',
+  'avif',
+  'svg',
+  'heic',
+  'heif',
+  'xml',
+  'json',
+  'yaml',
+  'yml',
+  'log',
+]);
 
 type ReaderResolutionStatus = 'resolving' | 'loading' | 'ready' | 'failed' | 'unavailable' | 'unsupported';
 
@@ -165,12 +189,15 @@ export default function ReaderScreen() {
   }, [currentBookId, hasBookOverride, clearBookOverride, resetReaderSettings]);
 
   const [resolutionStatus, setResolutionStatus] = useState<ReaderResolutionStatus>('resolving');
+  const [epubNavigation, setEpubNavigation] = useState<{ target: string; id: number; bookId: string } | null>(null);
+  const navigationSequence = useRef(0);
   // The resolved path is bound to the book it was resolved for. Without this binding a
   // book switch can render the new book's engine with the previous book's file path,
   // because the store's currentBook updates one render before resolution completes.
   const [resolvedSource, setResolvedSource] = useState<{ bookId: string; path: string } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selection, setSelection] = useState<SelectionPayload>({ text: '', top: 0 });
+  const [clearSelectionTick, setClearSelectionTick] = useState(0);
   const [readerContentText, setReaderContentText] = useState('');
   const [readerContentRevision, setReaderContentRevision] = useState(0);
   const ttsAutoAdvancePendingRef = useRef(false);
@@ -490,15 +517,18 @@ export default function ReaderScreen() {
     [selection.text, selection.locator, currentCfi, addHighlight]
   );
 
-  // 1. Initialize book from ID if not already loaded in store
+  // 1. Initialize book from ID if not already loaded in store (do not depend on currentBook so
+  // switching books cleanly via openBook + setParams never bounces back to the previous route param).
   useEffect(() => {
     let cancelled = false;
     async function initBook() {
-      if (isExitingRef.current) return;
-      if (bookId && (!currentBook || currentBook.id !== bookId)) {
+      if (isExitingRef.current || !bookId) return;
+      const activeCurrentBook = useReaderStore.getState().currentBook;
+      if (!activeCurrentBook || activeCurrentBook.id !== bookId) {
         setResolutionStatus('resolving');
+        setResolvedSource(null);
         resolvedBookKeyRef.current = null;
-        let bookToOpen = books.find((b) => b.id === bookId);
+        let bookToOpen = useLibraryStore.getState().books.find((b) => b.id === bookId);
         if (!bookToOpen) {
           try {
             const repo = getBookRepository();
@@ -509,18 +539,18 @@ export default function ReaderScreen() {
           }
         }
         if (!cancelled && bookToOpen) {
-          openBook(bookToOpen);
-        } else if (!cancelled && !bookToOpen && books.length > 0) {
+          void openBook(bookToOpen);
+        } else if (!cancelled && !bookToOpen && useLibraryStore.getState().books.length > 0) {
           setResolutionStatus('failed');
           setErrorMessage('Book not found in library.');
         }
       }
     }
-    initBook();
+    void initBook();
     return () => {
       cancelled = true;
     };
-  }, [bookId, books, currentBook, openBook]);
+  }, [bookId, openBook]);
 
   // Safety net: ensure resolving never hangs indefinitely
   useEffect(() => {
@@ -567,36 +597,40 @@ export default function ReaderScreen() {
       logger.error(TAG, `Source resolution error for book (${book.id})`, err);
       if (err instanceof UnsupportedFormatError || err.name === 'UnsupportedFormatError') {
         setResolutionStatus('unsupported');
-        setErrorMessage(err.message || 'This document format is not supported.');
+        setErrorMessage(toUserErrorMessage(err, 'This document format is not supported.'));
       } else if (err instanceof SourceUnavailableError || err.name === 'SourceUnavailableError') {
         setResolutionStatus('unavailable');
-        setErrorMessage(err.message || 'Original file is no longer accessible at this location.');
+        setErrorMessage(toUserErrorMessage(err, 'Original file is no longer accessible at this location.'));
       } else {
         setResolutionStatus('failed');
-        setErrorMessage(err.message || 'Could not load document.');
+        setErrorMessage(toUserErrorMessage(err, 'Could not load document.'));
       }
     }
   }, []);
 
   const [retryCount, setRetryCount] = useState(0);
+  useEffect(() => {
+    setRetryCount(0);
+  }, [currentBook?.id]);
 
   const handleUpdateChapterCount = useCallback(
     async (count: number) => {
-      if (!currentBook || currentBook.chapterCount === count || count <= 0) return;
-      const updatedBook: Book = { ...currentBook, chapterCount: count };
+      const latestBook = useReaderStore.getState().currentBook;
+      if (!latestBook || latestBook.chapterCount === count || count <= 0) return;
+      const updatedBook: Book = { ...latestBook, chapterCount: count };
       // The live stores are updated before the write is awaited: the reader's own
       // footer already knows this count, and a header that lagged behind it for
       // the length of a database write is exactly the "two different chapter
       // numbers" report this ordering removes.
       useReaderStore.setState({ currentBook: updatedBook, chapterCount: count });
-      if (currentBook.isDirectOpen) return;
+      if (latestBook.isDirectOpen) return;
       try {
         await useLibraryStore.getState().updateBook(updatedBook);
       } catch (err) {
         logger.warn(TAG, 'Failed to persist document chapter/page count', err);
       }
     },
-    [currentBook]
+    []
   );
 
   useEffect(() => {
@@ -743,11 +777,12 @@ export default function ReaderScreen() {
 
   // Jump handlers
   const handleSelectChapter = (item: TOCItem, index: number) => {
+    if (item.unavailable) return;
     const totalChapters = currentBook?.chapterCount || toc.length || 1;
     const estimatedPercent = Math.min(100, Math.max(0, Math.round((index / totalChapters) * 100)));
-    let targetHref = item.href || ('spine:' + index);
-    if (currentCfi === targetHref) {
-      targetHref += (targetHref.includes('?') ? '&' : '?') + 't=' + Date.now();
+    const targetHref = item.href || ('spine:' + index);
+    if (currentBook && (currentBook.format === 'epub' || currentBook.format === 'kepub')) {
+      setEpubNavigation({ target: targetHref, id: ++navigationSequence.current, bookId: currentBook.id });
     }
     updateProgress(estimatedPercent, targetHref, item.label);
   };
@@ -800,7 +835,9 @@ export default function ReaderScreen() {
       filePath: resolvedPath || loadingBook.filePath || loadingBook.uri,
     };
   }, [loadingBook, resolvedPath]);
-  const isResolvingBook = Boolean(activeBook && !activeBook.filePath && resolutionStatus === 'resolving');
+  const isResolvingBook = !activeBook
+    ? false
+    : resolutionStatus === 'resolving' || resolvedSource?.bookId !== activeBook.id;
 
   const ttsAdvanceContextRef = useRef({ activeBook, currentCfi, updateProgress });
   ttsAdvanceContextRef.current = { activeBook, currentCfi, updateProgress };
@@ -1002,7 +1039,12 @@ export default function ReaderScreen() {
         onExit={handleExitReader}
       >
         {!isResolvingBook && (
-          <>
+          <View
+            style={{
+              flex: 1,
+              paddingTop: SELF_INSETTED_FORMATS.has(activeBook.format) ? 0 : insets.top,
+            }}
+          >
         {/* Format-Specific Engine View */}
         {(activeBook.format === 'epub' || activeBook.format === 'kepub') && (
           <EpubReaderView
@@ -1014,8 +1056,10 @@ export default function ReaderScreen() {
             onChapterCountLoaded={handleUpdateChapterCount}
             onTOCLoaded={setTOC}
             targetCfi={currentCfi}
+            navigationRequest={epubNavigation?.bookId === activeBook.id ? epubNavigation : null}
             onSearchResults={handleSearchResults}
             onSelectionChange={handleSelectionChange}
+            clearSelectionTick={clearSelectionTick}
             highlights={highlights.filter((highlight) => highlight.bookId === activeBook.id)}
             onContentTextChange={handleReaderContentTextChange}
             searchQuery={searchQuery}
@@ -1348,7 +1392,7 @@ export default function ReaderScreen() {
             onAutoScrollEvent={handleAutoScrollEvent}
           />
         )}
-          </>
+          </View>
         )}
       </ReaderErrorBoundary>
 
@@ -1367,7 +1411,7 @@ export default function ReaderScreen() {
             {
               backgroundColor: palette.surface ?? colors.surface,
               borderColor: palette.muted ? `${palette.muted}33` : colors.borderSubtle,
-              bottom: Math.max(insets.bottom, 16) + 16,
+              bottom: isControlsVisible ? insets.bottom + 68 : Math.max(insets.bottom, 16) + 16,
               left: Math.max(12, insets.left),
               right: Math.max(12, insets.right),
               maxWidth: 520,
@@ -1406,7 +1450,10 @@ export default function ReaderScreen() {
               accessibilityRole="button"
               accessibilityLabel="Dismiss selection"
               hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              onPress={() => setSelection({ text: '', top: 0 })}
+              onPress={() => {
+                setSelection({ text: '', top: 0 });
+                setClearSelectionTick((n) => n + 1);
+              }}
               style={[
                 styles.highlightCancel,
                 { borderColor: palette.muted ? `${palette.muted}40` : colors.borderSubtle },

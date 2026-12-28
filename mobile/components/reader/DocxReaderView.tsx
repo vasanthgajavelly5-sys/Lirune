@@ -3,7 +3,7 @@
  * Renders DOCX content in reflowable reader with theme support, progress, and text selection.
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { View, StyleSheet, ActivityIndicator, Text } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -56,6 +56,13 @@ export function DocxReaderView({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const webViewRef = useRef<WebView>(null);
+  const callbacksRef = useRef({ onChapterCountLoaded, onContentTextChange, onTOCLoaded });
+  callbacksRef.current = { onChapterCountLoaded, onContentTextChange, onTOCLoaded };
+  const scriptNonceRef = useRef<string | null>(null);
+  if (!scriptNonceRef.current) {
+    scriptNonceRef.current = createReaderNonce();
+  }
+  const scriptNonce = scriptNonceRef.current;
 
   const palette = READER_THEMES[settings.theme] || READER_THEMES.sepia;
 
@@ -74,13 +81,13 @@ export function DocxReaderView({
         if (!active) return;
 
         setHtmlContent(parsed.html);
-        onContentTextChange?.(parsed.html);
+        callbacksRef.current.onContentTextChange?.(parsed.html);
         setIsLoading(false);
 
         // Extract TOC from headings
         const headings = parsed.html.match(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi) || [];
-        onChapterCountLoaded?.(Math.max(1, headings.length));
-        if (onTOCLoaded) {
+        callbacksRef.current.onChapterCountLoaded?.(Math.max(1, headings.length));
+        if (callbacksRef.current.onTOCLoaded) {
           const toc: TOCItem[] = headings.map((h, i) => {
             let cleanText = h;
             while (/<[^>]+>/.test(cleanText)) {
@@ -94,7 +101,7 @@ export function DocxReaderView({
               depth: 0,
             };
           });
-          onTOCLoaded(toc);
+          callbacksRef.current.onTOCLoaded(toc);
         }
       } catch (err: any) {
         logger.error(TAG, 'Failed to parse DOCX document', err);
@@ -109,7 +116,7 @@ export function DocxReaderView({
     return () => {
       active = false;
     };
-  }, [book.filePath, book.uri, onChapterCountLoaded, onContentTextChange, onTOCLoaded]);
+  }, [book.filePath, book.uri]);
 
   useEffect(() => {
     const cssFont = getCssFontFamily(settings.fontFamily);
@@ -196,27 +203,10 @@ export function DocxReaderView({
     handleMessage
   );
 
-  if (isLoading) {
-    return (
-      <View style={[styles.centered, { backgroundColor: palette.bg }]}>
-        <ActivityIndicator size="large" color={palette.link} />
-        <Text style={[styles.statusText, { color: palette.muted }]}>Reading Word document...</Text>
-      </View>
-    );
-  }
-
-  if (error || !htmlContent) {
-    return (
-      <View style={[styles.centered, { backgroundColor: palette.bg }]}>
-        <Text style={[styles.errorTitle, { color: palette.text }]}>Unable to open Word document</Text>
-        <Text style={[styles.statusText, { color: palette.muted }]}>{error || 'Document is empty.'}</Text>
-      </View>
-    );
-  }
-
-  const cardBg = palette.surface || palette.bg;
-  const scriptNonce = createReaderNonce();
-  const injectedHtml = `
+  const webViewSource = useMemo(() => {
+    if (!htmlContent) return { html: '' };
+    const cardBg = palette.surface || palette.bg;
+    const injectedHtml = `
     <!DOCTYPE html>
     <html>
     <head>
@@ -359,14 +349,36 @@ export function DocxReaderView({
     </body>
     </html>
   `;
+    return { html: withReaderCsp(injectedHtml, scriptNonce) };
+    // Theme/typography updates after initial mount are injected live via #reader-theme-override.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [htmlContent, scriptNonce]);
+
+  if (isLoading) {
+    return (
+      <View style={[styles.centered, { backgroundColor: palette.bg }]}>
+        <ActivityIndicator size="large" color={palette.link} />
+        <Text style={[styles.statusText, { color: palette.muted }]}>Reading Word document...</Text>
+      </View>
+    );
+  }
+
+  if (error || !htmlContent) {
+    return (
+      <View style={[styles.centered, { backgroundColor: palette.bg }]}>
+        <Text style={[styles.errorTitle, { color: palette.text }]}>Unable to open Word document</Text>
+        <Text style={[styles.statusText, { color: palette.muted }]}>{error || 'Document is empty.'}</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       <WebView
         ref={webViewRef}
         {...READER_WEBVIEW_PROPS}
-        source={{ html: withReaderCsp(injectedHtml, scriptNonce) }}
-        style={{ backgroundColor: palette.bg }}
+        source={webViewSource}
+        style={{ flex: 1, backgroundColor: palette.bg }}
         onMessage={handleAutoScrollMessage}
         onLoadEnd={() => {
           handleLoadEnd();

@@ -845,6 +845,29 @@
   max-height: 300px;
   overflow-y: auto;
   margin: var(--sp-3) 0;
+  position: relative;
+}
+.add-to-collection-list::before,
+.add-to-collection-list::after {
+  content: '';
+  position: sticky;
+  left: 0;
+  right: 0;
+  display: block;
+  pointer-events: none;
+  z-index: 2;
+}
+.add-to-collection-list::before {
+  top: 0;
+  height: 12px;
+  margin-bottom: -12px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg-elevated) 92%, transparent), transparent);
+}
+.add-to-collection-list::after {
+  bottom: 0;
+  height: 12px;
+  margin-top: -12px;
+  background: linear-gradient(to top, color-mix(in srgb, var(--bg-elevated) 92%, transparent), transparent);
 }
 .add-to-collection-empty {
   padding: var(--sp-4);
@@ -950,8 +973,15 @@
   justify-content: space-between;
   gap: var(--sp-4);
   padding: var(--sp-5) var(--sp-6);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 45%, transparent);
+  box-shadow: none;
+  position: relative;
+  z-index: 2;
   flex-shrink: 0;
+  transition: box-shadow var(--dur-fast) var(--ease-io);
+}
+.modal.is-scrolling .modal-header {
+  box-shadow: 0 6px 16px -12px rgba(17, 21, 27, 0.2);
 }
 .modal-header > :first-child {
   flex: 1;
@@ -972,6 +1002,35 @@
   overflow-y: auto;
   flex: 1;
   min-height: 0;
+  position: relative;
+}
+.modal-body::before,
+.modal-body::after {
+  content: '';
+  position: sticky;
+  left: 0;
+  right: 0;
+  display: block;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-io);
+}
+.modal.is-scrolling .modal-body::before,
+.modal.is-scrolling .modal-body::after {
+  opacity: 1;
+}
+.modal-body::before {
+  top: 0;
+  height: 12px;
+  margin-bottom: -12px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg-elevated) 90%, var(--text-primary) 3%), transparent);
+}
+.modal-body::after {
+  bottom: 0;
+  height: 12px;
+  margin-top: -12px;
+  background: linear-gradient(to top, color-mix(in srgb, var(--bg-elevated) 88%, transparent), transparent);
 }
 .modal-footer {
   display: flex;
@@ -980,8 +1039,15 @@
   flex-wrap: wrap;
   gap: var(--sp-3);
   padding: var(--sp-4) var(--sp-6);
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid color-mix(in srgb, var(--border-subtle) 45%, transparent);
+  box-shadow: none;
+  position: relative;
+  z-index: 2;
   flex-shrink: 0;
+  transition: box-shadow var(--dur-fast) var(--ease-io);
+}
+.modal.is-scrolling .modal-footer {
+  box-shadow: 0 -6px 16px -12px rgba(17, 21, 27, 0.16);
 }
 @media (max-width: 640px) {
   .modal-backdrop {

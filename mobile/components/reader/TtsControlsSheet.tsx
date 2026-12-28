@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { formatSleepCountdown, ttsService, TtsState } from '@/services/tts/TtsService';
 import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 interface TtsControlsSheetProps {
   visible: boolean;
@@ -36,6 +37,7 @@ export function TtsControlsSheet({
 }: TtsControlsSheetProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useThemeContext();
+  const layout = useResponsiveLayout();
   const palette = READER_THEMES[themeName] || READER_THEMES.neutral;
   const isDark = isDarkReaderTheme(themeName);
 
@@ -77,6 +79,7 @@ export function TtsControlsSheet({
     <View
       style={[
         styles.container,
+        layout.sheetContainerStyle,
         {
           backgroundColor: palette.surface,
           borderTopColor: palette.border || 'rgba(128,128,128,0.2)',
@@ -380,7 +383,7 @@ export function TtsControlsSheet({
       {/* Voice Selection Modal */}
       <Modal visible={showVoicePicker} transparent animationType="slide">
         <View style={styles.modalOverlay}>
-          <View style={[styles.voiceModalContent, { backgroundColor: palette.surface }]}>
+          <View style={[styles.voiceModalContent, layout.sheetContainerStyle, { backgroundColor: palette.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: palette.text }]}>Select Local Voice</Text>
               <TouchableOpacity onPress={() => setShowVoicePicker(false)}>

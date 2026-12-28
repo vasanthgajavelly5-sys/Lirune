@@ -30,6 +30,16 @@ const Utils = {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(decimals)) + ' ' + sizes[i];
   },
 
+  // Convert technical exceptions to calm user-facing error text
+  friendlyError: (err, fallback) => {
+    const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+    const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!cleaned || cleaned.length > 160 || /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|ENOENT|EACCES|EPERM|Cannot read|undefined is not|null is|SQLITE_[A-Z_]+|at\s+\S+:\d+)\b|[A-Za-z]:\\|\//i.test(cleaned)) {
+      return fallback;
+    }
+    return cleaned;
+  },
+
   // Format relative or friendly date
   formatDate: (timestamp) => {
     if (!timestamp) return '—';
@@ -418,6 +428,34 @@ const Utils = {
       document.addEventListener('input', syncEvent);
       document.addEventListener('change', syncEvent);
     }
+  },
+
+  // Toggle .is-scrolling only during active scroll away from the top edge
+  bindScrollShadow: (scrollEl, targetEl = scrollEl, delayMs = 550) => {
+    if (!scrollEl || !targetEl || scrollEl.dataset?.scrollShadowBound) return () => {};
+    if (scrollEl.dataset) scrollEl.dataset.scrollShadowBound = '1';
+    let idleTimer = null;
+    const clear = () => {
+      clearTimeout(idleTimer);
+      targetEl.classList.remove('is-scrolling');
+    };
+    const onScroll = () => {
+      if ((scrollEl.scrollTop || 0) <= 2) {
+        clear();
+        return;
+      }
+      targetEl.classList.add('is-scrolling');
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        targetEl.classList.remove('is-scrolling');
+      }, delayMs);
+    };
+    scrollEl.addEventListener('scroll', onScroll, { passive: true });
+    targetEl.classList.remove('is-scrolling');
+    return () => {
+      clear();
+      scrollEl.removeEventListener('scroll', onScroll);
+    };
   }
 };
 

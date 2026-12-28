@@ -3,6 +3,7 @@ import { getLocales } from 'expo-localization';
 import { en, type TranslationDictionary } from './en';
 import { xx } from './xx';
 import { yy } from './yy';
+import { ui } from './ui';
 
 export type SupportedLocale = 'en' | 'xx' | 'yy';
 export type LanguagePreference = 'system' | SupportedLocale;
@@ -117,6 +118,11 @@ export function translate(
   key: string,
   vars?: Record<string, string | number>
 ): string {
+  if (key.startsWith('ui.')) {
+    const name = key.slice(3);
+    const localized = ui[locale] as Record<string, string>;
+    return interpolate(localized[name] ?? (ui.en as Record<string, string>)[name] ?? key, vars);
+  }
   const dict = LOCALES[locale] || en;
   const value = lookupKey(dict, key) ?? lookupKey(en, key) ?? key;
   return interpolate(value, vars);

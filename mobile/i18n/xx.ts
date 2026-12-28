@@ -25,6 +25,7 @@ export const xx: TranslationDictionary = {
     statistics: 'Estadísticas',
     settings: 'Ajustes',
     about: 'Acerca de',
+    support: 'Invítame a un café',
   },
   library: {
     title: 'Mi biblioteca',

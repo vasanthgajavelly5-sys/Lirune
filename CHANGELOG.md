@@ -1,9 +1,34 @@
+## Desktop v6.2.2 — EPUB Progress Guard, Dedicated Collections View, Pinned Controls & i18n/RTL (2026-12-27)
+
+- **Dedicated Collections View & Rename:** Removed the inline Collection filter dropdown from the Library search row (`index.html`), added a top-bar `#open-collections-btn` toggle into a dedicated `#collections-view` with overview + shelf detail views, search, book management, delete, and **Rename collection** support (`js/library.js`).
+- **Pinned Library Controls & Greeting Spacing:** Pinned `#library-greeting` and `.library-search-row` above scrollable `#lib-content` (`css/library.css`), and added clean spacing before `?` across question greetings (`shared/greeting.js`).
+- **Prefixed OPF Cover Fallback:** Added `extractEpubFallbackCover()` (`js/library.js`) so `<ns0:package>` / `<ns0:item>` EPUB covers resolve cleanly when `epub.js` returns `null`.
+- **EPUB Navigation Race & Exact Position Preservation:** Exposed `EpubLoader.hasUserInteracted()` and updated `EpubReaderAdapter._alignWithSavedProgress()` (`js/reader/epubAdapter.js`) so background location alignment never blocks `Reader.open()`, never overrides an exact saved CFI, and aborts if the user has already navigated via TOC, links, or pagination.
+- **Desktop Offline Localization & RTL Layout:** Expanded `LiruneI18n` (`js/i18n.js`) across Library controls, Collections, Sort popover, book counts, Modals, Quick/Full Settings, and `[data-i18n-title]` / `[data-i18n-aria-label]` bindings with instant `lirune:localechange` updates and `[dir='rtl']` CSS layout rules in `css/base.css`.
+- **Release Automation:** Added `scripts/validate-windows-release.bat` for sequential Windows lint, typecheck, modernization, i18n parity, format parity, dependency boundaries, audit, unit/integration, launcher, CDP E2E, and `--with-package` EXE/APPX validation.
+
+## Android v5.2.2 (versionCode 22) — Dedicated Collection Screen, Pinned Library Controls, Folder Cover Normalization & i18n Polish (2026-12-27)
+
+- **Dedicated Collection View & Rename:** Removed collection filter chips from the Library home screen (`mobile/app/(tabs)/index.tsx`), implemented a dedicated `mobile/app/collection/[id].tsx` detail view with search, sort, add/remove books, delete, direct reading, and **Rename Collection** (`libraryStore.renameCollection`), and updated `(tabs)/collections.tsx` to open collections in their dedicated view instead of redirecting to Library.
+- **Pinned Library Controls & Greeting Spacing:** Moved search, category pills (`All | Reading | Favorites`), and `Sort` above `SectionList` (`mobile/app/(tabs)/index.tsx`) so scrolling starts cleanly below the categories bar, and added breathing space around `?` greetings (`shared/greeting.js`).
+- **Folder & Library EPUB Cover Extraction Fix:** Normalized prefixed OPF tags (`<ns0:item>`, `<ns0:meta>`, `<ns0:reference>`) via `normalizeOpfElements` in `MetadataExtractor.ts`, retained original extracted covers when thumbnail resizing returns `null` (`FolderCoverService.ts`), and updated `mobile/app/folders/index.tsx` so missing-cover `In Library` EPUBs still extract covers without cancelling active queue fetches.
+- **EPUB Compatibility & Navigation:** Restored bounded spine-less manifest fallback in `mobile/services/epub/package.ts` (preferring non-`nav` XHTML documents cleanly while preserving prefixed-OPF normalization and strict empty-book rejection), verified chapter-start / `#fragment` / relative `../sub/page.xhtml#deep-anchor` links and `31/31` corpus EPUBs live on device.
+- **Offline UI & RTL Coverage:** Localized Library category filter chips, section/library book counts, Settings theme (`Dark`/`Light`/`System`), and reading flow (`Page`/`Scroll`) toggles via `mobile/i18n/ui.ts`, and refined `LibraryCategoryPills.tsx` padding so localized filter pills render without ellipsis truncation.
+- **Folders Shortcut Deduplication:** Deduplicated pinned/authorized folder rows in `mobile/app/folders/index.tsx` using canonical `parseDirectoryLocation` paths across SAF tree URIs and `MANAGE_EXTERNAL_STORAGE` filesystem paths.
+
 ## Desktop v6.2.1 — Emergency UI Fixes, Icon Pipeline & Theme Sync (2026-12-22)
 
 - **Library UI Consolidation & Cleanup:** Removed the Library All Tags filter strip (preserving stored book tags, editing in Book Details, and backup/restore), moved grouping into the unified Sort menu with collapsible sections (`shared/libraryGrouping.js`), replaced archive card folder glyphs with distinct archive-box icons across Desktop and Android, and hid wrapped fallback titles inside Desktop List View thumbnails.
 - **Icon & Branding Pipeline:** Fixed transparent edge alpha contamination (`decontaminate_alpha`) in `generate_icon.py` and `scripts/generate_android_branding.py`, removed inline header `border-radius` clipping in `index.html`, and regenerated crisp multi-size ICO/PNG/APPX/Android mipmap assets from canonical `assets/branding/*.svg`.
 - **Smooth App Theme Switching:** Fixed Light/Dark surface background desynchronization by assigning `#library-view` its own themed background in `css/library.css` and flushing transition rules before theme swaps in `js/themes.js`.
 - **Build & Tooling:** Updated `scripts/audit-prod.js` to use `npm audit --omit=dev --json`.
+
+## Android v5.2.1 (versionCode 21) — Library, Branding & Compatibility Alignment (2026-12-22)
+
+- **Library:** Removed the All Tags filter while preserving stored tags and Book Details editing; added independently collapsible sections across supported grouping modes.
+- **Presentation:** Added distinct archive icons, cleaned up Android library fallbacks, refreshed adaptive launcher assets, and aligned themed root and tab backgrounds.
+- **Compatibility:** Includes the existing Phase 2 Android format and intent improvements. Release claims remain limited to verified format behavior; compressed RAR virtual-folder browsing is not supported on Android.
+- **Release status:** Source verification and release validation are pending; this changelog entry does not indicate publication.
 
 ---
 

@@ -21,6 +21,7 @@ import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { useLibraryStore } from '@/state/libraryStore';
 import { useThemeContext } from '@/theme/ThemeContext';
 import { getStoredCoverUri } from '@/utils/thumbnailUtils';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 interface ReaderTabsSheetProps {
   visible: boolean;
@@ -41,6 +42,7 @@ export function ReaderTabsSheet({
 }: ReaderTabsSheetProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useThemeContext();
+  const layout = useResponsiveLayout();
   const { books } = useLibraryStore();
   const activeTheme = READER_THEMES[themeName] || READER_THEMES.neutral;
   const isThemeDark = isDarkReaderTheme(themeName);
@@ -73,6 +75,7 @@ export function ReaderTabsSheet({
         <View
           style={[
             styles.sheetContainer,
+            layout.sheetContainerStyle,
             {
               backgroundColor: sheetBg,
               borderColor: borderColor,

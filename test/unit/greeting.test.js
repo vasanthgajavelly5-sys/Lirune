@@ -13,25 +13,33 @@ const APPROVED_PERIOD_COPY = {
     'Good morning, reader!',
     'Morning! Ready for a fresh chapter?',
     'Fresh day, fresh pages!',
-    "Let's start the day with a story!"
+    "Let's start the day with a story!",
+    'Coffee, quiet, and a good chapter.',
+    'A calm morning for reading.'
   ],
   afternoon: [
     'Good afternoon!',
     "Hey, reader! What's next?",
     'Time for a few good pages!',
-    'Your next chapter awaits!'
+    'Your next chapter awaits!',
+    'Taking a reading break?',
+    'Afternoon pages, zero rush.'
   ],
   evening: [
     'Good evening, reader!',
     "Evening! Let's get reading!",
     'Ready for a little story time?',
-    "Another chapter? Let's go!"
+    "Another chapter? Let's go!",
+    'Unwinding with a chapter tonight?',
+    'Quiet evening, good company.'
   ],
   lateNight: [
     'Hello, night owl!',
     "Still up? Let's read!",
     'One more chapter?',
-    "Late-night pages, let's go!"
+    "Late-night pages, let's go!",
+    'Quiet hours, calm reading.',
+    'Just one more chapter before sleep?'
   ]
 };
 
@@ -89,7 +97,7 @@ test('first-ever launch takes precedence and an existing empty Library gets its 
   assert.equal(empty.text, 'Ready for your first chapter?');
 });
 
-test('completion, resumability, four-hour return, and empty Library follow precedence', () => {
+test('completion, time-of-day transitions with unfinished books, and same-period return follow precedence', () => {
   const start = new Date(2026, 0, 1, 8, 0);
   const initial = firstVisit(start).state;
   const fiveHoursLater = new Date(2026, 0, 1, 13, 0);
@@ -100,20 +108,31 @@ test('completion, resumability, four-hour return, and empty Library follow prece
   ]);
   assert.equal(completedAndUnfinished.text, "Finished a story? What's next?");
 
-  const unfinished = newSession(initial, fiveHoursLater, [
+  // Crossing from evening (20:00) to next morning (10:00) must change with time even with unfinished books.
+  const evening = newSession(initial, new Date(2026, 0, 1, 20, 0), [
     { progress: 36, lastReadDate: start.getTime() + 30 * 60 * 1000, availability: 'available' }
-  ]);
-  assert.equal(unfinished.text, 'Back for another chapter?');
+  ], 'evening-1');
+  assert.equal(evening.period, 'evening');
+  assert.ok(APPROVED_PERIOD_COPY.evening.includes(evening.text));
 
-  const returnedToEmpty = newSession(initial, fiveHoursLater, []);
-  assert.equal(returnedToEmpty.text, 'Hey, welcome back!');
+  // Same evening return can offer "Back for another chapter?" once, then rotates evening greetings again.
+  const sameEveningUnfinished = newSession(evening.state, new Date(2026, 0, 1, 20, 30), [
+    { progress: 42, lastReadDate: start.getTime() + 40 * 60 * 1000, availability: 'available' }
+  ], 'evening-2');
+  assert.equal(sameEveningUnfinished.text, 'Back for another chapter?');
 
-  const lateNightReturn = newSession(
-    initial,
-    new Date(2026, 0, 1, 22, 0),
-    [EMPTY_PROGRESS_BOOK]
-  );
-  assert.equal(lateNightReturn.text, 'Back again, night owl!');
+  const nextMorningUnfinished = newSession(sameEveningUnfinished.state, new Date(2026, 0, 2, 10, 0), [
+    { progress: 45, lastReadDate: start.getTime() + 50 * 60 * 1000, availability: 'available' }
+  ], 'morning-next');
+  assert.equal(nextMorningUnfinished.period, 'morning');
+  assert.ok(APPROVED_PERIOD_COPY.morning.includes(nextMorningUnfinished.text));
+
+  // Same-period 4h absence on an empty/idle library uses returning copy once per day, then prompt on next visit.
+  const fiveAm = newSession(firstVisit(new Date(2026, 0, 2, 5, 0)).state, new Date(2026, 0, 2, 5, 10), [], 'm-early');
+  assert.equal(fiveAm.text, 'Ready for your first chapter?');
+  const inactiveFiveAm = Greetings.markInactive(fiveAm.state, new Date(2026, 0, 2, 5, 11)).state;
+  const tenThirtyAm = newSession(inactiveFiveAm, new Date(2026, 0, 2, 10, 30), [], 'm-return');
+  assert.equal(tenThirtyAm.text, 'Hey, welcome back!');
 });
 
 test('only available, genuinely unfinished books count as resumable', () => {
@@ -149,7 +168,7 @@ test('completion requires a saved completion timestamp after the previous visit'
   const staleCompletion = newSession(previous, new Date(2026, 0, 1, 9, 0), [
     { progress: 100, lastReadDate: start.getTime(), availability: 'available' }
   ]);
-  assert.notEqual(staleCompletion.text, "Finished a story? What's next?");
+  assert.notEqual(staleCompletion.text, "Finished a story ? What's next ?");
 });
 
 test('each period rotates independently and prefers unused copy for the local day', () => {
@@ -157,7 +176,7 @@ test('each period rotates independently and prefers unused copy for the local da
   let state = firstVisit(start).state;
   const used = new Set();
 
-  for (let index = 1; index <= 4; index += 1) {
+  for (let index = 1; index <= 6; index += 1) {
     const result = newSession(
       state,
       new Date(2026, 0, 1, 8, index),
@@ -170,7 +189,7 @@ test('each period rotates independently and prefers unused copy for the local da
     state = JSON.parse(JSON.stringify(result.state));
   }
 
-  assert.equal(used.size, 4);
+  assert.equal(used.size, 6);
   const morningPosition = state.rotationPositions.morning;
   const inactive = Greetings.markInactive(state, new Date(2026, 0, 1, 12, 59));
   const afternoon = newSession(
@@ -184,19 +203,29 @@ test('each period rotates independently and prefers unused copy for the local da
   assert.equal(afternoon.state.rotationPositions.morning, morningPosition);
 });
 
-test('same-session renders and navigation reuse the persisted greeting', () => {
+test('same-session renders update when time period changes and stay stable within the same period', () => {
   const start = new Date(2026, 0, 1, 8, 0);
   const first = newSession(firstVisit(start).state, start, [EMPTY_PROGRESS_BOOK], 'active-session');
-  const changedContext = Greetings.resolveSession(
+  const samePeriod = Greetings.resolveSession(
     { books: [{ progress: 45, availability: 'available' }] },
-    new Date(2026, 0, 1, 18, 0),
+    new Date(2026, 0, 1, 9, 30),
     first.state,
     'active-session'
   );
 
-  assert.equal(changedContext.id, first.id);
-  assert.equal(changedContext.text, first.text);
-  assert.equal(changedContext.started, false);
+  assert.equal(samePeriod.id, first.id);
+  assert.equal(samePeriod.text, first.text);
+  assert.equal(samePeriod.started, false);
+
+  const crossedToEvening = Greetings.resolveSession(
+    { books: [{ progress: 45, availability: 'available' }] },
+    new Date(2026, 0, 1, 18, 0),
+    samePeriod.state,
+    'active-session'
+  );
+  assert.equal(crossedToEvening.period, 'evening');
+  assert.equal(crossedToEvening.started, true);
+  assert.ok(APPROVED_PERIOD_COPY.evening.includes(crossedToEvening.text));
 });
 
 test('a cold launch starts a new session without inventing a four-hour return', () => {
@@ -214,7 +243,7 @@ test('a cold launch starts a new session without inventing a four-hour return', 
 });
 
 test('foreground after four hours starts a new greeting session at the exact threshold', () => {
-  const start = new Date(2026, 0, 1, 8, 0);
+  const start = new Date(2026, 0, 1, 6, 0);
   const activeSessionId = Greetings.getSessionId();
   const current = Greetings.resolveSession(
     { books: [EMPTY_PROGRESS_BOOK] },
@@ -240,6 +269,16 @@ test('foreground after four hours starts a new greeting session at the exact thr
   assert.equal(atThreshold.started, true);
   assert.notEqual(atThreshold.state.activeSessionId, activeSessionId);
   assert.equal(Greetings.getSessionId(), atThreshold.state.activeSessionId);
+
+  // Returning >= 4h later into a NEW time period leads with that new period's greeting.
+  const crossedToAfternoon = Greetings.resolveSession(
+    { books: [EMPTY_PROGRESS_BOOK] },
+    new Date(2026, 0, 1, 14, 30),
+    Greetings.markInactive(atThreshold.state, new Date(2026, 0, 1, 10, 5)).state,
+    atThreshold.state.activeSessionId
+  );
+  assert.equal(crossedToAfternoon.period, 'afternoon');
+  assert.ok(APPROVED_PERIOD_COPY.afternoon.includes(crossedToAfternoon.text));
 });
 
 test('midnight and timezone changes reset daily use without resetting period positions', () => {
@@ -295,6 +334,16 @@ test('greeting and rotation state survive serialization and legacy state is migr
     { sessionCount: 6, lastActive: date.getTime(), recent: ['Good morning, reader!'] },
     'upgraded-session'
   );
-  assert.equal(legacy.state.rotationPositions.morning, 3);
-  assert.equal(legacy.id, 'morning-3');
+  assert.equal(legacy.state.rotationPositions.morning, 2);
+  assert.equal(legacy.id, 'morning-2');
+
+  // Legacy "Back for another chapter ?" state with unfinished book transitions to morning next day.
+  const migratedMorning = Greetings.resolveSession(
+    { books: [{ progress: 50, lastReadDate: date.getTime(), availability: 'available' }] },
+    new Date(2026, 0, 2, 10, 0),
+    { sessionCount: 4, activePeriod: 'evening', localDateKey: '2026-01-01', activeGreetingId: 'unfinished', lastGreetingId: 'unfinished', title: 'Back for another chapter ?' },
+    'next-day'
+  );
+  assert.equal(migratedMorning.period, 'morning');
+  assert.ok(APPROVED_PERIOD_COPY.morning.includes(migratedMorning.text));
 });

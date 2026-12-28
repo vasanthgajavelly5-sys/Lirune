@@ -15,6 +15,8 @@ import {
   TextInput,
   Alert,
   Platform,
+  Modal,
+  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -36,10 +38,14 @@ import { ReaderThemeName } from '@/models/Book';
 import { fileStorage, type StorageIntegrityReport } from '@/services/storage/FileStorage';
 import { BackupService } from '@/services/storage/BackupService';
 import { getBookRepository } from '@/repositories';
+import { nativeStorage } from '@/services/storage/NativeStorageBridge';
 import { logger } from '@/utils/logger';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useScrollShadow } from '@/hooks/useScrollShadow';
 import { LiruneDialog } from '@/components/LiruneDialog';
 import { LiruneToast } from '@/components/LiruneToast';
+import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
 import { WelcomeGuideModal } from '@/components/WelcomeGuideModal';
 import { fontService, type CustomFont } from '@/services/fonts/FontService';
 import { DictionaryService, resetUserDictionariesCache } from '@/services/dictionary/DictionaryService';
@@ -60,6 +66,8 @@ import {
 export default function SettingsScreen() {
   const router = useRouter();
   const { colors, scheme } = useThemeContext();
+  const layout = useResponsiveLayout();
+  const { isScrolling, scrollProps } = useScrollShadow();
   const isDark = scheme === 'dark';
 
   const {
@@ -74,6 +82,9 @@ export default function SettingsScreen() {
     updateReaderSettings,
     resetReaderSettings,
     updateAccessibility,
+    hasCompletedWelcome,
+    hasSeenPermissionPrompt,
+    setHasSeenPermissionPrompt,
   } = useSettingsStore();
   const { t } = useTranslation();
 
@@ -88,6 +99,7 @@ export default function SettingsScreen() {
   // Modal & Dialog States
   const [showClearDialog, setShowClearDialog] = useState(false);
   const [showWelcomeGuide, setShowWelcomeGuide] = useState(false);
+  const [showLanguagePicker, setShowLanguagePicker] = useState(false);
   const [dialogInfo, setDialogInfo] = useState<{
     visible: boolean;
     title: string;
@@ -339,7 +351,19 @@ export default function SettingsScreen() {
     setShowClearDialog(false);
     try {
       const repo = getBookRepository();
+      const [savedWelcome, savedPermissionPrompt, allFilesAccessGranted] = await Promise.all([
+        repo.getPreference<boolean>('hasCompletedWelcome', hasCompletedWelcome),
+        repo.getPreference<boolean>('hasSeenPermissionPrompt', hasSeenPermissionPrompt),
+        nativeStorage.hasAllFilesAccess(),
+      ]);
       await repo.clearAllData();
+      // Clearing the user's library does not revoke Android's app permission or undo onboarding.
+      if (savedWelcome) await repo.setPreference('hasCompletedWelcome', true);
+      const permissionPromptSeen = Boolean(savedPermissionPrompt || allFilesAccessGranted);
+      if (permissionPromptSeen) {
+        await repo.setPreference('hasSeenPermissionPrompt', true);
+        await setHasSeenPermissionPrompt(true);
+      }
       await fileStorage.ensureDirectories();
       useLibraryStore.setState({
         books: [],
@@ -405,7 +429,15 @@ export default function SettingsScreen() {
         </View>
       </View>
 
-      <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <View style={{ flex: 1 }}>
+        <ScrollView
+          style={styles.scrollContent}
+          contentContainerStyle={layout.pageContainerStyle}
+          showsVerticalScrollIndicator={false}
+          fadingEdgeLength={isScrolling ? { start: 16, end: 22 } : 0}
+          keyboardShouldPersistTaps="handled"
+          {...scrollProps}
+        >
         {/* 1. GENERAL */}
         <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('settings.sectionGeneral')}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
@@ -419,7 +451,7 @@ export default function SettingsScreen() {
               <View>
                 <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settings.welcomeGuide')}</Text>
                 <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
-                  Revisit key features, formats, and reading modes
+                  {t('ui.guideHint')}
                 </Text>
               </View>
             </View>
@@ -432,42 +464,45 @@ export default function SettingsScreen() {
           <Text style={[styles.rowSubtitle, { color: colors.textSecondary, marginBottom: 8 }]}>
             {t('settings.languageSubtitle')}
           </Text>
-          <View style={styles.segmentedRow}>
-            {LANGUAGE_OPTIONS.map((opt) => {
-              const isSelected = language === opt.id;
-              return (
-                <TouchableOpacity
-                  key={opt.id}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isSelected }}
-                  style={[
-                    styles.segmentOption,
-                    isSelected && { backgroundColor: colors.accent },
-                  ]}
-                  onPress={() => void setLanguage(opt.id)}
-                >
-                  <Text
-                    style={[
-                      styles.segmentOptionText,
-                      {
-                        color: isSelected ? colors.accentForeground : colors.textSecondary,
-                        fontWeight: isSelected ? '700' : '500',
-                      },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {t(`common.${opt.labelKey}`)}
-                  </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => setShowLanguagePicker(true)}
+            style={styles.actionRow}
+          >
+            <Text style={[styles.rowLabel, { color: colors.text }]}>
+              {t(`common.${LANGUAGE_OPTIONS.find(opt => opt.id === language)?.labelKey || 'system'}`)}
+            </Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+          <Modal visible={showLanguagePicker} transparent animationType="fade" onRequestClose={() => setShowLanguagePicker(false)}>
+            <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.48)' }}>
+              <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowLanguagePicker(false)} accessibilityLabel={t('common.close')} />
+              <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
+                <Text accessibilityRole="header" style={[styles.rowLabel, { color: colors.text, marginBottom: 8 }]}>{t('ui.chooseLanguage')}</Text>
+                <ScrollView style={{ flexGrow: 0 }}>
+                  {LANGUAGE_OPTIONS.map(opt => {
+                    const selected = language === opt.id;
+                    return (
+                      <TouchableOpacity key={opt.id} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+                        style={styles.actionRow} onPress={() => { setShowLanguagePicker(false); void setLanguage(opt.id); }}>
+                        <Text style={[styles.rowLabel, { color: colors.text, flex: 1 }]}>{t(`common.${opt.labelKey}`)}</Text>
+                        {selected && <Ionicons name="checkmark-circle" size={22} color={colors.accent} />}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+                <TouchableOpacity accessibilityRole="button" onPress={() => setShowLanguagePicker(false)} style={styles.actionRow}>
+                  <Text style={[styles.rowLabel, { color: colors.accent }]}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
-              );
-            })}
-          </View>
+              </View>
+            </View>
+          </Modal>
         </View>
 
         {/* 2. APPEARANCE */}
         <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('settings.sectionAppearance')}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
-          <Text style={[styles.rowLabel, { color: colors.text }]}>App Theme</Text>
+          <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.appTheme')}</Text>
           <View style={styles.segmentedRow}>
             {(['dark', 'light', 'system'] as AppThemeOption[]).map((theme) => {
               const isSelected = appTheme === theme;
@@ -489,14 +524,14 @@ export default function SettingsScreen() {
                       },
                     ]}
                   >
-                    {theme.charAt(0).toUpperCase() + theme.slice(1)}
+                    {t(theme === 'dark' ? 'ui.themeDark' : theme === 'light' ? 'ui.themeLight' : 'ui.themeSystem')}
                   </Text>
                 </TouchableOpacity>
               );
             })}
           </View>
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
-          <Text style={[styles.rowLabel, { color: colors.text, marginBottom: 8 }]}>Accent Color</Text>
+          <Text style={[styles.rowLabel, { color: colors.text, marginBottom: 8 }]}>{t('ui.accentColor')}</Text>
           <View style={styles.accentPickerRow}>
             {ACCENT_PRESET_SWATCHES.map((color) => {
               const selected = accentColor.toLowerCase() === color.toLowerCase();
@@ -531,7 +566,7 @@ export default function SettingsScreen() {
               disabled={!/^#[\da-f]{6}$/i.test(accentDraft)}
               onPress={() => void setAccentColor(accentDraft.toUpperCase())}
             >
-              <Text style={{ color: /^#[\da-f]{6}$/i.test(accentDraft) ? colors.accentForeground : colors.textMuted, fontWeight: '700', fontSize: 12 }}>Apply</Text>
+              <Text style={{ color: /^#[\da-f]{6}$/i.test(accentDraft) ? colors.accentForeground : colors.textMuted, fontWeight: '700', fontSize: 12 }}>{t('ui.apply')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -542,7 +577,7 @@ export default function SettingsScreen() {
           {/* Default Flow Mode */}
           <View style={styles.infoRow}>
             <View>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Reading Flow</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.readingFlow')}</Text>
               <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                 {readerSettings.flow === 'paginated' ? 'Discrete horizontal pages' : 'Continuous vertical scroll'}
               </Text>
@@ -568,7 +603,7 @@ export default function SettingsScreen() {
                         },
                       ]}
                     >
-                      {flow === 'paginated' ? 'Page' : 'Scroll'}
+                      {t(flow === 'paginated' ? 'ui.flowPage' : 'ui.flowScroll')}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -579,7 +614,7 @@ export default function SettingsScreen() {
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
           {/* Default Typeface Selection */}
-          <Text style={[styles.rowLabel, { color: colors.text, marginBottom: 8 }]}>Default Typeface</Text>
+          <Text style={[styles.rowLabel, { color: colors.text, marginBottom: 8 }]}>{t('ui.defaultTypeface')}</Text>
           <View style={styles.fontGrid}>
             {READER_FONTS.map((font) => {
               const isSelected =
@@ -628,14 +663,14 @@ export default function SettingsScreen() {
             })}
           </View>
           <View style={styles.customFontHeader}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>My Fonts</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.myFonts')}</Text>
             <TouchableOpacity
               style={[styles.importFontButton, { borderColor: colors.borderSubtle }]}
               onPress={() => void handleImportFont()}
               accessibilityLabel="Import a TTF or OTF font"
             >
               <Ionicons name="add" size={16} color={colors.accent} />
-              <Text style={[styles.fontChipText, { color: colors.accent }]}>Import</Text>
+              <Text style={[styles.fontChipText, { color: colors.accent }]}>{t('ui.importBook')}</Text>
             </TouchableOpacity>
           </View>
           {customFonts.length > 0 ? customFonts.map((font) => {
@@ -652,12 +687,12 @@ export default function SettingsScreen() {
                 </TouchableOpacity>
               </View>
             );
-          }) : <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>Import a local TTF or OTF file to use it offline.</Text>}
+          }) : <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>{t('ui.fontHint')}</Text>}
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
           {/* Default Theme Palette */}
-          <Text style={[styles.rowLabel, { color: colors.text, marginBottom: 8 }]}>Default Theme Palette</Text>
+          <Text style={[styles.rowLabel, { color: colors.text, marginBottom: 8 }]}>{t('ui.themePalette')}</Text>
           <View style={styles.themePaletteRow}>
             {Object.values(READER_THEMES).slice(0, 5).map((theme) => {
               const isSelected = readerSettings.theme === theme.id;
@@ -687,7 +722,7 @@ export default function SettingsScreen() {
 
           {/* Font Size */}
           <View style={styles.infoRow}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Default Font Size</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.fontSize')}</Text>
             <View style={styles.stepperMini}>
               <TouchableOpacity
                 onPress={() =>
@@ -721,7 +756,7 @@ export default function SettingsScreen() {
 
           {/* Line Spacing */}
           <View style={styles.infoRow}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Default Line Spacing</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.lineSpacing')}</Text>
             <View style={styles.stepperMini}>
               <TouchableOpacity
                 onPress={() =>
@@ -755,7 +790,7 @@ export default function SettingsScreen() {
 
           {/* Paragraph Spacing */}
           <View style={styles.infoRow}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Default Paragraph Gap</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.paragraphGap')}</Text>
             <View style={styles.stepperMini}>
               <TouchableOpacity
                 onPress={() =>
@@ -789,7 +824,7 @@ export default function SettingsScreen() {
 
           {/* Margins */}
           <View style={styles.infoRow}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Default Margins</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.margins')}</Text>
             <View style={styles.segmentedRowSmall}>
               {marginOptions.map((opt) => {
                 const isSelected = readerSettings.margin === opt.value;
@@ -823,7 +858,7 @@ export default function SettingsScreen() {
 
           {/* Alignment */}
           <View style={styles.infoRow}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Default Alignment</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.alignment')}</Text>
             <View style={styles.segmentedRowSmall}>
               {alignments.map((align) => {
                 const isSelected = readerSettings.alignment === align;
@@ -855,7 +890,7 @@ export default function SettingsScreen() {
 
           <View style={styles.infoRow}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Volume Keys Turn Pages</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.volumeKeys')}</Text>
               <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                 Use Android volume buttons to navigate while reading
               </Text>
@@ -874,7 +909,7 @@ export default function SettingsScreen() {
               <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
               <View style={styles.infoRow}>
                 <View style={{ flex: 1, paddingRight: 12 }}>
-                  <Text style={[styles.rowLabel, { color: colors.text }]}>Reverse Volume Keys</Text>
+                  <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.reverseKeys')}</Text>
                   <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                     Volume up moves forward instead of backward
                   </Text>
@@ -995,7 +1030,7 @@ export default function SettingsScreen() {
 
           <View style={styles.toggleRow}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Daily Reading Goal</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.dailyGoal')}</Text>
               <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                 {dailyGoalMinutes} min/day
               </Text>
@@ -1031,7 +1066,7 @@ export default function SettingsScreen() {
               setToastMessage('Reader appearance reset to defaults');
             }}
           >
-            <Text style={{ color: colors.textSecondary }}>Reset Reader Appearance Defaults</Text>
+            <Text style={{ color: colors.textSecondary }}>{t('ui.resetAppearance')}</Text>
             <Ionicons name="refresh-outline" size={18} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
@@ -1042,7 +1077,7 @@ export default function SettingsScreen() {
           {/* High Contrast */}
           <View style={styles.toggleRow}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>High Contrast Mode</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.highContrast')}</Text>
               <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                 Increases contrast for reading palettes, borders, and controls
               </Text>
@@ -1060,7 +1095,7 @@ export default function SettingsScreen() {
           {/* Large Touch Targets */}
           <View style={styles.toggleRow}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Large Touch Targets</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.touchTargets')}</Text>
               <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                 Expands button sizes and hit areas for easier navigation
               </Text>
@@ -1078,7 +1113,7 @@ export default function SettingsScreen() {
           {/* Reduced Motion */}
           <View style={styles.toggleRow}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Reduced Motion</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.reducedMotion')}</Text>
               <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                 Minimizes slide and drawer animations throughout the app
               </Text>
@@ -1096,7 +1131,7 @@ export default function SettingsScreen() {
           {/* Screen Reader Optimization */}
           <View style={styles.toggleRow}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Screen Reader / TalkBack Optimization</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.screenReader')}</Text>
               <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                 Enhanced descriptive labels and reading announcements for TalkBack
               </Text>
@@ -1114,7 +1149,7 @@ export default function SettingsScreen() {
           {/* Reader Font Scaling */}
           <View style={styles.infoRow}>
             <View>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Reader Text Scaling</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.textScaling')}</Text>
               <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                 Proportional text scale multiplier ({Math.round(accessibility.readerFontScaling * 100)}%)
               </Text>
@@ -1150,10 +1185,10 @@ export default function SettingsScreen() {
         </View>
 
         {/* 5. LIBRARY */}
-        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>Library</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('ui.library')}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           <View style={styles.infoRow}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Default View</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.defaultView')}</Text>
             <View style={styles.segmentedRowSmall}>
               {(['grid', 'list'] as const).map((mode) => {
                 const isSelected = viewMode === mode;
@@ -1186,7 +1221,7 @@ export default function SettingsScreen() {
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
           {/* Sort Selection */}
-          <Text style={[styles.rowLabel, { color: colors.text, marginBottom: 8 }]}>Default Sort</Text>
+          <Text style={[styles.rowLabel, { color: colors.text, marginBottom: 8 }]}>{t('ui.defaultSort')}</Text>
           <View style={styles.sortRow}>
             {sortOptions.map((opt) => {
               const isSelected = sortCriterion === opt.id;
@@ -1220,7 +1255,8 @@ export default function SettingsScreen() {
         </View>
 
         {/* 6. READING STATISTICS */}
-        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>Reading Statistics</Text>
+        {/* Reading Statistics */}
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('ui.readingStatistics')}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           {(() => {
             const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -1260,15 +1296,15 @@ export default function SettingsScreen() {
                 <View style={styles.statsKpiGrid}>
                   <View style={[styles.statsKpiTile, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
                     <Text style={[styles.statsKpiValue, { color: colors.text }]}>{formatDuration(totalMs)}</Text>
-                    <Text style={[styles.statsKpiLabel, { color: colors.textMuted }]}>Active Time</Text>
+                    <Text style={[styles.statsKpiLabel, { color: colors.textMuted }]}>{t('ui.activeTime')}</Text>
                   </View>
                   <View style={[styles.statsKpiTile, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
                     <Text style={[styles.statsKpiValue, { color: colors.text }]}>{finishedCount}</Text>
-                    <Text style={[styles.statsKpiLabel, { color: colors.textMuted }]}>Finished ({currentYear})</Text>
+                    <Text style={[styles.statsKpiLabel, { color: colors.textMuted }]}>{t('ui.finishedYear', { year: currentYear })}</Text>
                   </View>
                   <View style={[styles.statsKpiTile, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderSubtle }]}>
                     <Text style={[styles.statsKpiValue, { color: colors.text }]}>{todayPages}</Text>
-                    <Text style={[styles.statsKpiLabel, { color: colors.textMuted }]}>Pages Today</Text>
+                    <Text style={[styles.statsKpiLabel, { color: colors.textMuted }]}>{t('ui.pagesToday')}</Text>
                   </View>
                 </View>
                 <View style={{ gap: 7 }}>
@@ -1295,10 +1331,10 @@ export default function SettingsScreen() {
         </View>
 
         {/* 7. STORAGE & DATA */}
-        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>Storage &amp; Data</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('ui.storageData')}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           <View style={styles.infoRow}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Books in Storage</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.booksInStorage')}</Text>
             <Text style={[styles.rowValue, { color: colors.textSecondary }]}>
               {storageStats.bookCount} books
             </Text>
@@ -1307,7 +1343,7 @@ export default function SettingsScreen() {
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
           <View style={styles.infoRow}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Disk Space Used</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.diskUsed')}</Text>
             <Text style={[styles.rowValue, { color: colors.textSecondary }]}>
               {formatBytes(storageStats.totalBytes)}
             </Text>
@@ -1317,7 +1353,7 @@ export default function SettingsScreen() {
 
           <TouchableOpacity style={styles.actionRow} onPress={() => void handleScanStorage()}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.text }}>Check Storage Integrity</Text>
+              <Text style={{ color: colors.text }}>{t('ui.checkIntegrity')}</Text>
               {integrityReport && <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                 {integrityReport.missingBookIds.length} missing · {integrityReport.orphanBookFiles.length + integrityReport.orphanCoverFiles.length} orphaned
               </Text>}
@@ -1326,7 +1362,7 @@ export default function SettingsScreen() {
           </TouchableOpacity>
           {integrityReport && (integrityReport.orphanBookFiles.length + integrityReport.orphanCoverFiles.length > 0) && (
             <TouchableOpacity style={styles.actionRow} onPress={handleCleanupStorage}>
-              <Text style={{ color: colors.error }}>Remove Orphaned Files</Text>
+              <Text style={{ color: colors.error }}>{t('ui.removeOrphans')}</Text>
               <Ionicons name="trash-outline" size={18} color={colors.error} />
             </TouchableOpacity>
           )}
@@ -1334,21 +1370,21 @@ export default function SettingsScreen() {
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
           <TouchableOpacity style={styles.actionRow} onPress={handleExportData}>
-            <Text style={{ color: colors.text }}>Backup / Export Library Metadata (.json)</Text>
+            <Text style={{ color: colors.text }}>{t('ui.exportMetadata')}</Text>
             <Ionicons name="download-outline" size={18} color={colors.accent} />
           </TouchableOpacity>
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
           <TouchableOpacity style={styles.actionRow} onPress={() => void handleExportZipBackup()}>
-            <Text style={{ color: colors.text }}>Full Offline Backup (.zip with books &amp; fonts)</Text>
+            <Text style={{ color: colors.text }}>{t('ui.fullBackup')}</Text>
             <Ionicons name="archive-outline" size={18} color={colors.accent} />
           </TouchableOpacity>
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
           <TouchableOpacity style={styles.actionRow} onPress={handleImportData}>
-            <Text style={{ color: colors.text }}>Restore From Backup (.json or .zip)</Text>
+            <Text style={{ color: colors.text }}>{t('ui.restoreBackup')}</Text>
             <Ionicons name="cloud-upload-outline" size={18} color={colors.accent} />
           </TouchableOpacity>
 
@@ -1356,7 +1392,7 @@ export default function SettingsScreen() {
 
           <TouchableOpacity style={styles.actionRow} onPress={() => void handleImportDictionary()}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.text }}>Import Offline Dictionary (.json / StarDict .zip)</Text>
+              <Text style={{ color: colors.text }}>{t('ui.importDictionary')}</Text>
               {userDictionaries.length > 0 && (
                 <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                   {userDictionaries.length} custom pack{userDictionaries.length === 1 ? '' : 's'} installed
@@ -1377,7 +1413,7 @@ export default function SettingsScreen() {
 
           <View style={styles.infoRow}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={[styles.rowLabel, { color: colors.text }]}>Volume Keys Turn Pages</Text>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.volumeKeys')}</Text>
               <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                 Use Android volume buttons to navigate while reading
               </Text>
@@ -1396,7 +1432,7 @@ export default function SettingsScreen() {
               <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
               <View style={styles.infoRow}>
                 <View style={{ flex: 1, paddingRight: 12 }}>
-                  <Text style={[styles.rowLabel, { color: colors.text }]}>Reverse Volume Keys</Text>
+                  <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.reverseKeys')}</Text>
                   <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]}>
                     Volume up moves forward instead of backward
                   </Text>
@@ -1418,24 +1454,24 @@ export default function SettingsScreen() {
             style={styles.actionRow}
             onPress={() => setShowClearDialog(true)}
           >
-            <Text style={{ color: colors.error }}>Clear Local Library</Text>
+            <Text style={{ color: colors.error }}>{t('ui.clearLibrary')}</Text>
             <Ionicons name="trash-outline" size={18} color={colors.error} />
           </TouchableOpacity>
         </View>
 
 
         {/* 8. ABOUT */}
-        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>About</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('ui.about')}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           <View style={styles.infoRow}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Application</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.application')}</Text>
             <Text style={[styles.rowValue, { color: colors.textSecondary }]}>Lirune Reader</Text>
           </View>
 
           <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
 
           <View style={styles.infoRow}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Version</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{t('ui.version')}</Text>
             <Text style={[styles.rowValue, { color: colors.textSecondary }]}>
               {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.4')} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})
             </Text>
@@ -1450,7 +1486,7 @@ export default function SettingsScreen() {
             accessibilityRole="button"
             accessibilityLabel="About & Acknowledgements"
           >
-            <Text style={{ color: colors.text }}>About &amp; Acknowledgements</Text>
+            <Text style={{ color: colors.text }}>{t('ui.acknowledgements')}</Text>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </TouchableOpacity>
 
@@ -1470,13 +1506,16 @@ export default function SettingsScreen() {
         </View>
 
         <View style={{ height: 48 }} />
-      </ScrollView>
+        </ScrollView>
+        <ScrollEdgeFade edge="top" color={colors.background} height={16} visible={isScrolling} />
+        <ScrollEdgeFade edge="bottom" color={colors.background} height={22} visible={isScrolling} />
+      </View>
 
       {/* Clear Library Dialog */}
       <LiruneDialog
         visible={showClearDialog}
         title="Clear All Local Data?"
-        message="This will permanently delete all imported books, archives, collections, reading progress, bookmarks, highlights, notes, saved vocabulary words, custom fonts, scanned folder links, preferences, and local caches from this device."
+        message="This will permanently delete all imported books, archives, collections, reading progress, bookmarks, highlights, notes, saved vocabulary words, custom fonts, scanned folder links, app preferences, and local caches from this device. Your completed welcome tour and Android permissions will remain."
         confirmText="Clear All Data"
         cancelText="Cancel"
         isDestructive={true}

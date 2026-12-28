@@ -567,11 +567,17 @@ try {
 
     // Open virtual archive folder modal and drill into 'fiction'
     await Library.openVirtualArchiveFolder(imported[0]);
-    await new Promise(r => setTimeout(r, 150));
-    const dirRow = document.querySelector('#archive-book-list .archive-book-item[data-path="fiction"]');
+    let dirRow = null;
+    for (let i = 0; i < 40 && !dirRow; i++) {
+      await new Promise(r => setTimeout(r, 50));
+      dirRow = document.querySelector('#archive-book-list .archive-book-item[data-path="fiction"]');
+    }
     dirRow?.click();
-    await new Promise(r => setTimeout(r, 150));
-    const bookRow = document.querySelector('#archive-book-list .archive-book-item[data-path="fiction/archive-novel.txt"]');
+    let bookRow = null;
+    for (let i = 0; i < 40 && !bookRow; i++) {
+      await new Promise(r => setTimeout(r, 50));
+      bookRow = document.querySelector('#archive-book-list .archive-book-item[data-path="fiction/archive-novel.txt"]');
+    }
     const listText = bookRow?.textContent || '';
 
     // Selectively open entry via temp file without adding permanent Library row
@@ -609,6 +615,96 @@ try {
     await App.openLibrary();
     await new Promise(r => setTimeout(r, 150));
 
+    // Verify search & filter recovery + accessible collection checkboxes in live DOM
+    const searchEl = document.getElementById('lib-search-input');
+    const clearEmptyBtn = document.getElementById('clear-search-btn');
+    if (searchEl) {
+      searchEl.value = 'no_matching_book_e2e';
+      searchEl.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise(r => setTimeout(r, 220));
+    }
+    const searchEmptyBtnText = clearEmptyBtn?.textContent?.trim() || '';
+    clearEmptyBtn?.click();
+    await new Promise(r => setTimeout(r, 80));
+    const searchClearedFocused = document.activeElement === searchEl && (searchEl?.value || '') === '';
+
+    const filterSel = document.getElementById('filter-select');
+    if (filterSel) {
+      filterSel.value = 'favorites';
+      filterSel.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise(r => setTimeout(r, 80));
+    }
+    const filterEmptyBtnText = clearEmptyBtn?.textContent?.trim() || '';
+    clearEmptyBtn?.click();
+    await new Promise(r => setTimeout(r, 80));
+    const filterReset = filterSel?.value === 'all';
+
+    const collSel = document.getElementById('collection-select');
+    if (collSel) {
+      collSel.value = '__new__';
+      collSel.dispatchEvent(new Event('change'));
+    }
+    await new Promise(r => setTimeout(r, 80));
+    const collNameInput = document.getElementById('collection-name-input');
+    if (collNameInput) collNameInput.value = 'E2E Shelf';
+    document.getElementById('save-collection-btn')?.click();
+    await new Promise(r => setTimeout(r, 140));
+    if (collSel) {
+      collSel.value = 'all';
+      collSel.dispatchEvent(new Event('change'));
+      await new Promise(r => setTimeout(r, 100));
+    }
+    const collsAfterCreate = await NoveraDB.getCollections();
+    const e2eColl = collsAfterCreate.find(c => c.name === 'E2E Shelf');
+    const firstCard = document.querySelector('#books-grid .book-card[data-book-id]');
+    if (firstCard && e2eColl) {
+      firstCard.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+      await new Promise(r => setTimeout(r, 60));
+      document.getElementById('ctx-collection')?.click();
+      await new Promise(r => setTimeout(r, 120));
+    }
+    const collCb = document.querySelector('#add-to-collection-list label.add-to-collection-item input.add-to-collection-checkbox');
+    const collCbFocusable = Boolean(collCb && !collCb.hasAttribute('aria-hidden') && collCb.tabIndex >= 0);
+    collCb?.click();
+    await new Promise(r => setTimeout(r, 120));
+    const collMemberAdded = Boolean(document.querySelector('#add-to-collection-list input.add-to-collection-checkbox')?.checked);
+    document.getElementById('close-add-to-collection-btn')?.click();
+    await new Promise(r => setTimeout(r, 80));
+    let collFilterCount = 0;
+    if (collSel && e2eColl) {
+      collSel.value = e2eColl.id;
+      collSel.dispatchEvent(new Event('change'));
+      await new Promise(r => setTimeout(r, 100));
+      collFilterCount = document.querySelectorAll('#books-grid .book-card[data-book-id]').length;
+      collSel.value = 'all';
+      collSel.dispatchEvent(new Event('change'));
+      await new Promise(r => setTimeout(r, 80));
+      await NoveraDB.deleteCollection(e2eColl.id);
+    }
+
+    // Verify warm-switching from an open Library book directly into a second document cleans up and renders new title
+    const libBooks = await NoveraDB.getAllBooks();
+    let warmSwitchTitle = '';
+    let warmReaderOpen = false;
+    if (libBooks[0]) {
+      await App.openReader(libBooks[0].id);
+      await new Promise(r => setTimeout(r, 150));
+      const secondBytes = new TextEncoder().encode('Second warm-switch document opened cleanly without stale state. '.repeat(25));
+      await App.openDirectReader({
+        id: 'direct_warm_switch_e2e',
+        title: 'Warm Switch Note',
+        originalName: 'warm-switch.txt',
+        format: 'txt',
+        fileData: secondBytes.buffer,
+        isDirectOpen: true
+      });
+      await new Promise(r => setTimeout(r, 180));
+      warmSwitchTitle = document.getElementById('reader-title')?.textContent?.trim() || '';
+      warmReaderOpen = document.body.classList.contains('reader-open');
+      await App.openLibrary();
+      await new Promise(r => setTimeout(r, 120));
+    }
+
     return {
       hasOldDirect,
       hasOldArchiveTile,
@@ -621,6 +717,15 @@ try {
       archivesCount: archivesAfter.length,
       folderCardPresent,
       listText,
+      searchEmptyBtnText,
+      searchClearedFocused,
+      filterEmptyBtnText,
+      filterReset,
+      collCbFocusable,
+      collMemberAdded,
+      collFilterCount,
+      warmSwitchTitle,
+      warmReaderOpen,
       tempPath: tempExtract.tempPath,
       savedPct: savedArchProg?.progressPercent
     };
@@ -637,6 +742,15 @@ try {
   assert.equal(vaRes.booksAfterImport, vaRes.booksBefore, 'Importing archive must not create fake Book rows');
   assert.equal(vaRes.booksAfterEntryOpen, vaRes.booksBefore, 'Opening an archive book must not create a permanent Book row');
   assert.ok(vaRes.listText.includes('archive-novel.txt'));
+  assert.equal(vaRes.searchEmptyBtnText, 'Clear search');
+  assert.equal(vaRes.searchClearedFocused, true, 'Clear search must reset query and return focus to search box');
+  assert.equal(vaRes.filterEmptyBtnText, 'Show all books');
+  assert.equal(vaRes.filterReset, true, 'Show all books must reset Favorites filter to All');
+  assert.equal(vaRes.collCbFocusable, true, 'Manage books checkboxes must be keyboard focusable');
+  assert.equal(vaRes.collMemberAdded, true, 'Collection checkbox toggle must persist');
+  assert.equal(vaRes.collFilterCount, 1, 'Inline #collection-select must filter library to selected collection');
+  assert.equal(vaRes.warmSwitchTitle, 'Warm Switch Note', 'Switching directly to a second open document must replace already open title');
+  assert.equal(vaRes.warmReaderOpen, true, 'Reader must remain open after direct-open book switch');
   assert.equal(vaRes.savedPct, 42, 'Progress for archive entry must persist');
   assert.equal(fs.existsSync(vaRes.tempPath), false, 'Temp extracted file must be cleaned up after returning to library');
 

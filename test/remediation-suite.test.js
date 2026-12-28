@@ -445,3 +445,13 @@ test('P2: Backup inspection enforces 15MB file size limit and structural record 
   assert.equal(res2.ok, false, 'Excessive records must not be ok');
   assert.match(res2.error, /Backup exceeds maximum allowed record count/, 'Must reject backups with > 10,000 books');
 });
+
+test('Spreadsheet adapters disable column pagination and email pre blocks wrap cleanly', () => {
+  const spreadsheetSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'reader', 'spreadsheetAdapter.js'), 'utf8');
+  const legacySpreadsheetSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'reader', 'legacySpreadsheetAdapter.js'), 'utf8');
+  const readerCss = fs.readFileSync(path.join(__dirname, '..', 'css', 'reader.css'), 'utf8');
+
+  assert.match(spreadsheetSrc, /paginate:\s*false/, 'SpreadsheetAdapter must keep paginate disabled so toolbar stays stacked');
+  assert.match(legacySpreadsheetSrc, /paginate:\s*false/, 'LegacySpreadsheetAdapter must keep paginate disabled');
+  assert.match(readerCss, /\.expansion-message\s+pre[\s\S]*white-space:\s*pre-wrap/, 'Email pre block must wrap cleanly');
+});

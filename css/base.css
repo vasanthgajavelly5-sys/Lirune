@@ -299,3 +299,32 @@ textarea:focus-visible {
   --text-secondary: #000000 !important;
   --text-tertiary: #1A1630 !important;
 }
+
+/* ── Right-to-Left (RTL) desktop layout polish ───────────── */
+[dir='rtl'] .lib-nav-right {
+  margin-left: 0;
+  margin-right: auto;
+}
+[dir='rtl'] .library-greeting {
+  text-align: right;
+}
+[dir='rtl'] .sort-popover {
+  right: auto;
+  left: 0;
+}
+[dir='rtl'] .settings-section-heading,
+[dir='rtl'] .quick-settings-heading,
+[dir='rtl'] .setting-text,
+[dir='rtl'] .setting-label,
+[dir='rtl'] .modal-header,
+[dir='rtl'] .continue-info,
+[dir='rtl'] .card-meta {
+  text-align: right;
+}
+[dir='rtl'] .custom-dropdown-trigger {
+  text-align: right;
+}
+[dir='rtl'] .modal-footer > div[style*='margin-left:auto'] {
+  margin-left: 0 !important;
+  margin-right: auto !important;
+}

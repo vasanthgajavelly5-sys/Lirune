@@ -7,9 +7,11 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { LiruneNavigationProvider } from '@/components/navigation/LiruneSideNav';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n/useTranslation';
 
 export default function TabLayout() {
   const { colors } = useThemeContext();
+  const { t } = useTranslation();
   return (
     <LiruneNavigationProvider>
       <Tabs
@@ -23,7 +25,7 @@ export default function TabLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: 'Library',
+            title: t('nav.library'),
           }}
         />
         <Tabs.Screen
@@ -35,45 +37,45 @@ export default function TabLayout() {
         <Tabs.Screen
           name="collections"
           options={{
-            title: 'Collections',
+            title: t('nav.collections'),
           }}
         />
         <Tabs.Screen
           name="folders"
           options={{
-            title: 'Folders',
+            title: t('nav.folders'),
           }}
         />
         <Tabs.Screen
           name="search"
           options={{
-            title: 'Files',
+            title: t('nav.files'),
           }}
         />
         <Tabs.Screen
           name="annotations"
           options={{
-            title: 'Annotations',
+            title: t('nav.annotations'),
           }}
         />
         <Tabs.Screen
           name="vocabulary"
-          options={{ title: 'Vocabulary' }}
+          options={{ title: t('nav.vocabulary') }}
         />
         <Tabs.Screen
           name="statistics"
-          options={{ title: 'Statistics' }}
+          options={{ title: t('nav.statistics') }}
         />
         <Tabs.Screen
           name="settings"
           options={{
-            title: 'Settings',
+            title: t('nav.settings'),
           }}
         />
         <Tabs.Screen
           name="about"
           options={{
-            title: 'About',
+            title: t('nav.about'),
           }}
         />
       </Tabs>

@@ -108,6 +108,7 @@ const SpreadsheetAdapter = (() => {
       super(host, record);
       this.format = record.format;
       this.flow = 'scrolled';
+      this.capabilities = { ...this.capabilities, paginate: false };
       this.sheetsData = [];
       this.activeSheetIndex = 0;
     }

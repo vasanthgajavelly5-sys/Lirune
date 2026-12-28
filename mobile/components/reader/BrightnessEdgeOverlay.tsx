@@ -26,8 +26,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { nativeScreen } from '@/services/native/NativeScreenBridge';
 import { useThemeContext } from '@/theme/ThemeContext';
 
-/** Width of the edge zones that trigger brightness control (dp). */
-const EDGE_ZONE_DP = 44;
+/** Width of the edge zones that trigger brightness control (dp); stays inside the 20dp reading margin so edge words remain selectable. */
+const EDGE_ZONE_DP = 18;
 /** Vertical dp of travel for one percent of brightness change. */
 const DP_PER_PERCENT = 3.2;
 /** Movement before a touch is treated as a gesture rather than a stray tap. */

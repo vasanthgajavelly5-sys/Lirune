@@ -5,7 +5,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const outDir = path.join(root, 'release', 'compliance');
+const outDir = process.env.LIRUNE_SBOM_OUT_DIR
+  ? path.resolve(root, process.env.LIRUNE_SBOM_OUT_DIR)
+  : path.join(root, 'release', 'compliance');
 
 const MOBILE_BUILD_ONLY_PATTERNS = [
   /^@babel\//,

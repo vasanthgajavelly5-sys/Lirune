@@ -5,7 +5,7 @@
  * and collapsible nested nodes for 5,000+ chapter publications.
  */
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -14,14 +14,20 @@ import {
   FlatList,
   Modal,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { TOCItem } from '@/models/Book';
+import { findActiveTocIndex } from '@/services/epub/navigation';
 import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 const ITEM_HEIGHT = 48;
+
+export { findActiveTocIndex };
 
 interface ChapterSheetProps {
   visible: boolean;
@@ -51,6 +57,7 @@ export function ChapterSheet({
 }: ChapterSheetProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useThemeContext();
+  const layout = useResponsiveLayout();
   const activeTheme = READER_THEMES[themeName] || READER_THEMES.neutral;
   const isThemeDark = isDarkReaderTheme(themeName);
 
@@ -63,6 +70,34 @@ export function ChapterSheet({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+  const flatListRef = useRef<FlatList<VisibleTOCItem>>(null);
+  const hasScrolledForOpenRef = useRef(false);
+  const activeTocIndex = useMemo(
+    () => findActiveTocIndex(toc, currentCfi, currentChapter),
+    [toc, currentCfi, currentChapter]
+  );
+
+  // Ensure any collapsed ancestor of the active chapter is expanded when TOC opens.
+  useEffect(() => {
+    if (!visible || activeTocIndex < 0 || !toc[activeTocIndex]) return;
+    let targetDepth = toc[activeTocIndex].depth || 0;
+    if (targetDepth <= 0) return;
+    const ancestorIds: string[] = [];
+    for (let i = activeTocIndex - 1; i >= 0 && targetDepth > 0; i--) {
+      const d = toc[i].depth || 0;
+      if (d < targetDepth) {
+        ancestorIds.push(toc[i].id || `toc_${i}`);
+        targetDepth = d;
+      }
+    }
+    if (!ancestorIds.length) return;
+    setCollapsedIds((prev) => {
+      if (!ancestorIds.some((id) => prev.has(id))) return prev;
+      const next = new Set(prev);
+      ancestorIds.forEach((id) => next.delete(id));
+      return next;
+    });
+  }, [visible, activeTocIndex, toc]);
 
   // Determine parent-child relations and filter by search or collapse
   const visibleItems = useMemo<VisibleTOCItem[]>(() => {
@@ -147,51 +182,56 @@ export function ChapterSheet({
     []
   );
 
+  const visibleActiveIndex = useMemo(
+    () =>
+      activeTocIndex >= 0
+        ? visibleItems.findIndex((entry) => entry.originalIndex === activeTocIndex)
+        : -1,
+    [visibleItems, activeTocIndex]
+  );
+
+  const scrollToActive = useCallback(() => {
+    if (!visible || searchQuery.trim().length > 0 || visibleActiveIndex < 0) return;
+    hasScrolledForOpenRef.current = true;
+    flatListRef.current?.scrollToIndex({
+      index: visibleActiveIndex,
+      viewPosition: 0.3,
+      animated: false,
+    });
+  }, [visible, searchQuery, visibleActiveIndex]);
+
+  useEffect(() => {
+    if (!visible) {
+      hasScrolledForOpenRef.current = false;
+      setSearchQuery('');
+      return;
+    }
+    hasScrolledForOpenRef.current = false;
+    const frame = requestAnimationFrame(() => scrollToActive());
+    return () => cancelAnimationFrame(frame);
+  }, [visible, visibleActiveIndex, scrollToActive]);
+
+  const handleScrollToIndexFailed = useCallback(
+    (info: { index: number }) => {
+      flatListRef.current?.scrollToOffset({
+        offset: Math.max(0, info.index * ITEM_HEIGHT - ITEM_HEIGHT * 2),
+        animated: false,
+      });
+      requestAnimationFrame(() => {
+        flatListRef.current?.scrollToIndex({
+          index: info.index,
+          viewPosition: 0.3,
+          animated: false,
+        });
+      });
+    },
+    []
+  );
+
   const renderItem = useCallback(
     ({ item: visibleItem }: { item: VisibleTOCItem }) => {
       const { item, originalIndex, hasChildren, isCollapsed } = visibleItem;
-      let activeSpineIdx: number | null = null;
-      if (currentCfi) {
-        const spineMatch = currentCfi.match(/^spine:(\d+)/) ||
-                           currentCfi.match(/^block:(\d+)/) ||
-                           currentCfi.match(/chapter-(\d+)/);
-        if (spineMatch) {
-          activeSpineIdx = Number(spineMatch[1]);
-        } else {
-          const cfiMatch = currentCfi.match(/epubcfi\(\/6\/(\d+)/);
-          if (cfiMatch) {
-            activeSpineIdx = Math.max(0, Math.floor(Number(cfiMatch[1]) / 2) - 1);
-          }
-        }
-      }
-
-      const normLabel = item.label ? item.label.trim().toLowerCase() : '';
-      const normChapter = currentChapter ? currentChapter.trim().toLowerCase() : '';
-      const labelMatches = Boolean(
-        normChapter &&
-        normLabel &&
-        (normLabel === normChapter ||
-         normChapter.includes(normLabel) ||
-         normLabel.includes(normChapter))
-      );
-
-      const spineMatches = Boolean(
-        activeSpineIdx !== null &&
-        (item.href === 'spine:' + activeSpineIdx ||
-         item.href?.startsWith('spine:' + activeSpineIdx + ':') ||
-         originalIndex === activeSpineIdx)
-      );
-
-      const hrefMatches = Boolean(
-        currentCfi &&
-        item.href &&
-        (currentCfi.includes(item.href) ||
-         item.href.includes(currentCfi) ||
-         (item.href.split('#')[0] && currentCfi.split('#')[0].endsWith(item.href.split('#')[0])) ||
-         (item.href.split('#')[0] && item.href.split('#')[0].endsWith(currentCfi.split('#')[0])))
-      );
-
-      const isCurrent = labelMatches || spineMatches || hrefMatches;
+      const isCurrent = originalIndex === activeTocIndex;
       const depth = item.depth || 0;
       const id = item.id || `toc_${originalIndex}`;
 
@@ -230,6 +270,8 @@ export function ChapterSheet({
 
           <TouchableOpacity
             style={styles.itemTouchArea}
+            disabled={item.unavailable}
+            accessibilityState={{ disabled: Boolean(item.unavailable) }}
             onPress={() => {
               onSelectChapter(item, originalIndex);
               onClose();
@@ -243,7 +285,7 @@ export function ChapterSheet({
               style={[
                 styles.itemText,
                 {
-                  color: isCurrent ? activeAccent : textColor,
+                  color: item.unavailable ? mutedColor : isCurrent ? activeAccent : textColor,
                   fontWeight: isCurrent ? '700' : '400',
                 },
               ]}
@@ -255,7 +297,7 @@ export function ChapterSheet({
         </View>
       );
     },
-    [currentCfi, currentChapter, isThemeDark, borderColor, mutedColor, activeAccent, textColor, toggleCollapse, onSelectChapter, onClose]
+    [activeTocIndex, isThemeDark, borderColor, mutedColor, activeAccent, textColor, toggleCollapse, onSelectChapter, onClose]
   );
 
   return (
@@ -266,10 +308,14 @@ export function ChapterSheet({
       statusBarTranslucent={true}
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <View
           style={[
             styles.sheetContainer,
+            layout.sheetContainerStyle,
             {
               backgroundColor: sheetBg,
               borderColor: borderColor,
@@ -343,10 +389,16 @@ export function ChapterSheet({
             </View>
           ) : (
             <FlatList
+              ref={flatListRef}
               data={visibleItems}
               keyExtractor={(item) => item.item.id || `toc_${item.originalIndex}`}
               renderItem={renderItem}
               getItemLayout={getItemLayout}
+              keyboardShouldPersistTaps="handled"
+              onLayout={() => {
+                if (!hasScrolledForOpenRef.current) scrollToActive();
+              }}
+              onScrollToIndexFailed={handleScrollToIndexFailed}
               initialNumToRender={25}
               maxToRenderPerBatch={30}
               windowSize={11}
@@ -355,7 +407,7 @@ export function ChapterSheet({
             />
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

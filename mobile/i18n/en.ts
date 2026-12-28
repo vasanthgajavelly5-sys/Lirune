@@ -22,6 +22,7 @@ export interface TranslationDictionary {
     statistics: string;
     settings: string;
     about: string;
+    support: string;
   };
   library: {
     title: string;
@@ -113,6 +114,7 @@ export const en: TranslationDictionary = {
     statistics: 'Statistics',
     settings: 'Settings',
     about: 'About',
+    support: 'Buy Me a Coffee',
   },
   library: {
     title: 'My Library',

@@ -114,7 +114,21 @@ export function useLibraryGreeting({ books, enabled }: LibraryGreetingOptions) {
       applyGreetingResult(result, persistedRef, greetingRef, saveQueueRef, setGreeting);
     });
 
-    return () => subscription.remove();
+    const interval = setInterval(() => {
+      if (!initializedRef.current || AppState.currentState !== 'active') return;
+      const result = resolveSession(
+        { books: booksRef.current },
+        new Date(),
+        persistedRef.current,
+        getSessionId()
+      );
+      applyGreetingResult(result, persistedRef, greetingRef, saveQueueRef, setGreeting);
+    }, 60_000);
+
+    return () => {
+      subscription.remove();
+      clearInterval(interval);
+    };
   }, []);
 
   return greeting?.text ?? '';

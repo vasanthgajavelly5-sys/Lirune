@@ -25,6 +25,8 @@ import { getDocumentCapabilities } from '@/models/DocumentCapabilities';
 import { READER_THEMES, isDarkReaderTheme } from '@/theme/Colors';
 import { READER_FONTS, getNativeFontFamily } from '@/theme/Typography';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n/useTranslation';
+import { getSidePanelWidth } from '@/services/layout/responsiveLayout';
 import { ProfileModal } from './ProfileModal';
 import { WarmFilterOverlay } from './WarmFilterOverlay';
 import {
@@ -52,6 +54,24 @@ interface SettingsSheetProps {
   format?: BookFormat;
 }
 
+function Disclosure({ title, visible, color, children }: {
+  title: string; visible: boolean; color: string; children: React.ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => { if (!visible) setExpanded(false); }, [visible]);
+  return (
+    <View style={{ marginTop: 12 }}>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded }}
+        onPress={() => setExpanded(value => !value)}
+        style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text style={{ color, fontSize: 15, fontWeight: '600', flex: 1 }}>{title}</Text>
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color={color} />
+      </TouchableOpacity>
+      {expanded && children}
+    </View>
+  );
+}
+
 export function SettingsSheet({
   visible,
   onClose,
@@ -62,6 +82,7 @@ export function SettingsSheet({
   onToggleBookOverride,
   format,
 }: SettingsSheetProps) {
+  const { t } = useTranslation();
   const caps = format ? getDocumentCapabilities(format) : null;
   const showFlowSwitch = !caps || (caps.supportsPageMode && caps.supportsScrollMode);
   const showMargins = !caps || caps.supportsMargins;
@@ -72,7 +93,7 @@ export function SettingsSheet({
   const safeTop = Math.max(insets.top, statusBarHeight, 28);
   const safeBottom = Math.max(insets.bottom, Platform.OS === 'android' ? 36 : 16);
   const { width: screenWidth } = useWindowDimensions();
-  const panelWidth = Math.min(360, Math.floor(screenWidth * 0.88));
+  const panelWidth = getSidePanelWidth(screenWidth, 'settings');
 
   const [showAllFontsModal, setShowAllFontsModal] = useState(false);
   const [showProfilesModal, setShowProfilesModal] = useState(false);
@@ -392,9 +413,10 @@ export function SettingsSheet({
               </>
             )}
 
+            <Disclosure title={t('ui.advancedReading')} visible={visible} color={textColor}>
             {/* 3. READING COMFORT */}
             <Text style={[styles.sectionTitle, { color: mutedColor, marginTop: 18 }]}>
-              Reading Comfort
+              {t('ui.readingComfort')}
             </Text>
 
             {/* Brightness — the same value the edge swipe gesture writes */}
@@ -789,11 +811,39 @@ export function SettingsSheet({
               );
             })()}
 
+            </Disclosure>
+
             {/* 4. RICH TYPOGRAPHY */}
             {showTypography ? (
             <>
+            {/* Font Size Stepper */}
+            <View style={[styles.controlRow, { marginTop: 14 }]}>
+              <Text style={[styles.controlLabel, { color: textColor }]}>{t('ui.readerFontSize')}</Text>
+              <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
+                <TouchableOpacity
+                  style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  onPress={() =>
+                    onUpdateSettings({ fontSize: Math.max(12, settings.fontSize - 2) })
+                  }
+                >
+                  <Ionicons name="remove" size={16} color={textColor} />
+                </TouchableOpacity>
+                <Text style={[styles.stepValue, { color: textColor }]}>{settings.fontSize} px</Text>
+                <TouchableOpacity
+                  style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  onPress={() =>
+                    onUpdateSettings({ fontSize: Math.min(36, settings.fontSize + 2) })
+                  }
+                >
+                  <Ionicons name="add" size={16} color={textColor} />
+                </TouchableOpacity>
+              </View>
+            </View>
+
             <Text style={[styles.sectionTitle, { color: mutedColor, marginTop: 18 }]}>
-              Typeface
+              {t('ui.typeface')}
             </Text>
 
             {/* Primary Font Choice Cards */}
@@ -902,39 +952,14 @@ export function SettingsSheet({
               </TouchableOpacity>
             </View>
 
-            {/* Font Size Stepper */}
-            <View style={[styles.controlRow, { marginTop: 14 }]}>
-              <Text style={[styles.controlLabel, { color: textColor }]}>Font Size</Text>
-              <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
-                <TouchableOpacity
-                  style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  onPress={() =>
-                    onUpdateSettings({ fontSize: Math.max(12, settings.fontSize - 2) })
-                  }
-                >
-                  <Ionicons name="remove" size={16} color={textColor} />
-                </TouchableOpacity>
-                <Text style={[styles.stepValue, { color: textColor }]}>{settings.fontSize} px</Text>
-                <TouchableOpacity
-                  style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  onPress={() =>
-                    onUpdateSettings({ fontSize: Math.min(36, settings.fontSize + 2) })
-                  }
-                >
-                  <Ionicons name="add" size={16} color={textColor} />
-                </TouchableOpacity>
-              </View>
-            </View>
-
+            <Disclosure title={t('ui.advancedTypography')} visible={visible} color={textColor}>
             {/* Line Spacing */}
             <View style={[styles.controlRow, { marginTop: 12 }]}>
-              <Text style={[styles.controlLabel, { color: textColor }]}>Line Spacing</Text>
+              <Text style={[styles.controlLabel, { color: textColor }]}>{t('ui.readerLineSpacing')}</Text>
               <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
                 <TouchableOpacity
                   style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   onPress={() =>
                     onUpdateSettings({
                       lineHeight: Number(Math.max(1.2, settings.lineHeight - 0.2).toFixed(1)),
@@ -946,7 +971,7 @@ export function SettingsSheet({
                 <Text style={[styles.stepValue, { color: textColor }]}>{settings.lineHeight}x</Text>
                 <TouchableOpacity
                   style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   onPress={() =>
                     onUpdateSettings({
                       lineHeight: Number(Math.min(2.4, settings.lineHeight + 0.2).toFixed(1)),
@@ -960,11 +985,11 @@ export function SettingsSheet({
 
             {/* Paragraph Spacing */}
             <View style={[styles.controlRow, { marginTop: 12 }]}>
-              <Text style={[styles.controlLabel, { color: textColor }]}>Paragraph Gap</Text>
+              <Text style={[styles.controlLabel, { color: textColor }]}>{t('ui.readerParagraphGap')}</Text>
               <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
                 <TouchableOpacity
                   style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   onPress={() =>
                     onUpdateSettings({
                       paragraphSpacing: Math.max(
@@ -981,7 +1006,7 @@ export function SettingsSheet({
                 </Text>
                 <TouchableOpacity
                   style={[styles.stepBtn, { backgroundColor: isThemeDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   onPress={() =>
                     onUpdateSettings({
                       paragraphSpacing: Math.min(
@@ -997,34 +1022,34 @@ export function SettingsSheet({
             </View>
 
             <View style={[styles.controlRow, { marginTop: 12 }]}>
-              <Text style={[styles.controlLabel, { color: textColor }]}>Word spacing</Text>
+              <Text style={[styles.controlLabel, { color: textColor }]}>{t('ui.wordSpacing')}</Text>
               <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor, borderWidth: 1 }]}>
-                <TouchableOpacity hitSlop={8} style={styles.stepBtn} onPress={() => onUpdateSettings({ wordSpacing: Number(Math.max(-0.1, (settings.wordSpacing ?? 0) - 0.05).toFixed(2)) })} accessibilityLabel="Decrease word spacing"><Ionicons name="remove" size={16} color={textColor} /></TouchableOpacity>
+                <TouchableOpacity hitSlop={10} style={styles.stepBtn} onPress={() => onUpdateSettings({ wordSpacing: Number(Math.max(-0.1, (settings.wordSpacing ?? 0) - 0.05).toFixed(2)) })} accessibilityLabel="Decrease word spacing"><Ionicons name="remove" size={16} color={textColor} /></TouchableOpacity>
                 <Text style={[styles.stepValue, { color: textColor }]}>{(settings.wordSpacing ?? 0).toFixed(2)} em</Text>
-                <TouchableOpacity hitSlop={8} style={styles.stepBtn} onPress={() => onUpdateSettings({ wordSpacing: Number(Math.min(0.5, (settings.wordSpacing ?? 0) + 0.05).toFixed(2)) })} accessibilityLabel="Increase word spacing"><Ionicons name="add" size={16} color={textColor} /></TouchableOpacity>
+                <TouchableOpacity hitSlop={10} style={styles.stepBtn} onPress={() => onUpdateSettings({ wordSpacing: Number(Math.min(0.5, (settings.wordSpacing ?? 0) + 0.05).toFixed(2)) })} accessibilityLabel="Increase word spacing"><Ionicons name="add" size={16} color={textColor} /></TouchableOpacity>
               </View>
             </View>
             <View style={[styles.controlRow, { marginTop: 12 }]}>
-              <Text style={[styles.controlLabel, { color: textColor }]}>Letter spacing</Text>
+              <Text style={[styles.controlLabel, { color: textColor }]}>{t('ui.letterSpacing')}</Text>
               <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor, borderWidth: 1 }]}>
-                <TouchableOpacity hitSlop={8} style={styles.stepBtn} onPress={() => onUpdateSettings({ letterSpacing: Number(Math.max(-0.05, (settings.letterSpacing ?? 0) - 0.02).toFixed(2)) })} accessibilityLabel="Decrease letter spacing"><Ionicons name="remove" size={16} color={textColor} /></TouchableOpacity>
+                <TouchableOpacity hitSlop={10} style={styles.stepBtn} onPress={() => onUpdateSettings({ letterSpacing: Number(Math.max(-0.05, (settings.letterSpacing ?? 0) - 0.02).toFixed(2)) })} accessibilityLabel="Decrease letter spacing"><Ionicons name="remove" size={16} color={textColor} /></TouchableOpacity>
                 <Text style={[styles.stepValue, { color: textColor }]}>{(settings.letterSpacing ?? 0).toFixed(2)} em</Text>
-                <TouchableOpacity hitSlop={8} style={styles.stepBtn} onPress={() => onUpdateSettings({ letterSpacing: Number(Math.min(0.3, (settings.letterSpacing ?? 0) + 0.02).toFixed(2)) })} accessibilityLabel="Increase letter spacing"><Ionicons name="add" size={16} color={textColor} /></TouchableOpacity>
+                <TouchableOpacity hitSlop={10} style={styles.stepBtn} onPress={() => onUpdateSettings({ letterSpacing: Number(Math.min(0.3, (settings.letterSpacing ?? 0) + 0.02).toFixed(2)) })} accessibilityLabel="Increase letter spacing"><Ionicons name="add" size={16} color={textColor} /></TouchableOpacity>
               </View>
             </View>
             <TouchableOpacity
-              style={[styles.controlRow, { marginTop: 12, minHeight: 40 }]}
+              style={[styles.controlRow, { marginTop: 12, minHeight: 48 }]}
               onPress={() => onUpdateSettings({ hyphenation: !settings.hyphenation })}
               accessibilityRole="switch"
               accessibilityState={{ checked: Boolean(settings.hyphenation) }}
             >
-              <Text style={[styles.controlLabel, { color: textColor }]}>Automatic hyphenation</Text>
+              <Text style={[styles.controlLabel, { color: textColor }]}>{t('ui.autoHyphenation')}</Text>
               <Ionicons name={settings.hyphenation ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={settings.hyphenation ? activeAccent : mutedColor} />
             </TouchableOpacity>
 
             {/* Text Alignment */}
             <View style={[styles.controlRow, { marginTop: 12 }]}>
-              <Text style={[styles.controlLabel, { color: textColor }]}>Alignment</Text>
+              <Text style={[styles.controlLabel, { color: textColor }]}>{t('ui.readerAlignment')}</Text>
               <View style={[styles.segmentedControl, { backgroundColor: surfaceBg, borderColor: borderColor, borderWidth: 1 }]}>
                 {alignments.map((align) => {
                   const isSelected = settings.alignment === align;
@@ -1051,6 +1076,7 @@ export function SettingsSheet({
                 })}
               </View>
             </View>
+            </Disclosure>
             </>
             ) : (
               <View style={{ marginTop: 16, padding: 12, borderRadius: 10, borderWidth: 1, borderColor, backgroundColor: surfaceBg }}>
@@ -1063,10 +1089,10 @@ export function SettingsSheet({
             {showAutoScroll && (
             <>
             <View style={[styles.controlRow, { marginTop: 12 }]}>
-              <Text style={[styles.controlLabel, { color: textColor }]}>Auto-Scroll speed</Text>
+              <Text style={[styles.controlLabel, { color: textColor }]}>{t('ui.autoScrollSpeed')}</Text>
               <View style={[styles.stepperRow, { backgroundColor: surfaceBg, borderColor, borderWidth: 1 }]}>
                 <TouchableOpacity
-                  hitSlop={8}
+                  hitSlop={10}
                   style={styles.stepBtn}
                   onPress={() => onUpdateSettings({ autoScrollSpeed: Math.max(10, Math.round((settings.autoScrollSpeed ?? 55) - 10)) })}
                   accessibilityLabel="Decrease default auto-scroll speed"
@@ -1075,7 +1101,7 @@ export function SettingsSheet({
                 </TouchableOpacity>
                 <Text style={[styles.stepValue, { color: textColor }]}>{Math.round(settings.autoScrollSpeed ?? 55)} px/s</Text>
                 <TouchableOpacity
-                  hitSlop={8}
+                  hitSlop={10}
                   style={styles.stepBtn}
                   onPress={() => onUpdateSettings({ autoScrollSpeed: Math.min(300, Math.round((settings.autoScrollSpeed ?? 55) + 10)) })}
                   accessibilityLabel="Increase default auto-scroll speed"
@@ -1086,12 +1112,12 @@ export function SettingsSheet({
             </View>
 
             <TouchableOpacity
-              style={[styles.controlRow, { marginTop: 12, minHeight: 40 }]}
+              style={[styles.controlRow, { marginTop: 12, minHeight: 48 }]}
               onPress={() => onUpdateSettings({ autoScrollRememberSpeed: settings.autoScrollRememberSpeed === false })}
               accessibilityRole="switch"
               accessibilityState={{ checked: settings.autoScrollRememberSpeed !== false }}
             >
-              <Text style={[styles.controlLabel, { color: textColor }]}>Remember auto-scroll speed</Text>
+              <Text style={[styles.controlLabel, { color: textColor }]}>{t('ui.rememberAutoScrollSpeed')}</Text>
               <Ionicons
                 name={settings.autoScrollRememberSpeed !== false ? 'checkmark-circle' : 'ellipse-outline'}
                 size={20}
@@ -1114,7 +1140,7 @@ export function SettingsSheet({
                 style={{ marginRight: 6 }}
               />
               <Text style={[styles.resetBtnText, { color: textColor }]}>
-                Reading Profiles
+                {t('ui.readingProfiles')}
               </Text>
             </TouchableOpacity>
 
@@ -1131,7 +1157,7 @@ export function SettingsSheet({
                 style={{ marginRight: 6 }}
               />
               <Text style={[styles.resetBtnText, { color: textColor }]}>
-                Restore Default Appearance
+                {t('ui.restoreDefaults')}
               </Text>
             </TouchableOpacity>
 
@@ -1163,7 +1189,7 @@ export function SettingsSheet({
           {/* Modal Header */}
           <View style={[styles.fontsModalHeader, { borderBottomColor: borderColor }]}>
             <View>
-              <Text style={[styles.fontsModalTitle, { color: textColor }]}>Choose Typeface</Text>
+              <Text style={[styles.fontsModalTitle, { color: textColor }]}>{t('ui.chooseTypeface')}</Text>
               <Text style={[styles.fontsModalSubtitle, { color: mutedColor }]}>
                 {READER_FONTS.length} freely usable reading typefaces
               </Text>
@@ -1482,12 +1508,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 8,
-    height: 34,
-    paddingHorizontal: 3,
+    height: 44,
+    paddingHorizontal: 4,
   },
   stepBtn: {
-    width: 28,
-    height: 28,
+    width: 36,
+    height: 36,
     borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1504,12 +1530,13 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   segmentBtn: {
+    minHeight: 40,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 8,
     borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 36,
+    minWidth: 40,
   },
   segmentText: {
     fontSize: 11,
@@ -1554,7 +1581,8 @@ const styles = StyleSheet.create({
   },
   resetBtn: {
     marginTop: 20,
-    paddingVertical: 11,
+    minHeight: 48,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

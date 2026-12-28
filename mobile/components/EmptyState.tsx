@@ -8,6 +8,7 @@ import { View, Text, StyleSheet, ViewStyle, TouchableOpacity } from 'react-nativ
 import { Ionicons } from '@expo/vector-icons';
 import { BorderRadius, Spacing, Typography } from '@/theme';
 import { useThemeContext } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n/useTranslation';
 
 export interface EmptyStateProps {
   title: string;
@@ -68,6 +69,7 @@ export function EmptyState({
             style={[styles.primaryAction, { backgroundColor: colors.accent }]}
             onPress={action.onPress}
             activeOpacity={0.8}
+            accessibilityRole="button"
             accessibilityLabel={action.label}
           >
             <Text style={[styles.primaryActionText, { color: colors.accentForeground }]}>
@@ -116,6 +118,11 @@ export function EmptyState({
   );
 }
 
+function tr(t: (key: string) => string, key: string, fallback: string): string {
+  const val = t(key);
+  return val === key ? fallback : val;
+}
+
 export function EmptyLibraryState({
   onImport,
   onOpenGuide,
@@ -123,64 +130,89 @@ export function EmptyLibraryState({
   onImport: () => void;
   onOpenGuide?: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <EmptyState
-      title="Your Library is Empty"
-      message="A calm, private home for your books. Import EPUB, PDF, TXT, or archive folders stored locally on this device to begin reading."
+      title={tr(t, 'ui.emptyLibraryTitle', 'Your Library is Empty')}
+      message={tr(t, 'ui.emptyLibraryMsg', 'A calm, private home for your books. Import EPUB, PDF, TXT, or archive folders stored locally on this device to begin reading.')}
       icon="bookmark"
-      action={{ label: 'Import File', onPress: onImport }}
+      action={{ label: tr(t, 'ui.importFile', 'Import File'), onPress: onImport }}
       secondaryAction={
         onOpenGuide
-          ? { label: 'How Lirune Works', onPress: onOpenGuide }
+          ? { label: tr(t, 'ui.howLiruneWorks', 'How Lirune Works'), onPress: onOpenGuide }
           : undefined
       }
-      hint="Stored locally and privately on your device"
+      hint={tr(t, 'ui.emptyLibraryHint', 'Stored locally and privately on your device')}
     />
   );
 }
 
 export function EmptyCollectionsState({ onCreate }: { onCreate: () => void }) {
+  const { t } = useTranslation();
   return (
     <EmptyState
-      title="No Collections Yet"
-      message="Create collections to organize your books by genre, mood, author, or reading goal."
+      title={tr(t, 'ui.emptyCollectionsTitle', 'No Collections Yet')}
+      message={tr(t, 'ui.emptyCollectionsMsg', 'Create collections to organize your books by genre, mood, author, or reading goal.')}
       icon="folder-open-outline"
-      action={{ label: 'Create Collection', onPress: onCreate }}
+      action={{ label: tr(t, 'ui.createCollection', 'Create Collection'), onPress: onCreate }}
     />
   );
 }
 
-export function EmptySearchState({ query }: { query: string }) {
+export function EmptySearchState({
+  query,
+  onClearSearch,
+}: {
+  query: string;
+  onClearSearch?: () => void;
+}) {
+  const { t } = useTranslation();
   return (
     <EmptyState
-      title="No Books Found"
+      title={tr(t, 'ui.noSearchMatches', 'No books match your search')}
       message={
         query.trim()
-          ? `No books in your library match "${query}". Try searching by a different title or author.`
+          ? tr(t, 'library.noBooksSearchDesc', `No books in your library match "${query}". Try searching by a different title or author.`)
           : 'Type in the search box to find books by title or author.'
       }
       icon="search-outline"
+      action={onClearSearch ? { label: t('ui.clearSearch'), onPress: onClearSearch } : undefined}
     />
   );
 }
 
-export function EmptyFavoritesState() {
-  const { colors } = useThemeContext();
+export function EmptyFilterState({ onShowAll }: { onShowAll?: () => void }) {
+  const { t } = useTranslation();
   return (
     <EmptyState
-      title="No Favorites Yet"
-      message="Tap the heart symbol on any book to add it to your favorites."
+      title={t('ui.noMatches')}
+      message=""
+      icon="filter-outline"
+      action={onShowAll ? { label: t('ui.showAll'), onPress: onShowAll } : undefined}
+    />
+  );
+}
+
+export function EmptyFavoritesState({ onShowAll }: { onShowAll?: () => void }) {
+  const { colors } = useThemeContext();
+  const { t } = useTranslation();
+  return (
+    <EmptyState
+      title={tr(t, 'ui.emptyFavoritesTitle', 'No Favorites Yet')}
+      message={tr(t, 'ui.emptyFavoritesMsg', 'Tap the heart symbol on any book to add it to your favorites.')}
       icon="heart-outline"
       iconColor={colors.favorite}
+      action={onShowAll ? { label: t('ui.showAll'), onPress: onShowAll } : undefined}
     />
   );
 }
 
 export function EmptyCollectionsFilterState() {
+  const { t } = useTranslation();
   return (
     <EmptyState
-      title="No Books in Collection"
-      message="This collection doesn't have any books yet. Long press any book in your library to add it here."
+      title={tr(t, 'ui.noBooksInCollectionTitle', 'No Books in Collection')}
+      message={tr(t, 'ui.noBooksInCollectionMsg', "This collection doesn't have any books yet. Long press any book in your library to add it here.")}
       icon="folder-outline"
     />
   );
@@ -222,7 +254,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   primaryAction: {
-    minHeight: 44,
+    minHeight: 48,
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
     borderRadius: BorderRadius.md,
@@ -235,7 +267,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.1,
   },
   secondaryAction: {
-    minHeight: 44,
+    minHeight: 48,
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
     borderRadius: BorderRadius.md,
@@ -248,7 +280,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   tertiaryAction: {
-    minHeight: 38,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },

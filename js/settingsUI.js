@@ -23,13 +23,28 @@
  */
 
 const SettingsUI = (() => {
-  const SECTIONS = [
-    { id: 'general', label: 'General' },
-    { id: 'appearance', label: 'Appearance' },
-    { id: 'reading', label: 'Reading' },
-    { id: 'library', label: 'Library' },
-    { id: 'accessibility', label: 'Accessibility' },
-    { id: 'about', label: 'About' }
+  const tr = (key, fallback) => (
+    typeof LiruneI18n !== 'undefined' && typeof LiruneI18n.t === 'function'
+      ? LiruneI18n.t(key)
+      : fallback
+  );
+
+  const getSections = () => [
+    { id: 'general', label: tr('settings.generalTitle', 'General') },
+    { id: 'appearance', label: tr('settings.appearanceTitle', 'Appearance') },
+    { id: 'reading', label: tr('settings.readingTitle', 'Reading') },
+    { id: 'library', label: tr('settings.libraryTitle', 'Library') },
+    { id: 'accessibility', label: tr('settings.accessibilityTitle', 'Accessibility') },
+    { id: 'about', label: tr('settings.aboutTitle', 'About') }
+  ];
+
+  const getSortOptions = () => [
+    { value: 'recent', label: tr('library.sortRecent', 'Recently read') },
+    { value: 'added', label: tr('library.sortAdded', 'Recently added') },
+    { value: 'title', label: tr('library.sortTitle', 'Title') },
+    { value: 'author', label: tr('library.sortAuthor', 'Author') },
+    { value: 'type', label: tr('library.sortType', 'Type (Format)') },
+    { value: 'progress', label: tr('library.sortProgress', 'Reading progress') }
   ];
 
   const FONT_OPTIONS = [
@@ -257,24 +272,24 @@ const SettingsUI = (() => {
     const view = Library.getViewState();
     return `
       <div class="quick-settings-heading">
-        <span class="quick-settings-context">Library</span>
-        <span class="quick-settings-hint">Settings for your shelf</span>
+        <span class="quick-settings-context">${Utils.escapeHTML(tr('settings.libraryTitle', 'Library'))}</span>
+        <span class="quick-settings-hint">${Utils.escapeHTML(tr('settings.quickLibraryHint', 'Settings for your shelf'))}</span>
       </div>
-      ${segmentRow('qs-view', 'View', [
-        { value: 'grid', label: 'Grid' },
-        { value: 'list', label: 'List' }
+      ${segmentRow('qs-view', tr('settings.viewLabel', 'View'), [
+        { value: 'grid', label: tr('settings.grid', 'Grid') },
+        { value: 'list', label: tr('settings.list', 'List') }
       ], view.view)}
-      ${selectRow('qs-sort', 'Sort by', SORT_OPTIONS.map(o => ({ value: o.value, label: o.label })), view.sortBy)}
-      ${segmentRow('qs-order', 'Order', [
-        { value: 'desc', label: 'Descending' },
-        { value: 'asc', label: 'Ascending' }
+      ${selectRow('qs-sort', tr('settings.sortBy', 'Sort by'), getSortOptions().map(o => ({ value: o.value, label: o.label })), view.sortBy)}
+      ${segmentRow('qs-order', tr('settings.order', 'Order'), [
+        { value: 'desc', label: tr('settings.descending', 'Descending') },
+        { value: 'asc', label: tr('settings.ascending', 'Ascending') }
       ], view.sortOrder)}
-      ${segmentRow('qs-density', 'Density', [
-        { value: 'comfortable', label: 'Comfortable' },
-        { value: 'compact', label: 'Compact' }
+      ${segmentRow('qs-density', tr('settings.density', 'Density'), [
+        { value: 'comfortable', label: tr('settings.comfortable', 'Comfortable') },
+        { value: 'compact', label: tr('settings.compact', 'Compact') }
       ], view.density)}
-      ${switchRow('qs-metadata', 'Show book metadata', 'Author and file format on every cover', view.showMetadata)}
-      <button class="btn btn-ghost reset-settings-btn quick-reset-btn" id="qs-reset-library-btn" type="button" style="margin-top:var(--sp-2);">Reset library view</button>
+      ${switchRow('qs-metadata', tr('settings.showMetadata', 'Show book metadata'), tr('settings.showMetadataDesc', 'Author and file format on every cover'), view.showMetadata)}
+      <button class="btn btn-ghost reset-settings-btn quick-reset-btn" id="qs-reset-library-btn" type="button" style="margin-top:var(--sp-2);">${Utils.escapeHTML(tr('settings.resetLibraryView', 'Reset library view'))}</button>
       ${expandButton()}
     `;
   }
@@ -291,8 +306,8 @@ const SettingsUI = (() => {
 
     return `
       <div class="quick-settings-heading">
-        <span class="quick-settings-context">Reader</span>
-        <span class="quick-settings-hint">Settings for the book you are reading</span>
+        <span class="quick-settings-context">${Utils.escapeHTML(tr('settings.quickReaderTitle', 'Reader'))}</span>
+        <span class="quick-settings-hint">${Utils.escapeHTML(tr('settings.quickReaderHint', 'Settings for the book you are reading'))}</span>
       </div>
       ${selectRow('qs-profile', 'Profile', profiles.map(p => ({ value: p.id, label: p.name })), activeProf)}
       ${switchRow('qs-per-book', 'Book override', 'Save settings for this book only', reader.perBookOverride === true)}
@@ -413,7 +428,7 @@ const SettingsUI = (() => {
   function expandButton() {
     return `
       <button class="btn btn-glow quick-expand-btn" id="expand-settings-btn" type="button">
-        Expand Settings
+        ${Utils.escapeHTML(tr('settings.expandSettings', 'Expand Settings'))}
       </button>`;
   }
 
@@ -424,7 +439,7 @@ const SettingsUI = (() => {
   function buildSectionNav() {
     const nav = document.getElementById('full-settings-nav');
     if (!nav) return;
-    nav.innerHTML = SECTIONS.map(section => `
+    nav.innerHTML = getSections().map(section => `
       <button type="button" class="full-settings-nav-item" data-section-target="${section.id}">
         ${Utils.escapeHTML(section.label)}
       </button>
@@ -433,7 +448,8 @@ const SettingsUI = (() => {
 
   function showSection(id) {
     const normalizedId = id === 'storage' ? 'accessibility' : id;
-    const found = SECTIONS.some(section => section.id === normalizedId) ? normalizedId : SECTIONS[0].id;
+    const sections = getSections();
+    const found = sections.some(section => section.id === normalizedId) ? normalizedId : sections[0].id;
     activeSection = found;
 
     document.querySelectorAll('#full-settings-panes > .full-settings-pane').forEach(pane => {
@@ -445,7 +461,8 @@ const SettingsUI = (() => {
       item.setAttribute('aria-current', isActive ? 'true' : 'false');
     });
 
-    document.getElementById('settings-panel-title').textContent = 'Settings';
+    const panelTitle = document.getElementById('settings-panel-title');
+    if (panelTitle) panelTitle.textContent = tr('settings.panelTitle', 'Settings');
     if (found === 'accessibility') {
       resetStorageState();
       renderStorageStats();
@@ -576,14 +593,14 @@ const SettingsUI = (() => {
       light: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
     };
     const options = [
-      { id: 'dark', label: 'Dark' },
-      { id: 'system', label: 'System default' },
-      { id: 'light', label: 'Light' }
+      { id: 'dark', key: 'settings.themeDark', label: 'Dark' },
+      { id: 'system', label: 'System default', key: 'common.system' },
+      { id: 'light', key: 'settings.themeLight', label: 'Light' }
     ];
     grid.innerHTML = options.map(opt => `
       <button type="button" class="layout-opt" data-app-theme="${opt.id}" aria-pressed="false">
         <span class="app-theme-swatch" data-swatch="${opt.id}" aria-hidden="true">${icons[opt.id] || ''}</span>
-        <span>${Utils.escapeHTML(opt.label)}</span>
+        <span>${Utils.escapeHTML(tr(opt.key, opt.label))}</span>
       </button>
     `).join('');
   }
@@ -633,30 +650,30 @@ const SettingsUI = (() => {
       ${isDesktop ? `
       <div class="setting-row">
         <div class="setting-text">
-          <div class="setting-label">Default book reader</div>
-          <div class="setting-sublabel">Set Lirune as your default reader for EPUB, PDF, and reading formats in Windows</div>
+          <div class="setting-label">${Utils.escapeHTML(tr('settings.defaultReaderTitle', 'Default book reader'))}</div>
+          <div class="setting-sublabel">${Utils.escapeHTML(tr('settings.defaultReaderDesc', 'Set Lirune as your default reader for EPUB, PDF, and reading formats in Windows'))}</div>
         </div>
         <button type="button" class="btn btn-secondary" id="fs-make-default-btn" style="white-space:nowrap;">
-          Make Lirune my default reader
+          ${Utils.escapeHTML(tr('settings.makeDefaultBtn', 'Make Lirune my default reader'))}
         </button>
       </div>
       ` : ''}
-      ${selectRow('fs-language', 'Language', [
-        { value: 'system', label: 'System default' },
-        { value: 'en', label: 'English' },
-        { value: 'xx', label: 'Español (Preview)' },
-        { value: 'yy', label: 'العربية (Preview RTL)' },
+      ${selectRow('fs-language', tr('settings.languageLabel', 'Language'), [
+        { value: 'system', label: tr('common.system', 'System default') },
+        { value: 'en', label: tr('common.english', 'English') },
+        { value: 'xx', label: tr('common.starterLtr', 'Español (Preview)') },
+        { value: 'yy', label: tr('common.starterRtl', 'العربية (Preview RTL)') },
       ], prefs.language || 'system')}
-      ${switchRow('fs-confirm-delete', 'Confirm book removal', 'Show a confirmation dialog before deleting books from your library', prefs.confirmDelete)}
-      ${switchRow('fs-restore-last', 'Reopen last book on startup', 'Automatically open the most recently read book when Lirune launches', prefs.restoreLastBook)}
-      ${switchRow('fs-save-progress', 'Auto-save reading position', 'Continuously record exact reading progress across reading sessions', prefs.saveProgress)}
-      ${switchRow('fs-esc-to-library', 'Press Escape to return to library', 'Close the active book and return to shelf using the Esc key', prefs.escToLibrary)}
-      ${switchRow('fs-title-progress', 'Show progress in window title', 'Display active book title and percentage completion in title bar', prefs.windowTitleProgress)}
-      ${switchRow('fs-open-shelf', 'Open library shelf after import', 'Immediately return to the shelf view whenever new books are imported', prefs.openShelfAfterImport)}
+      ${switchRow('fs-confirm-delete', tr('settings.confirmDelete', 'Confirm book removal'), tr('settings.confirmDeleteDesc', 'Show a confirmation dialog before deleting books from your library'), prefs.confirmDelete)}
+      ${switchRow('fs-restore-last', tr('settings.restoreLastBook', 'Reopen last book on startup'), tr('settings.restoreLastBookDesc', 'Automatically open the most recently read book when Lirune launches'), prefs.restoreLastBook)}
+      ${switchRow('fs-save-progress', tr('settings.saveProgress', 'Auto-save reading position'), tr('settings.saveProgressDesc', 'Continuously record exact reading progress across reading sessions'), prefs.saveProgress)}
+      ${switchRow('fs-esc-to-library', tr('settings.escToLibrary', 'Press Escape to return to library'), tr('settings.escToLibraryDesc', 'Close the active book and return to shelf using the Esc key'), prefs.escToLibrary)}
+      ${switchRow('fs-title-progress', tr('settings.titleProgress', 'Show progress in window title'), tr('settings.titleProgressDesc', 'Display active book title and percentage completion in title bar'), prefs.windowTitleProgress)}
+      ${switchRow('fs-open-shelf', tr('settings.openShelf', 'Open library shelf after import'), tr('settings.openShelfDesc', 'Immediately return to the shelf view whenever new books are imported'), prefs.openShelfAfterImport)}
       <section class="reading-statistics-card" aria-label="Reading statistics">
         <div class="settings-group-header">
-          <div class="setting-section-title">Reading statistics</div>
-          <p class="setting-hint">Time is counted while Lirune is visible and focused. Totals stay on this device.</p>
+          <div class="setting-section-title">${Utils.escapeHTML(tr('settings.readingStatsTitle', 'Reading statistics'))}</div>
+          <p class="setting-hint">${Utils.escapeHTML(tr('settings.readingStatsDesc', 'Time is counted while Lirune is visible and focused. Totals stay on this device.'))}</p>
         </div>
         <div id="reading-statistics" class="reading-statistics" aria-live="polite"><p class="setting-hint">Loading activity…</p></div>
       </section>
@@ -703,21 +720,21 @@ const SettingsUI = (() => {
     const prefs = AppPrefs.getAll();
     host.innerHTML = `
       <div class="settings-group-header">
-        <div class="setting-section-title">Shelf layout &amp; density</div>
-        <p class="setting-hint">Configure grid arrangement, sort ordering, and card density.</p>
+        <div class="setting-section-title">${Utils.escapeHTML(tr('settings.libraryTitle', 'Library'))}</div>
+        <p class="setting-hint">${Utils.escapeHTML(tr('settings.quickLibraryHint', 'Settings for your shelf'))}</p>
       </div>
-      ${segmentRow('fs-view', 'Default view', [
-        { value: 'grid', label: 'Grid' },
-        { value: 'list', label: 'List' }
+      ${segmentRow('fs-view', tr('settings.defaultViewLabel', 'Default view'), [
+        { value: 'grid', label: tr('settings.grid', 'Grid') },
+        { value: 'list', label: tr('settings.list', 'List') }
       ], Library.getViewState().view)}
-      ${selectRow('fs-sort', 'Sort by', SORT_OPTIONS, Library.getViewState().sortBy)}
-      ${segmentRow('fs-order', 'Sort order', [
-        { value: 'desc', label: 'Descending' },
-        { value: 'asc', label: 'Ascending' }
+      ${selectRow('fs-sort', tr('settings.sortBy', 'Sort by'), getSortOptions(), Library.getViewState().sortBy)}
+      ${segmentRow('fs-order', tr('settings.sortOrder', 'Sort order'), [
+        { value: 'desc', label: tr('settings.descending', 'Descending') },
+        { value: 'asc', label: tr('settings.ascending', 'Ascending') }
       ], Library.getViewState().sortOrder)}
-      ${segmentRow('fs-density', 'Display density', [
-        { value: 'comfortable', label: 'Comfortable' },
-        { value: 'compact', label: 'Compact' }
+      ${segmentRow('fs-density', tr('settings.displayDensity', 'Display density'), [
+        { value: 'comfortable', label: tr('settings.comfortable', 'Comfortable') },
+        { value: 'compact', label: tr('settings.compact', 'Compact') }
       ], Library.getViewState().density)}
       ${segmentRow('fs-cover-fit', 'Cover image presentation', [
         { value: 'cover', label: 'Fill card' },
@@ -727,10 +744,10 @@ const SettingsUI = (() => {
         <div class="setting-section-title">Book information &amp; badges</div>
         <p class="setting-hint">Control metadata chips, progress indicators, and shelves.</p>
       </div>
-      ${switchRow('fs-metadata', 'Show book metadata', 'Author and file format on every cover', Library.getViewState().showMetadata)}
+      ${switchRow('fs-metadata', tr('settings.showMetadata', 'Show book metadata'), tr('settings.showMetadataDesc', 'Author and file format on every cover'), Library.getViewState().showMetadata)}
       ${switchRow('fs-progress-badges', 'Show reading progress badges', 'Display completion percentage indicators on book cards', prefs.showProgressBadge)}
       ${switchRow('fs-format-badges', 'Show format indicator chips', 'Display format tags (EPUB, PDF, etc.) on cover cards', prefs.showFormatBadge)}
-      ${switchRow('fs-continue-reading', 'Show Continue Reading shelf', 'Display recently opened books carousel at the top of the shelf', prefs.showContinueReading)}
+      ${switchRow('fs-continue-reading', tr('library.continueReading', 'Show Continue Reading shelf'), 'Display recently opened books carousel at the top of the shelf', prefs.showContinueReading)}
     `;
     if (typeof Utils !== 'undefined' && typeof Utils.enhanceAllSelects === 'function') {
       Utils.enhanceAllSelects(host);
@@ -744,20 +761,20 @@ const SettingsUI = (() => {
     const prefs = AppPrefs.getAll();
     host.innerHTML = `
       <div class="settings-group-header">
-        <div class="setting-section-title">Reading accommodations</div>
+        <div class="setting-section-title">${Utils.escapeHTML(tr('settings.accessibilityTitle', 'Reading accommodations'))}</div>
         <p class="setting-hint">High legibility typefaces, contrast, and sizing adaptations.</p>
       </div>
-      ${switchRow('fs-dyslexic-font', 'Dyslexic-friendly typeface', 'Override reading text with high-legibility letterforms', prefs.dyslexicFont)}
-      ${switchRow('fs-high-contrast', 'High contrast mode', 'Increases text contrast and sharpens border dividers', prefs.highContrast)}
-      ${switchRow('fs-large-controls', 'Larger UI controls', 'Increases touch and click target sizes for buttons and menus', prefs.largeControls)}
+      ${switchRow('fs-dyslexic-font', tr('settings.dyslexicFont', 'Dyslexic-friendly typeface'), tr('settings.dyslexicFontDesc', 'Override reading text with high-legibility letterforms'), prefs.dyslexicFont)}
+      ${switchRow('fs-high-contrast', tr('settings.highContrast', 'High contrast mode'), tr('settings.highContrastDesc', 'Increases text contrast and sharpens border dividers'), prefs.highContrast)}
+      ${switchRow('fs-large-controls', tr('settings.largeControls', 'Larger UI controls'), tr('settings.largeControlsDesc', 'Increases touch and click target sizes for buttons and menus'), prefs.largeControls)}
       <div class="settings-group-header" style="margin-top:var(--sp-4);">
         <div class="setting-section-title">Navigation &amp; motion</div>
         <p class="setting-hint">Focus visibility, motion reduction, and keyboard cues.</p>
       </div>
-      ${switchRow('fs-reduce-motion', 'Reduce motion', 'Turns off interface animations and transitions', prefs.reduceMotion)}
-      ${switchRow('fs-focus-outlines', 'Stronger focus visibility', 'Highlights active keyboard focus outlines prominently', prefs.focusOutlines)}
-      ${switchRow('fs-underline-links', 'Underline all hyperlinks', 'Enforce distinct visible underlines on every link and button', prefs.underlineLinks)}
-      ${switchRow('fs-keyboard-cues', 'Keyboard navigation cues', 'Display prominent shortcut badges and focus hints', prefs.keyboardNavCues)}
+      ${switchRow('fs-reduce-motion', tr('settings.reduceMotion', 'Reduce motion'), tr('settings.reduceMotionDesc', 'Turns off interface animations and transitions'), prefs.reduceMotion)}
+      ${switchRow('fs-focus-outlines', tr('settings.focusOutlines', 'Stronger focus visibility'), tr('settings.focusOutlinesDesc', 'Highlights active keyboard focus outlines prominently'), prefs.focusOutlines)}
+      ${switchRow('fs-underline-links', tr('settings.underlineLinks', 'Underline all hyperlinks'), tr('settings.underlineLinksDesc', 'Enforce distinct visible underlines on every link and button'), prefs.underlineLinks)}
+      ${switchRow('fs-keyboard-cues', tr('settings.keyboardCues', 'Keyboard navigation cues'), tr('settings.keyboardCuesDesc', 'Display prominent shortcut badges and focus hints'), prefs.keyboardNavCues)}
     `;
   }
 
@@ -1364,6 +1381,10 @@ const SettingsUI = (() => {
   function bindEvents() {
     const panel = document.getElementById('settings-panel');
     if (!panel) return;
+    if (typeof Utils !== 'undefined' && typeof Utils.bindScrollShadow === 'function') {
+      const settingsBody = panel.querySelector('.settings-body');
+      if (settingsBody) Utils.bindScrollShadow(settingsBody, panel);
+    }
     document.addEventListener('lirune:reading-stats-updated', renderReadingStatistics);
 
     panel.addEventListener('click', async event => {
@@ -1508,6 +1529,15 @@ const SettingsUI = (() => {
         renderShortcuts();
       });
     }
+
+    window.addEventListener('lirune:localechange', () => {
+      buildSectionNav();
+      buildStaticControls();
+      refresh();
+      if (typeof Utils !== 'undefined' && typeof Utils.enhanceAllSelects === 'function') {
+        Utils.enhanceAllSelects(document.getElementById('settings-panel'));
+      }
+    });
 
     panel.addEventListener('change', event => {
       const select = event.target.closest('[data-quick-select]');

@@ -1,24 +1,21 @@
-import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Platform } from 'react-native';
+import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeContext } from '@/theme/ThemeContext';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
+import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
+import { openExternalUrl } from '@/utils/externalLinks';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useScrollShadow } from '@/hooks/useScrollShadow';
 
 export default function AboutScreen() {
-  const { colors, scheme } = useThemeContext();
-  const isDark = scheme === 'dark';
+  const { colors } = useThemeContext();
   const router = useRouter();
-  const openExternal = async (url: string) => {
-    try {
-      const supported = await Linking.canOpenURL(url);
-      if (!supported) throw new Error('No browser is available');
-      await Linking.openURL(url);
-    } catch {
-      Alert.alert('Could not open link', 'Please open lirune-reader.web.app in your browser.');
-    }
-  };
+  const layout = useResponsiveLayout();
+  const { isScrolling, scrollProps } = useScrollShadow();
+  const openExternal = (url: string) => openExternalUrl(url);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -32,12 +29,16 @@ export default function AboutScreen() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <View style={[styles.logoOrb, { backgroundColor: isDark ? 'rgba(238,236,248,0.08)' : 'rgba(66,111,134,0.10)', borderColor: colors.borderSubtle }]}>
-            <Image source={require('../../assets/icon.png')} style={{ width: 64, height: 64, borderRadius: 16 }} />
-          </View>
-          <Text style={[styles.wordmark, { color: colors.text }]}>Lirune Reader</Text>
+      <View style={styles.scrollViewport}>
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, layout.pageContainerStyle]}
+          showsVerticalScrollIndicator={false}
+          fadingEdgeLength={isScrolling ? { start: 16, end: 20 } : 0}
+          {...scrollProps}
+        >
+          <View style={styles.header}>
+            <Image source={require('../../assets/icon.png')} style={styles.logoIcon} />
+            <Text style={[styles.wordmark, { color: colors.text }]}>Lirune Reader</Text>
           <Text style={[styles.tagline, { color: colors.textSecondary }]}>A beautiful home for your books.</Text>
           <View style={[styles.versionBadge, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
             <Text style={[styles.versionText, { color: colors.textSecondary }]}>Version {Platform.OS === 'ios' ? '5.1.0' : (Constants.expoConfig?.version ?? '5.1.4')} ({Platform.OS === 'ios' ? 'iOS' : 'Android'})</Text>
@@ -128,7 +129,9 @@ export default function AboutScreen() {
             <Text style={[styles.coffeeButtonText, { color: colors.text }]}>Privacy Policy</Text>
           </TouchableOpacity>
         </View>
-      </ScrollView>
+        </ScrollView>
+        <ScrollEdgeFade edge="top" color={colors.background} height={16} visible={isScrolling} />
+      </View>
     </SafeAreaView>
   );
 }
@@ -139,9 +142,10 @@ const styles = StyleSheet.create({
   topBarLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   topBarTitle: { fontSize: 20, fontWeight: '700' },
   backButton: { padding: 6 },
+  scrollViewport: { flex: 1 },
   scrollContent: { padding: 16, paddingBottom: 48 },
   header: { alignItems: 'center', marginTop: 12, marginBottom: 20 },
-  logoOrb: { width: 80, height: 80, borderRadius: 40, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  logoIcon: { width: 72, height: 72, borderRadius: 18, marginBottom: 14 },
   wordmark: { fontSize: 26, fontWeight: '800', marginBottom: 4 },
   tagline: { fontSize: 14, marginBottom: 14 },
   versionBadge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },

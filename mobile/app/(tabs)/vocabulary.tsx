@@ -6,9 +6,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
 import { useThemeContext } from '@/theme/ThemeContext';
 import { DictionaryService, SavedWord } from '@/services/dictionary/DictionaryService';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 export default function VocabularyScreen() {
   const { colors } = useThemeContext();
+  const layout = useResponsiveLayout();
   const [words, setWords] = useState<SavedWord[]>([]);
   const [query, setQuery] = useState('');
   const [reviewing, setReviewing] = useState(false);
@@ -55,7 +57,7 @@ export default function VocabularyScreen() {
       </View>
 
       {reviewing && activeCard ? (
-        <View style={styles.reviewArea}>
+        <View style={[styles.reviewArea, layout.pageContainerStyle]}>
           <Text style={[styles.reviewProgress, { color: colors.textSecondary }]}>{cardIndex + 1} of {words.length}</Text>
           <TouchableOpacity
             activeOpacity={0.9}
@@ -84,7 +86,7 @@ export default function VocabularyScreen() {
           <FlatList
             data={filteredWords}
             keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.wordList}
+            contentContainerStyle={[styles.wordList, layout.pageContainerStyle]}
             ListEmptyComponent={<Text style={[styles.empty, { color: colors.textSecondary }]}>{words.length ? 'No saved words match your search.' : 'Words you save from the reader will appear here.'}</Text>}
             renderItem={({ item }) => (
               <View style={[styles.wordCard, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>

@@ -37,9 +37,10 @@ test('library places left-aligned greeting above balanced search row and My Libr
   assert.ok(html.indexOf('id="continue-section"') < html.indexOf('class="lib-title-group"'));
 });
 
-test('reader toolbar avoids center-to-right overlap below 1040px', () => {
+test('reader toolbar avoids center-to-right overlap across widths', () => {
   const readerCss = read('css/reader.css');
-  assert.match(readerCss, /@media\s*\(max-width:\s*1040px\)\s*\{[\s\S]*?\.toolbar-center\s*\{[\s\S]*?position:\s*static;/);
+  assert.match(readerCss, /\.toolbar-center\s*\{[\s\S]*?flex:\s*1\s+1\s+0;[\s\S]*?overflow:\s*hidden;/);
+  assert.match(readerCss, /@media\s*\(max-width:\s*1040px\)\s*\{[\s\S]*?\.toolbar-center\s*\{[\s\S]*?flex:\s*1\s+1\s+0;/);
   assert.match(readerCss, /@media\s*\(max-width:\s*780px\)\s*\{[\s\S]*?\.toolbar-center\s*\{\s*display:\s*none;\s*\}/);
 });
 

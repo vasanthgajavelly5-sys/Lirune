@@ -26,6 +26,7 @@ export const yy: TranslationDictionary & { isRTL: true } = {
     statistics: 'الإحصاءات',
     settings: 'الإعدادات',
     about: 'حول',
+    support: 'ادعمنا بكوب قهوة',
   },
   library: {
     title: 'مكتبتي',

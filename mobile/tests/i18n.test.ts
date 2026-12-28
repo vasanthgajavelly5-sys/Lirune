@@ -109,3 +109,15 @@ test('RTL layout handling switches I18nManager cleanly when switching between LT
 
   setLanguagePreference('system');
 });
+
+test('all library filter and settings UI labels resolve non-English translations for xx and yy', () => {
+  for (const key of ['ui.themeDark', 'ui.themeLight', 'ui.themeSystem', 'ui.flowPage', 'ui.flowScroll', 'library.filterAll', 'library.filterReading', 'library.filterFavorites']) {
+    const enVal = translate('en', key);
+    const xxVal = translate('xx', key);
+    const yyVal = translate('yy', key);
+    assert.notEqual(xxVal, key);
+    assert.notEqual(yyVal, key);
+    assert.notEqual(xxVal, enVal);
+    assert.notEqual(yyVal, enVal);
+  }
+});

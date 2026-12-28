@@ -57,6 +57,7 @@ interface LibraryState {
     snapshot: { progress: number; finishedAt?: number; lastReadDate?: number }
   ) => Promise<Book | null>;
   createCollection: (name: string, color?: string) => Promise<Collection>;
+  renameCollection: (collectionId: string, name: string, color?: string) => Promise<Collection>;
   deleteCollection: (collectionId: string) => Promise<void>;
   addBookToCollection: (bookId: string, collectionId: string) => Promise<void>;
   removeBookFromCollection: (bookId: string, collectionId: string) => Promise<void>;
@@ -148,10 +149,11 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
         set(updates);
 
-        // Self-healing backfill for existing books missing covers or thumbnails (respect user cover overrides)
+        // Self-healing backfill for existing books missing covers, thumbnails, or document previews (respect user cover overrides)
         const booksNeedingCovers = books.filter(
           (b) =>
             (!b.coverUrl || !b.thumbnailUrl || b.coverColor === '#4f46e5') &&
+            !(b.coverUrl === undefined && !b.thumbnailUrl && typeof b.metadata?.previewText === 'string' && b.metadata.previewText.length > 0 && ['txt', 'md', 'json', 'xml', 'yaml', 'yml', 'log', 'csv', 'tsv', 'html', 'rtf', 'doc', 'eml', 'mbox', 'vcf', 'ics'].includes(b.format)) &&
             (b.filePath || b.uri) &&
             !((b.metadata?.metadataOverrides as Record<string, unknown> | undefined)?.cover === true)
         );
@@ -326,10 +328,15 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   },
 
   createCollection: async (name: string, color = '#7C5CFF') => {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('Enter a collection name.');
+    if (get().collections.some((c) => c.name.trim().toLowerCase() === trimmed.toLowerCase())) {
+      throw new Error('A collection with that name already exists.');
+    }
     const repo = getBookRepository();
     const newColl: Collection = {
       id: 'coll_' + Date.now(),
-      name: name.trim(),
+      name: trimmed,
       color,
       bookIds: [],
       dateCreated: Date.now(),
@@ -348,12 +355,44 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     }
   },
 
+  renameCollection: async (collectionId: string, name: string, color?: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('Enter a collection name.');
+    const existing = get().collections.find((c) => c.id === collectionId);
+    if (!existing) throw new Error('Collection not found.');
+    if (get().collections.some((c) => c.id !== collectionId && c.name.trim().toLowerCase() === trimmed.toLowerCase())) {
+      throw new Error('A collection with that name already exists.');
+    }
+    const updated: Collection = {
+      ...existing,
+      name: trimmed,
+      color: color ?? existing.color,
+      dateModified: Date.now(),
+    };
+    const repo = getBookRepository();
+    try {
+      await repo.updateCollection(updated);
+      set((state) => ({
+        collections: state.collections.map((c) => (c.id === collectionId ? updated : c)),
+      }));
+      return updated;
+    } catch (err) {
+      logger.error(TAG, `Failed to rename collection ${collectionId}`, err);
+      throw err;
+    }
+  },
+
   deleteCollection: async (collectionId: string) => {
     const repo = getBookRepository();
     try {
       await repo.removeCollection(collectionId);
       set((state) => ({
         collections: state.collections.filter((c) => c.id !== collectionId),
+        books: state.books.map((b) =>
+          b.collectionIds.includes(collectionId)
+            ? { ...b, collectionIds: b.collectionIds.filter((cid) => cid !== collectionId) }
+            : b
+        ),
         selectedCollectionId:
           state.selectedCollectionId === collectionId ? 'all' : state.selectedCollectionId,
       }));
@@ -550,7 +589,7 @@ async function backfillMissingCovers(booksToHeal: Book[]): Promise<void> {
           chapterCount: (book.chapterCount ?? 1) > 1 ? (book.chapterCount ?? 1) : (meta.chapterCount || book.chapterCount || 1),
         };
 
-        if (meta.coverUrl || thumb || meta.title !== book.title) {
+        if (meta.coverUrl || thumb || meta.metadata?.previewText || meta.title !== book.title) {
           await repo.addBook(updatedBook);
           try {
             const { getDatabase } = await import('@/services/database/Database');

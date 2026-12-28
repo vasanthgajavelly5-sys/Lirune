@@ -24,6 +24,7 @@ import { useAnnotationStore, UnifiedAnnotation } from '@/state/annotationStore';
 import { fileStorage } from '@/services/storage/FileStorage';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
 import { LiruneDialog } from '@/components/LiruneDialog';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { logger } from '@/utils/logger';
 
 const TAG = 'GlobalAnnotations';
@@ -34,6 +35,7 @@ type SortOption = 'newest' | 'oldest' | 'book';
 export default function GlobalAnnotationsScreen() {
   const router = useRouter();
   const { colors } = useThemeContext();
+  const layout = useResponsiveLayout();
 
   const { books } = useLibraryStore();
   const { openBook } = useReaderStore();
@@ -266,7 +268,7 @@ export default function GlobalAnnotationsScreen() {
         <FlatList
           data={filteredAnnotations}
           keyExtractor={(item) => `${item.type}-${item.id}`}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, layout.pageContainerStyle]}
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
             const typeIcon =

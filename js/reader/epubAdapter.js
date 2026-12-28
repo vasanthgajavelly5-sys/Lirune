@@ -28,7 +28,7 @@ const EpubReaderAdapter = (() => {
       const target = this.record.currentCfi || null;
       const ok = await EpubLoader.openBook(this.record, target);
       if (!ok) throw new Error('This EPUB could not be opened.');
-      await this._alignWithSavedProgress();
+      if (!target) void this._alignWithSavedProgress();
       return true;
     }
 
@@ -43,11 +43,12 @@ const EpubReaderAdapter = (() => {
     const recordId = this.record.id;
     const savedPercent = Number(this.record.progressPercent);
     if (!Number.isFinite(savedPercent) || savedPercent <= 0 || savedPercent >= 100) return;
+    if (EpubLoader.hasUserInteracted?.()) return;
     try {
       await EpubLoader.waitForLocations();
-      if (this.record.id !== recordId || !EpubLoader.isLoaded()) return;
+      if (this.record.id !== recordId || !EpubLoader.isLoaded() || EpubLoader.hasUserInteracted?.()) return;
       const cfi = EpubLoader.cfiFromPercentage(savedPercent);
-      if (cfi) {
+      if (cfi && !EpubLoader.hasUserInteracted?.()) {
         EpubLoader.setInitialCfi?.(cfi);
         await EpubLoader.goTo(cfi, true);
       }

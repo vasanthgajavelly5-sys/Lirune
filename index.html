@@ -59,20 +59,20 @@
         </button>
 
         <!-- Add Book CTA -->
-        <button class="btn btn-accent icon-btn" id="add-book-btn" title="Add a book or folder" aria-label="Add a book or folder">
+        <button class="btn btn-accent icon-btn" id="add-book-btn" title="Add a book or folder" data-i18n-title="nav.addBookTitle" aria-label="Add a book or folder" data-i18n-aria-label="nav.addBookTitle">
           <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         </button>
 
         <!-- Grid/List View Toggle -->
-        <button class="btn btn-glass icon-btn" id="view-toggle-btn" title="Toggle Grid / List View" aria-label="Toggle grid or list view">
+        <button class="btn btn-glass icon-btn" id="view-toggle-btn" title="Toggle Grid / List View" data-i18n-title="nav.viewToggleTitle" aria-label="Toggle grid or list view">
           <svg id="view-grid-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
         </button>
 
-        <button class="btn btn-glass icon-btn" id="library-settings-btn" title="Settings" aria-label="Open settings">
+        <button class="btn btn-glass icon-btn" id="library-settings-btn" title="Settings" data-i18n-title="nav.settings" aria-label="Open settings" data-i18n-aria-label="nav.settings">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06-.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
 
-        <button class="btn btn-glass icon-btn" id="library-info-btn" title="About Lirune Reader" aria-label="About Lirune Reader" aria-expanded="false" aria-controls="library-info-popover">
+        <button class="btn btn-glass icon-btn" id="library-info-btn" title="About Lirune Reader" data-i18n-title="nav.infoTitle" aria-label="About Lirune Reader" data-i18n-aria-label="nav.infoTitle" aria-expanded="false" aria-controls="library-info-popover">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6"/><circle cx="12" cy="7.5" r=".75" fill="currentColor" stroke="none"/></svg>
         </button>
 
@@ -127,65 +127,65 @@
     </div>
 
     <!-- Library Content Scroll Area -->
+    <section id="library-greeting" class="library-greeting" aria-live="polite">
+      <h1 id="library-greeting-title" class="library-greeting-title"></h1>
+    </section>
+
+    <div class="library-search-row">
+      <div class="glass-input search-box" role="search">
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" id="lib-search-input" placeholder="Search title or author..." data-i18n-placeholder="library.searchPlaceholder" autocomplete="off" aria-label="Search library">
+        <kbd id="search-kbd-hint">Ctrl+K</kbd>
+      </div>
+      <div class="lib-controls">
+        <select id="filter-select" class="glass-select" aria-label="Filter books">
+          <option value="all">All</option>
+          <option value="reading">Reading</option>
+          <option value="favorites">Favorites</option>
+          <option value="finished">Finished</option>
+        </select>
+        <select id="collection-select" class="glass-select" aria-label="Filter by collection">
+          <option value="all">All collections</option>
+          <option value="__new__">+ New collection…</option>
+        </select>
+        <div class="sort-menu-wrap" id="sort-menu-wrap">
+          <button type="button" class="sort-pill-btn" id="sort-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="sort-popover" aria-label="Sort books">
+            <svg class="sort-pill-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></svg>
+            <span data-i18n="library.sort">Sort</span>
+            <span class="sort-dir-glyph" id="sort-dir-glyph" aria-hidden="true">↓</span>
+          </button>
+          <div class="sort-popover hidden" id="sort-popover" role="dialog" aria-label="Sort books">
+            <div class="sort-popover-header">
+              <span class="sort-popover-title" data-i18n="library.sortBooks">Sort books</span>
+              <button type="button" class="btn btn-glass btn-sm sort-dir-btn" id="sort-direction-btn" aria-label="Toggle sort direction">
+                <span id="sort-direction-text">↓ Descending</span>
+              </button>
+            </div>
+            <div class="sort-popover-list" role="menu">
+              <button type="button" class="sort-option-row" id="sort-group-series-opt" role="menuitemcheckbox" aria-checked="false">
+                <span data-i18n="library.groupBySeries">Group by series</span>
+                <span class="sort-check" aria-hidden="true">✓</span>
+              </button>
+              <div class="sort-popover-sep" role="separator"></div>
+              <button type="button" class="sort-option-row" data-sort="recent" role="menuitemradio" aria-checked="true"><span data-i18n="library.sortRecent">Recently Read</span><span class="sort-check" aria-hidden="true">✓</span></button>
+              <button type="button" class="sort-option-row" data-sort="added" role="menuitemradio" aria-checked="false"><span data-i18n="library.sortAdded">Recently Added</span><span class="sort-check" aria-hidden="true">✓</span></button>
+              <button type="button" class="sort-option-row" data-sort="title" role="menuitemradio" aria-checked="false"><span data-i18n="library.sortTitle">Title (A–Z)</span><span class="sort-check" aria-hidden="true">✓</span></button>
+              <button type="button" class="sort-option-row" data-sort="author" role="menuitemradio" aria-checked="false"><span>Author (A–Z)</span><span class="sort-check" aria-hidden="true">✓</span></button>
+              <button type="button" class="sort-option-row" data-sort="type" role="menuitemradio" aria-checked="false"><span>Type (Format)</span><span class="sort-check" aria-hidden="true">✓</span></button>
+              <button type="button" class="sort-option-row" data-sort="series" role="menuitemradio" aria-checked="false"><span>Series reading order</span><span class="sort-check" aria-hidden="true">✓</span></button>
+              <button type="button" class="sort-option-row" data-sort="progress" role="menuitemradio" aria-checked="false"><span>Reading Progress</span><span class="sort-check" aria-hidden="true">✓</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <main id="lib-content" class="lib-content">
 
       <!-- Loading overlay shown while books load from IndexedDB -->
       <div id="lib-loading" class="lib-loading hidden" role="status" aria-live="polite">
         <div class="lib-loading-spinner" aria-hidden="true"></div>
         <p>Loading your library…</p>
-      </div>
-
-      <section id="library-greeting" class="library-greeting" aria-live="polite">
-        <h1 id="library-greeting-title" class="library-greeting-title"></h1>
-      </section>
-
-      <div class="library-search-row">
-        <div class="glass-input search-box" role="search">
-          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="lib-search-input" placeholder="Search title or author..." data-i18n-placeholder="library.searchPlaceholder" autocomplete="off" aria-label="Search library">
-          <kbd id="search-kbd-hint">Ctrl+K</kbd>
-        </div>
-        <div class="lib-controls">
-          <select id="filter-select" class="glass-select" aria-label="Filter books">
-            <option value="all">All</option>
-            <option value="reading">Reading</option>
-            <option value="favorites">Favorites</option>
-            <option value="finished">Finished</option>
-          </select>
-          <select id="collection-select" class="glass-select" aria-label="Filter by collection">
-            <option value="all">All collections</option>
-            <option value="__new__">+ New collection…</option>
-          </select>
-          <div class="sort-menu-wrap" id="sort-menu-wrap">
-            <button type="button" class="sort-pill-btn" id="sort-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="sort-popover" aria-label="Sort books">
-              <svg class="sort-pill-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></svg>
-              <span>Sort</span>
-              <span class="sort-dir-glyph" id="sort-dir-glyph" aria-hidden="true">↓</span>
-            </button>
-            <div class="sort-popover hidden" id="sort-popover" role="dialog" aria-label="Sort books">
-              <div class="sort-popover-header">
-                <span class="sort-popover-title">Sort books</span>
-                <button type="button" class="btn btn-glass btn-sm sort-dir-btn" id="sort-direction-btn" aria-label="Toggle sort direction">
-                  <span id="sort-direction-text">↓ Descending</span>
-                </button>
-              </div>
-              <div class="sort-popover-list" role="menu">
-                <button type="button" class="sort-option-row" id="sort-group-series-opt" role="menuitemcheckbox" aria-checked="false">
-                  <span>Group by series</span>
-                  <span class="sort-check" aria-hidden="true">✓</span>
-                </button>
-                <div class="sort-popover-sep" role="separator"></div>
-                <button type="button" class="sort-option-row" data-sort="recent" role="menuitemradio" aria-checked="true"><span>Recently Read</span><span class="sort-check" aria-hidden="true">✓</span></button>
-                <button type="button" class="sort-option-row" data-sort="added" role="menuitemradio" aria-checked="false"><span>Recently Added</span><span class="sort-check" aria-hidden="true">✓</span></button>
-                <button type="button" class="sort-option-row" data-sort="title" role="menuitemradio" aria-checked="false"><span>Title (A–Z)</span><span class="sort-check" aria-hidden="true">✓</span></button>
-                <button type="button" class="sort-option-row" data-sort="author" role="menuitemradio" aria-checked="false"><span>Author (A–Z)</span><span class="sort-check" aria-hidden="true">✓</span></button>
-                <button type="button" class="sort-option-row" data-sort="type" role="menuitemradio" aria-checked="false"><span>Type (Format)</span><span class="sort-check" aria-hidden="true">✓</span></button>
-                <button type="button" class="sort-option-row" data-sort="series" role="menuitemradio" aria-checked="false"><span>Series reading order</span><span class="sort-check" aria-hidden="true">✓</span></button>
-                <button type="button" class="sort-option-row" data-sort="progress" role="menuitemradio" aria-checked="false"><span>Reading Progress</span><span class="sort-check" aria-hidden="true">✓</span></button>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
 
       <!-- Continue Reading Strip -->
@@ -201,7 +201,7 @@
       <!-- Library Section Header -->
       <div id="lib-header" class="library-heading-divider">
         <div class="lib-title-group">
-          <h1 class="lib-title">My Library</h1>
+          <h1 class="lib-title" data-i18n="library.myLibrary">My Library</h1>
           <span class="lib-count" id="book-count">0 books</span>
         </div>
       </div>
@@ -218,7 +218,7 @@
             <div class="home-actions">
               <button class="btn btn-accent home-primary-action" id="browse-btn" aria-label="Open or import files">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M12 11v6M9 14l3-3 3 3"/></svg>
-                <span>Add files</span>
+                <span data-i18n="library.addFiles">Add files</span>
               </button>
               <button class="btn btn-glass home-secondary-action" id="sample-book-btn" aria-label="Try sample book: Welcome to Lirune">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
@@ -266,7 +266,7 @@
           <span class="home-drop-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></svg>
           </span>
-          <span class="home-drop-copy"><strong>Prefer drag and drop?</strong><small>Drop book files anywhere in this window.</small></span>
+          <span class="home-drop-copy"><strong data-i18n="library.dragDropTitle">Prefer drag and drop?</strong><small data-i18n="library.dragDropDesc">Drop book files anywhere in this window.</small></span>
         </div>
       </div>
 
@@ -276,9 +276,9 @@
       <!-- Empty Filter State -->
       <div id="empty-state" class="empty-state hidden" aria-live="polite">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
-        <h3>No Books Found</h3>
-        <p>No books match your search query. Try searching by title or author name.</p>
-        <button class="btn btn-glass btn-sm" id="clear-search-btn">Clear Filter</button>
+        <h3 data-i18n="library.noBooksFound">No Books Found</h3>
+        <p data-i18n="library.noBooksSearchDesc">No books match your search query. Try searching by title or author name.</p>
+        <button class="btn btn-glass btn-sm" id="clear-search-btn" data-i18n="library.clearFilter">Clear Filter</button>
       </div>
 
     </main>
@@ -563,14 +563,14 @@
   <!-- Navigation Drawer (Left) — EPUB chapters, PDF outline/pages, comic pages -->
   <aside id="toc-panel" class="panel panel-left" aria-label="Document navigation" aria-hidden="true">
     <div class="panel-header">
-      <h3 id="toc-panel-title">Table of Contents</h3>
-      <button class="btn btn-glass icon-btn" id="close-toc-btn" title="Close" aria-label="Close navigation panel">
+      <h3 id="toc-panel-title" data-i18n="nav.toc">Table of Contents</h3>
+      <button class="btn btn-glass icon-btn" id="close-toc-btn" title="Close" data-i18n-title="common.close" aria-label="Close navigation panel">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
     <div class="toc-search">
       <div class="glass-input">
-        <input type="text" id="toc-filter-input" placeholder="Filter chapters..." aria-label="Filter chapters">
+        <input type="text" id="toc-filter-input" placeholder="Filter chapters..." data-i18n-placeholder="library.tocFilterPlaceholder" aria-label="Filter chapters">
       </div>
     </div>
     <div class="panel-body toc-list" id="toc-list" role="navigation"></div>
@@ -628,14 +628,14 @@
               <p data-i18n="settings.appearanceDesc">Application theme, accent and the colours used inside books.</p>
             </div>
             <div class="settings-group" id="app-theme-controls">
-              <div class="setting-section-title">App theme</div>
-              <p class="setting-hint">Light, system default, or dark mode for the whole application.</p>
+              <div class="setting-section-title" data-i18n="settings.appThemeTitle">App theme</div>
+              <p class="setting-hint" data-i18n="settings.appThemeHint">Light, system default, or dark mode for the whole application.</p>
               <div class="layout-grid" id="app-theme-grid" role="group" aria-label="Application theme"></div>
             </div>
       <section class="settings-group" aria-labelledby="app-accent-title">
           <div class="settings-section-heading">
-            <div class="setting-section-title" id="app-accent-title">Application accent</div>
-            <p>Choose the color used for controls and focus states.</p>
+            <div class="setting-section-title" id="app-accent-title" data-i18n="settings.accentTitle">Application accent</div>
+            <p data-i18n="settings.accentHint">Choose the color used for controls and focus states.</p>
           </div>
           <div class="accent-swatches" role="group" aria-label="Accent color presets">
             <button type="button" class="accent-swatch" data-accent-swatch="#426F86" style="--swatch:#426F86" title="Lirune Slate" aria-label="Lirune Slate accent" aria-pressed="false"></button>
@@ -645,15 +645,15 @@
             <button type="button" class="accent-swatch" data-accent-swatch="#D97706" style="--swatch:#D97706" title="Amber" aria-label="Amber accent" aria-pressed="false"></button>
             <button type="button" class="accent-swatch" data-accent-swatch="#E11D48" style="--swatch:#E11D48" title="Crimson" aria-label="Crimson accent" aria-pressed="false"></button>
           </div>
-          <label class="color-control accent-picker-row">Accent color
+          <label class="color-control accent-picker-row"><span data-i18n="settings.accentColor">Accent color</span>
             <span class="accent-picker-inputs">
               <input type="text" id="app-accent-hex" class="accent-hex-input" maxlength="7" value="#426F86" aria-label="Accent hex code" spellcheck="false" autocomplete="off">
               <input type="color" id="app-accent-color" aria-label="Application accent color" value="#426F86">
             </span>
           </label>
           <div class="accent-actions">
-            <button class="btn btn-accent" id="confirm-accent-btn" type="button">Apply accent</button>
-            <button class="btn btn-ghost reset-settings-btn" id="reset-accent-btn" type="button">Reset to Lirune default</button>
+            <button class="btn btn-accent" id="confirm-accent-btn" type="button" data-i18n="settings.applyAccent">Apply accent</button>
+            <button class="btn btn-ghost reset-settings-btn" id="reset-accent-btn" type="button" data-i18n="settings.resetAccent">Reset to Lirune default</button>
           </div>
         </section>
         <section class="settings-group" id="appearance-advanced-controls" aria-label="Interface display preferences"></section>
@@ -697,8 +697,8 @@
 
           <section class="full-settings-pane" data-section="reading" hidden>
             <div class="settings-section-heading">
-              <div class="setting-section-title">Reading</div>
-              <p>Typography, spacing, layout and display preferences for your books.</p>
+              <div class="setting-section-title" data-i18n="settings.readingTitle">Reading</div>
+              <p data-i18n="settings.readingDesc">Typography, spacing, layout and display preferences for your books.</p>
             </div>
 
       <!-- Subcategory: Reading Profiles & Per-Book Settings -->
@@ -1086,15 +1086,15 @@
   <!-- Annotations & Highlights Drawer (Right) -->
   <aside id="annotations-panel" class="panel panel-right" aria-label="Annotations and highlights" aria-hidden="true">
     <div class="panel-header">
-      <h3>Annotations</h3>
+      <h3 data-i18n="nav.annotations">Annotations</h3>
       <button class="btn btn-glass icon-btn" id="close-annotations-btn" aria-label="Close annotations">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
     <div class="annotation-tabs" role="tablist">
-      <button class="ann-tab active" data-tab="highlights" role="tab">Highlights</button>
-      <button class="ann-tab" data-tab="notes" role="tab">Notes</button>
-      <button class="ann-tab" data-tab="bookmarks" role="tab">Bookmarks</button>
+      <button class="ann-tab active" data-tab="highlights" role="tab" data-i18n="nav.highlights">Highlights</button>
+      <button class="ann-tab" data-tab="notes" role="tab" data-i18n="nav.notes">Notes</button>
+      <button class="ann-tab" data-tab="bookmarks" role="tab" data-i18n="nav.bookmarks">Bookmarks</button>
     </div>
     <div class="panel-body ann-list" id="ann-list-content"></div>
   </aside>
@@ -1108,8 +1108,8 @@
     <div class="modal-box import-modal-box">
       <div class="modal-header">
         <div>
-          <h2 id="import-title">Add to Lirune Reader</h2>
-          <p class="modal-subtitle">Choose files or a folder to add books or archives.</p>
+          <h2 id="import-title" data-i18n="library.addToLirune">Add to Lirune Reader</h2>
+          <p class="modal-subtitle" data-i18n="library.addToLiruneDesc">Choose files or a folder to add books or archives.</p>
         </div>
         <button class="btn btn-glass icon-btn" id="close-import-btn" aria-label="Close import chooser">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1126,8 +1126,8 @@
             </svg>
           </div>
           <div class="import-option-text">
-            <strong>Files</strong>
-            <small>Choose books or archive files from your PC</small>
+            <strong data-i18n="library.filesOptionTitle">Files</strong>
+            <small data-i18n="library.filesOptionDesc">Choose books or archive files from your PC</small>
           </div>
         </button>
         <button class="import-option" id="import-folder-btn">
@@ -1137,8 +1137,8 @@
             </svg>
           </div>
           <div class="import-option-text">
-            <strong>Folder</strong>
-            <small>Scan a folder for books and archives</small>
+            <strong data-i18n="library.folderOptionTitle">Folder</strong>
+            <small data-i18n="library.folderOptionDesc">Scan a folder for books and archives</small>
           </div>
         </button>
       </div>
@@ -1159,10 +1159,10 @@
   <div id="book-details-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="details-title">
     <div class="modal-box">
       <div class="modal-header">
-        <h2 id="details-title">Book Details</h2>
+        <h2 id="details-title" data-i18n="library.detailsTitle">Book Details</h2>
         <div class="modal-header-actions">
-          <button class="btn btn-glass" id="details-edit-btn" type="button">Edit details</button>
-          <button class="btn btn-glass hidden" id="details-cancel-btn" type="button">Cancel</button>
+          <button class="btn btn-glass" id="details-edit-btn" type="button" data-i18n="library.editDetails">Edit details</button>
+          <button class="btn btn-glass hidden" id="details-cancel-btn" type="button" data-i18n="common.cancel">Cancel</button>
           <button class="btn btn-glass icon-btn" id="close-details-btn" aria-label="Close details">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
@@ -1212,10 +1212,10 @@
             </div>
           </div>
           <div class="modal-footer" style="padding:0; margin-top:auto; gap:10px;">
-            <button class="btn btn-accent hidden" id="details-save-btn" type="button">Save details</button>
-            <button class="btn btn-glass" id="details-toggle-read-btn" type="button">Mark as Finished</button>
-            <button class="btn btn-danger" id="details-delete-btn">Remove Book</button>
-            <button class="btn btn-accent" id="details-read-btn">Read Now</button>
+            <button class="btn btn-accent hidden" id="details-save-btn" type="button" data-i18n="library.saveDetails">Save details</button>
+            <button class="btn btn-glass" id="details-toggle-read-btn" type="button" data-i18n="library.markFinished">Mark as Finished</button>
+            <button class="btn btn-danger" id="details-delete-btn" data-i18n="library.deleteBook">Remove Book</button>
+            <button class="btn btn-accent" id="details-read-btn" data-i18n="library.readNow">Read Now</button>
           </div>
         </div>
       </div>
@@ -1259,7 +1259,7 @@
         </button>
       </div>
       <div class="modal-body collection-modal-body">
-        <div id="add-to-collection-list" class="add-to-collection-list" role="listbox" aria-label="Collections">
+        <div id="add-to-collection-list" class="add-to-collection-list" role="group" aria-label="Collections">
           <!-- Collections populated dynamically -->
         </div>
         <div class="add-to-collection-divider" role="separator"></div>
@@ -1617,6 +1617,7 @@
   <script src="js/autoScrollState.js"></script>
   <script src="js/autoScroll.js"></script>
 <script src="js/library/backgroundQueue.js"></script>
+<script src="js/library/coverPreview.js"></script>
   <script src="shared/greeting.js"></script>
   <script src="js/greeting.js"></script>
 <script src="shared/libraryGrouping.js"></script>

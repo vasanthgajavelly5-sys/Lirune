@@ -131,6 +131,7 @@ const LegacySpreadsheetAdapter = (() => {
       super(host, record);
       this.format = 'xls';
       this.flow = 'scrolled';
+      this.capabilities = { ...this.capabilities, paginate: false };
     }
 
     async buildSections() {

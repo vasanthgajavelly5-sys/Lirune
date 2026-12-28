@@ -5,6 +5,7 @@
  * Layer 2: In-App Directory Browser (DocumentsContract tree traversal, breadcrumbs, multi-select, sort/filter)
  */
 
+import { useTranslation } from '@/i18n/useTranslation';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
@@ -17,8 +18,10 @@ import {
   BackHandler,
   ActivityIndicator,
   ScrollView,
+  Image,
+  AppState,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -30,7 +33,8 @@ import {
   ArchiveEntry,
   PickedDocumentEntry,
 } from '@/services/storage/NativeStorageBridge';
-import { createDirectOpenBook } from '@/models/Book';
+import { ImportService } from '@/services/import/ImportService';
+import { getStoredCoverUri } from '@/utils/thumbnailUtils';
 import { ArchiveLibraryService } from '@/services/archive/ArchiveLibraryService';
 import { getDatabase } from '@/services/database/Database';
 import { useImportQueueStore } from '@/state/importQueueStore';
@@ -43,11 +47,14 @@ import { ErrorReportModal } from '@/components/modals/ErrorReportModal';
 import { LiruneDialog } from '@/components/LiruneDialog';
 import { LiruneToast } from '@/components/LiruneToast';
 import { LiruneNavButton } from '@/components/navigation/LiruneSideNav';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { logger } from '@/utils/logger';
 import { ImportQueuePill } from '@/components/ImportQueuePill';
 import { parseDirectoryLocation } from '@/services/storage/folderDisplay';
+import { getFolderCover } from '@/services/storage/FolderCoverService';
 
 const TAG = 'FoldersScreen';
+const folderViewabilityConfig = { itemVisiblePercentThreshold: 35 };
 
 function getDirectoryLabel(uri: string): string {
   return parseDirectoryLocation(uri).label;
@@ -69,6 +76,9 @@ type ViewMode = 'list' | 'grid';
 
 export default function FoldersScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
+  const layout = useResponsiveLayout();
   const { colors } = useThemeContext();
   const { books, loadLibrary } = useLibraryStore();
   const { enqueue } = useImportQueueStore();
@@ -95,6 +105,16 @@ export default function FoldersScreen() {
   const [sortAsc, setSortAsc] = useState(true);
   const [foldersFirst, setFoldersFirst] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
+  const folderGridColumns = layout.folderColumns(viewMode);
+  const [visibleFiles, setVisibleFiles] = useState<NativeDirEntry[]>([]);
+  const [folderCovers, setFolderCovers] = useState<Record<string, string | null>>({});
+  const requestedCoversRef = useRef<Set<string>>(new Set());
+  const isMountedRef = useRef(true);
+  useEffect(() => () => { isMountedRef.current = false; }, []);
+  const onVisibleFilesChanged = useRef(({ viewableItems }: { viewableItems: { item: NativeDirEntry }[] }) => {
+    setVisibleFiles(viewableItems.map((token) => token.item).filter((item) => !item.isDirectory));
+  }).current;
+
 
   // Multi-select state
   const [isMultiSelect, setIsMultiSelect] = useState(false);
@@ -138,7 +158,6 @@ export default function FoldersScreen() {
     attempts: 0,
     error: null,
   });
-  const [pickedDownloadDocs, setPickedDownloadDocs] = useState<PickedDocumentEntry[]>([]);
   const [errorReport, setErrorReport] = useState<{
     visible: boolean;
     title: string;
@@ -161,6 +180,15 @@ export default function FoldersScreen() {
     return set;
   }, [books]);
 
+  const libraryBookBySource = useMemo(() => {
+    const map = new Map<string, (typeof books)[number]>();
+    for (const book of books) {
+      if (book.uri) map.set(book.uri, book);
+      if (book.filePath) map.set(book.filePath, book);
+    }
+    return map;
+  }, [books]);
+
   // Load Layer 1 locations
   const loadLocations = useCallback(async () => {
     setIsLoadingLocations(true);
@@ -175,51 +203,56 @@ export default function FoldersScreen() {
           const contentUris = rows.map((r) => r.tree_uri).filter((u) => u && u.startsWith('content://'));
           const valRes = await nativeStorage.validatePersistedGrants(contentUris);
           const revokedSet = new Set(valRes.revokedUris);
-          const updated = rows.map((r) => {
+          const seenSubtitles = new Set<string>();
+          const updated = rows.reduce<SafSourceRow[]>((acc, r) => {
             const isFilePath = r.tree_uri.startsWith('/') || r.tree_uri.startsWith('file://');
-            return {
+            const displayKey = parseDirectoryLocation(r.tree_uri, r.label).subtitle;
+            if (seenSubtitles.has(displayKey)) return acc;
+            seenSubtitles.add(displayKey);
+            acc.push({
               ...r,
               grant_valid: isFilePath ? 1 : (revokedSet.has(r.tree_uri) ? 0 : 1),
-            };
-          });
+            });
+            return acc;
+          }, []);
           setSources(updated);
         } else {
           setSources([]);
         }
 
-        const prefRow = await db.getFirstAsync<{ value: string }>(
+        // Migrate files selected by older versions from the former Folders list into Library.
+        const legacyDownloads = await db.getFirstAsync<{ value: string }>(
           'SELECT value FROM preferences WHERE key = ?',
           ['persisted_download_docs']
         );
-        if (prefRow?.value) {
-          const parsed = JSON.parse(prefRow.value) as PickedDocumentEntry[];
-          const list = Array.isArray(parsed) ? parsed.filter((d) => Boolean(d?.uri)) : [];
-          const docUris = list.map((d) => d.uri).filter((u) => u.startsWith('content://'));
-          if (docUris.length > 0) {
-            const docVal = await nativeStorage.validatePersistedGrants(docUris);
-            const docRevoked = new Set(docVal.revokedUris);
-            const activeDocs = list.filter((d) => !docRevoked.has(d.uri));
-            setPickedDownloadDocs(activeDocs);
-            if (activeDocs.length !== list.length) {
-              await db.runAsync(
-                `INSERT INTO preferences (key, value) VALUES (?, ?)
-                 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-                ['persisted_download_docs', JSON.stringify(activeDocs)]
-              );
+        if (legacyDownloads?.value) {
+          let allImported = true;
+          try {
+            const documents = JSON.parse(legacyDownloads.value) as PickedDocumentEntry[];
+            for (const document of Array.isArray(documents) ? documents : []) {
+              if (!document?.uri || !document.name) continue;
+              const result = await ImportService.importFile(document.uri, document.name, document.size);
+              if (!result.success) {
+                allImported = false;
+                logger.warn(TAG, `Could not migrate selected Downloads file ${document.name}`, result.error);
+              }
             }
-          } else {
-            setPickedDownloadDocs(list);
+            if (allImported) {
+              await db.runAsync('DELETE FROM preferences WHERE key = ?', ['persisted_download_docs']);
+              await loadLibrary({ force: true });
+            }
+          } catch (err) {
+            logger.warn(TAG, 'Could not migrate legacy Downloads selections', err);
           }
-        } else {
-          setPickedDownloadDocs([]);
         }
+
       }
     } catch (err) {
       logger.error(TAG, 'Failed loading storage locations', err);
     } finally {
       setIsLoadingLocations(false);
     }
-  }, []);
+  }, [loadLibrary]);
 
   useEffect(() => {
     loadLocations();
@@ -229,6 +262,20 @@ export default function FoldersScreen() {
       .then((has) => setAllFilesAccess(has))
       .catch(() => setAllFilesAccess(false));
   }, [loadLocations, loadLibrary]);
+
+  useEffect(() => {
+    let mounted = true;
+    const refresh = () => {
+      void nativeStorage.hasAllFilesAccess().then((has) => {
+        if (mounted) setAllFilesAccess(has);
+      }).catch(() => { if (mounted) setAllFilesAccess(false); });
+    };
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => { mounted = false; subscription.remove(); };
+  }, []);
 
 
   // Query directory contents in streaming batches
@@ -644,20 +691,14 @@ export default function FoldersScreen() {
     try {
       const picked = await nativeStorage.openDocumentsPicker('downloads');
       if (!picked || picked.length === 0) return;
-
-      const merged = [...picked, ...pickedDownloadDocs].filter(
-        (doc, idx, arr) => doc?.uri && arr.findIndex((x) => x.uri === doc.uri) === idx
-      );
-      setPickedDownloadDocs(merged);
-      const db = await getDatabase();
-      if (db) {
-        await db.runAsync(
-          `INSERT INTO preferences (key, value) VALUES (?, ?)
-           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-          ['persisted_download_docs', JSON.stringify(merged)]
-        );
+      let imported = 0;
+      for (const doc of picked) {
+        const result = await ImportService.importFile(doc.uri, doc.name, doc.size);
+        if (result.success) imported++;
+        else if (result.error) logger.warn(TAG, `Could not import ${doc.name}`, result.error);
       }
-      setToastMessage(`Added ${picked.length} file${picked.length === 1 ? '' : 's'} from Downloads`);
+      await loadLibrary({ force: true });
+      setToastMessage(`Imported ${imported} of ${picked.length} selected file${picked.length === 1 ? '' : 's'} to Library`);
     } catch (err: any) {
       logger.error(TAG, 'Failed picking files from Downloads', err);
       setInfoDialog({
@@ -665,26 +706,6 @@ export default function FoldersScreen() {
         title: 'File Picker Unavailable',
         message: err?.message || 'Could not open the Android file picker.',
       });
-    }
-  };
-
-  const handleRemovePickedDownloadDoc = async (uri: string) => {
-    const nextDocs = pickedDownloadDocs.filter((d) => d.uri !== uri);
-    setPickedDownloadDocs(nextDocs);
-    try {
-      if (uri.startsWith('content://')) {
-        await nativeStorage.releasePersistableGrant(uri);
-      }
-      const db = await getDatabase();
-      if (db) {
-        await db.runAsync(
-          `INSERT INTO preferences (key, value) VALUES (?, ?)
-           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-          ['persisted_download_docs', JSON.stringify(nextDocs)]
-        );
-      }
-    } catch (err) {
-      logger.warn(TAG, 'Failed removing picked Downloads entry', err);
     }
   };
 
@@ -773,14 +794,26 @@ export default function FoldersScreen() {
     try {
       const db = await getDatabase();
       if (db) {
-        await db.runAsync(
-          `INSERT INTO sources (tree_uri, label, volume_id, status, last_scan_at, grant_valid, import_mode)
-           VALUES (?, ?, ?, 'active', ?, 1, 'managed')
-           ON CONFLICT(tree_uri) DO UPDATE SET
-             label = excluded.label,
-             grant_valid = 1;`,
-          [folderUri, folderLabel, activeSource.volume_id || 'primary', Date.now()]
+        const targetSubtitle = parseDirectoryLocation(folderUri, folderLabel).subtitle;
+        const existingRows = await db.getAllAsync<SafSourceRow>('SELECT * FROM sources ORDER BY id DESC');
+        const duplicate = existingRows.find(
+          (row) => row.tree_uri === folderUri || parseDirectoryLocation(row.tree_uri, row.label).subtitle === targetSubtitle
         );
+        if (duplicate) {
+          await db.runAsync(
+            'UPDATE sources SET label = ?, grant_valid = 1 WHERE id = ?',
+            [folderLabel, duplicate.id]
+          );
+        } else {
+          await db.runAsync(
+            `INSERT INTO sources (tree_uri, label, volume_id, status, last_scan_at, grant_valid, import_mode)
+             VALUES (?, ?, ?, 'active', ?, 1, 'managed')
+             ON CONFLICT(tree_uri) DO UPDATE SET
+               label = excluded.label,
+               grant_valid = 1;`,
+            [folderUri, folderLabel, activeSource.volume_id || 'primary', Date.now()]
+          );
+        }
       }
       setToastMessage(`Pinned "${folderLabel}" to Folders pane`);
       loadLocations();
@@ -828,6 +861,30 @@ export default function FoldersScreen() {
 
     return result;
   }, [entries, booksOnly, searchQuery, sortBy, sortAsc, foldersFirst]);
+
+  useEffect(() => {
+    const targets = visibleFiles.length > 0
+      ? visibleFiles
+      : displayedEntries.filter((e) => !e.isDirectory).slice(0, 14);
+    const load = async () => {
+      for (const entry of targets) {
+        if (!isMountedRef.current) break;
+        const key = JSON.stringify([entry.uri, entry.size, entry.mtime]);
+        const matchBook = libraryBookBySource.get(entry.uri);
+        const hasStoredCover = Boolean(matchBook && getStoredCoverUri(matchBook));
+        if (hasStoredCover || requestedCoversRef.current.has(key)) continue;
+        requestedCoversRef.current.add(key);
+        const cover = await getFolderCover(entry);
+        if (!isMountedRef.current) break;
+        if (cover) {
+          setFolderCovers((current) => (current[key] === cover ? current : { ...current, [key]: cover }));
+        } else {
+          requestedCoversRef.current.delete(key);
+        }
+      }
+    };
+    void load();
+  }, [visibleFiles, displayedEntries, libraryBookBySource]);
 
   // Filtered and sorted archive entries
   const displayedArchiveEntries = useMemo(() => {
@@ -959,7 +1016,7 @@ export default function FoldersScreen() {
     setToastMessage(`Queued all ${bookEntries.length} book(s) from folder for import`);
   };
 
-  // Open book item directly without permanently adding it to the Library
+  // Register browsed files before opening so every entry point uses the same book identity.
   const handleOpenBook = async (item: NativeDirEntry) => {
     if (archiveSession) {
       setToastMessage(`Opening ${item.name} from archive...`);
@@ -982,19 +1039,19 @@ export default function FoldersScreen() {
       return;
     }
 
-    // Check if already in library by URI or title
-    const existing = books.find((b) => b.uri === item.uri || b.filePath === item.uri || b.title.toLowerCase() === item.name.toLowerCase());
-    if (existing) {
-      await useReaderStore.getState().openBook(existing);
-      router.push({ pathname: '/reader', params: { bookId: existing.id } });
-      return;
-    }
-
     setToastMessage(`Opening ${item.name}...`);
     try {
-      const directBook = createDirectOpenBook(item.uri, item.name, item.size, item.format || undefined);
-      await useReaderStore.getState().openBook(directBook);
-      router.push({ pathname: '/reader', params: { bookId: directBook.id } });
+      const existing = libraryBookBySource.get(item.uri);
+      const result = existing
+        ? { success: true, book: existing }
+        : await ImportService.importFile(item.uri, item.name, item.size);
+      if (!result.success || !result.book) {
+        setToastMessage(result.error?.message || 'Could not add this file to Library.');
+        return;
+      }
+      await loadLibrary({ force: true });
+      await useReaderStore.getState().openBook(result.book);
+      router.push({ pathname: '/reader', params: { bookId: result.book.id } });
     } catch (err: any) {
       logger.error(TAG, 'Failed opening file directly', err);
       setToastMessage(err?.message || 'Could not open file.');
@@ -1136,9 +1193,14 @@ export default function FoldersScreen() {
           <FlatList
             data={displayedArchiveEntries}
             keyExtractor={(item) => item.path}
-            numColumns={viewMode === 'grid' ? 3 : 1}
-            key={viewMode}
-            contentContainerStyle={styles.listContainer}
+            numColumns={folderGridColumns}
+            key={`archive-${viewMode}-${folderGridColumns}`}
+            fadingEdgeLength={{ start: 16, end: 22 }}
+            contentContainerStyle={[
+              styles.listContainer,
+              viewMode === 'list' && layout.pageContainerStyle,
+              { paddingBottom: Math.max(insets.bottom, 16) + 88 },
+            ]}
             renderItem={({ item }) => {
               const isSelected = selectedIds.has(item.path);
               const isBlocked = item.kind === 'blocked';
@@ -1331,7 +1393,16 @@ export default function FoldersScreen() {
         )}
 
         {/* Bottom Bar: Multi-Select or Import All */}
-        <View style={[styles.bottomActionBar, { backgroundColor: colors.surface, borderTopColor: colors.borderSubtle }]}>
+        <View
+          style={[
+            styles.bottomActionBar,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.borderSubtle,
+              paddingBottom: Math.max(insets.bottom, 16) + 8,
+            },
+          ]}
+        >
           {isMultiSelect ? (
             <>
               <View style={styles.actionCountRow}>
@@ -1450,7 +1521,7 @@ export default function FoldersScreen() {
               style={[styles.headerBtn, { borderColor: colors.borderSubtle }]}
               onPress={handleAddLocation}
               accessibilityRole="button"
-              accessibilityLabel="Add folder location"
+              accessibilityLabel={t('ui.addFolder')}
             >
               <Ionicons name="folder-outline" size={18} color={colors.accent} />
               <Text style={[styles.headerBtnText, { color: colors.accent }]}>Add Folder</Text>
@@ -1461,6 +1532,7 @@ export default function FoldersScreen() {
         <FlatList
           data={sources}
           keyExtractor={(item) => item.id.toString()}
+          fadingEdgeLength={{ start: 16, end: 22 }}
           refreshControl={
             <RefreshControl
               refreshing={isLoadingLocations}
@@ -1477,11 +1549,6 @@ export default function FoldersScreen() {
                   style={[styles.accessBanner, { backgroundColor: colors.accent + '18', borderColor: colors.accent + '55' }]}
                   onPress={async () => {
                     await nativeStorage.requestAllFilesAccess();
-                    // Re-check after returning from settings
-                    setTimeout(async () => {
-                      const has = await nativeStorage.hasAllFilesAccess().catch(() => false);
-                      setAllFilesAccess(has);
-                    }, 1200);
                   }}
                   accessibilityRole="button"
                   accessibilityLabel="Grant all files access"
@@ -1490,27 +1557,17 @@ export default function FoldersScreen() {
                     <Ionicons name="shield-checkmark-outline" size={22} color={colors.accent} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.accessBannerTitle, { color: colors.text }]}>Enable Full Storage Access</Text>
+                    <Text style={[styles.accessBannerTitle, { color: colors.text }]}>{t('ui.enableStorage')}</Text>
                     <Text style={[styles.accessBannerSub, { color: colors.textSecondary }]}>
-                      Tap to browse Downloads, Documents & SD card without folder prompts
+                      {t('ui.storageHint')}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={colors.accent} />
                 </TouchableOpacity>
               )}
 
-              {/* AllFiles granted badge */}
-              {allFilesAccess === true && (
-                <View style={[styles.accessGrantedBadge, { backgroundColor: colors.success + '18', borderColor: colors.success + '40' }]}>
-                  <Ionicons name="shield-checkmark" size={14} color={colors.success} />
-                  <Text style={[styles.accessGrantedText, { color: colors.success }]}>
-                    Full storage access — tap any volume to browse
-                  </Text>
-                </View>
-              )}
-
               {/* Storage Volumes */}
-              <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>Storage Volumes</Text>
+              <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t('ui.storageVolumes')}</Text>
               <View style={styles.volumesRow}>
                 {volumes.map((v, idx) => {
                   const usedPct = v.totalBytes > 0 ? (1 - v.freeBytes / v.totalBytes) * 100 : 0;
@@ -1567,16 +1624,16 @@ export default function FoldersScreen() {
                 ]}
                 onPress={handleAddLocation}
                 accessibilityRole="button"
-                accessibilityLabel="Add folder location"
+                accessibilityLabel={t('ui.addFolder')}
               >
 
                 <View style={[styles.addIconCircle, { backgroundColor: colors.accent + '22' }]}>
                   <Ionicons name="folder-open-outline" size={24} color={colors.accent} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.addTitle, { color: colors.text }]}>Add Folder Location</Text>
+                  <Text style={[styles.addTitle, { color: colors.text }]}>{t('ui.addFolder')}</Text>
                   <Text style={[styles.addSub, { color: colors.textSecondary }]}>
-                    Grant in-app access to Documents, Books, or SD Card once
+                    {t('ui.folderShortcut')}
                   </Text>
                 </View>
                 <Ionicons name="add-circle" size={24} color={colors.accent} />
@@ -1603,70 +1660,6 @@ export default function FoldersScreen() {
                 </View>
                 <Ionicons name="document-attach-outline" size={22} color={colors.accent} />
               </TouchableOpacity>
-
-              {pickedDownloadDocs.length > 0 && (
-                <>
-                  <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
-                    Downloads Files ({pickedDownloadDocs.length})
-                  </Text>
-                  {pickedDownloadDocs.map((doc) => {
-                    const isZip = /\.(zip|7z)$/i.test(doc.name) || doc.format === 'zip';
-                    return (
-                      <TouchableOpacity
-                        key={doc.uri}
-                        style={[
-                          styles.sourceCard,
-                          { backgroundColor: colors.surface, borderColor: colors.borderSubtle, marginBottom: 8 },
-                        ]}
-                        onPress={() => {
-                          if (isZip) {
-                            openArchiveContainer(doc.uri, doc.name);
-                          } else {
-                            void handleOpenBook({
-                              docId: doc.uri,
-                              name: doc.name,
-                              isDirectory: false,
-                              size: doc.size || 0,
-                              mtime: doc.mtime || Date.now(),
-                              mimeType: doc.mimeType,
-                              format: doc.format,
-                              uri: doc.uri,
-                            });
-                          }
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Open Downloads file ${doc.name}`}
-                      >
-                        <View style={[styles.sourceIconBox, { backgroundColor: colors.accent + '15' }]}>
-                          <Ionicons
-                            name={isZip ? 'archive-outline' : 'book-outline'}
-                            size={22}
-                            color={colors.accent}
-                          />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.sourceLabel, { color: colors.text }]} numberOfLines={1}>
-                            {doc.name}
-                          </Text>
-                          <Text style={[styles.sourceUri, { color: colors.textSecondary }]} numberOfLines={1}>
-                            Downloads · {(doc.format || 'file').toUpperCase()}
-                          </Text>
-                        </View>
-                        <TouchableOpacity
-                          style={{ padding: 8, marginRight: 4 }}
-                          onPress={() => void handleRemovePickedDownloadDoc(doc.uri)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Remove Downloads file ${doc.name}`}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                          <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
-                        </TouchableOpacity>
-                        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-                      </TouchableOpacity>
-                    );
-                  })}
-                </>
-              )}
 
               <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
                 Authorized Locations ({sources.length})
@@ -1891,8 +1884,9 @@ export default function FoldersScreen() {
         <FlatList
           data={displayedEntries}
           keyExtractor={(item) => item.docId}
-          numColumns={viewMode === 'grid' ? 3 : 1}
-          key={viewMode}
+          numColumns={folderGridColumns}
+          key={`folder-${viewMode}-${folderGridColumns}`}
+          fadingEdgeLength={{ start: 16, end: 22 }}
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
@@ -1905,9 +1899,13 @@ export default function FoldersScreen() {
             />
           }
           contentContainerStyle={styles.listContainer}
+          onViewableItemsChanged={onVisibleFilesChanged}
+          viewabilityConfig={folderViewabilityConfig}
           renderItem={({ item }) => {
             const isSelected = selectedIds.has(item.docId);
-            const inLibrary = !item.isDirectory && librarySet.has(item.name.toLowerCase());
+            const inLibrary = !item.isDirectory && (libraryBookBySource.has(item.uri) || librarySet.has(item.name.toLowerCase()));
+            const coverBook = !item.isDirectory ? libraryBookBySource.get(item.uri) : undefined;
+            const coverUri = (coverBook ? getStoredCoverUri(coverBook) : undefined) || folderCovers[JSON.stringify([item.uri, item.size, item.mtime])];
 
             const isZip = item.format === 'zip' || /\.(zip|7z)$/i.test(item.name);
 
@@ -1934,11 +1932,11 @@ export default function FoldersScreen() {
                   accessibilityLabel={`${item.isDirectory ? 'Folder' : isZip ? 'Archive' : 'File'} ${item.name}`}
                 >
                   <View style={styles.gridIcon}>
-                    <Ionicons
+                    {coverUri ? <Image source={{ uri: coverUri }} style={styles.folderCover} resizeMode="cover" /> : <Ionicons
                       name={item.isDirectory ? 'folder' : isZip ? 'archive' : 'document-text'}
                       size={36}
                       color={item.isDirectory ? colors.accent : isZip ? colors.accent : colors.textSecondary}
-                    />
+                    />}
                     {isMultiSelect && (
                       <Ionicons
                         name={isSelected ? 'checkbox' : 'square-outline'}
@@ -2005,11 +2003,11 @@ export default function FoldersScreen() {
                     { backgroundColor: item.isDirectory || isZip ? colors.accent + '15' : colors.surfaceElevated },
                   ]}
                 >
-                  <Ionicons
+                  {coverUri ? <Image source={{ uri: coverUri }} style={styles.folderListCover} resizeMode="cover" /> : <Ionicons
                     name={item.isDirectory ? 'folder' : isZip ? 'archive-outline' : 'document-text-outline'}
                     size={22}
                     color={item.isDirectory || isZip ? colors.accent : colors.textSecondary}
-                  />
+                  />}
                 </View>
 
                 <View style={{ flex: 1, paddingRight: 8 }}>
@@ -2068,7 +2066,16 @@ export default function FoldersScreen() {
 
       {/* Multi-Select Action Bar */}
       {isMultiSelect && (
-        <View style={[styles.bottomActionBar, { backgroundColor: colors.surface, borderTopColor: colors.borderSubtle }]}>
+        <View
+          style={[
+            styles.bottomActionBar,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.borderSubtle,
+              paddingBottom: Math.max(insets.bottom, 16) + 8,
+            },
+          ]}
+        >
           <View style={styles.actionCountRow}>
             <Text style={[styles.actionCountText, { color: colors.text }]}>
               {selectedIds.size} selected
@@ -2397,6 +2404,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  folderListCover: {
+    width: 36,
+    height: 36,
+    borderRadius: 6,
+  },
   listName: {
     fontSize: 14,
     fontWeight: '500',
@@ -2441,6 +2453,11 @@ const styles = StyleSheet.create({
     position: 'relative',
     alignItems: 'center',
     marginVertical: 4,
+  },
+  folderCover: {
+    width: 64,
+    height: 84,
+    borderRadius: 5,
   },
   gridCheckbox: {
     position: 'absolute',

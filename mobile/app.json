@@ -2,7 +2,7 @@
   "expo": {
     "name": "Lirune Reader",
     "slug": "lirune-reader",
-    "version": "5.2.0",
+    "version": "5.2.2",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -35,7 +35,7 @@
     },
     "android": {
       "package": "com.lirune.reader",
-      "versionCode": 20,
+      "versionCode": 22,
       "adaptiveIcon": {
         "backgroundColor": "#E6F3F7",
         "backgroundImage": "./assets/android-icon-background.png",

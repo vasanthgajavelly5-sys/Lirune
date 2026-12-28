@@ -142,7 +142,7 @@ export function BookDetailsModal({
             </View>
           </View>
 
-          <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+          <ScrollView style={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {/* Top Info */}
             <View style={styles.topInfo}>
               <View
@@ -338,7 +338,7 @@ export function BookDetailsModal({
 
             {/* Metadata Stats */}
             {(() => {
-              const isPageBased = ['pdf', 'djvu', 'cbz', 'cbr'].includes(book.format);
+              const isPageBased = ['pdf', 'djvu', 'cbz', 'cbr', 'cb7', 'cbt'].includes(book.format);
               const countLabel = isPageBased ? 'Pages' : 'Chapters';
               const countValue = book.chapterCount && book.chapterCount > 0 ? String(book.chapterCount) : '—';
               return (

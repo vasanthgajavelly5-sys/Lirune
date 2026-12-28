@@ -585,6 +585,14 @@ const Reader = (() => {
     return reported == null ? null : String(reported);
   }
 
+  function scrollActiveTocIntoView() {
+    const panel = document.getElementById('toc-panel');
+    const best = document.getElementById('toc-list')?.querySelector('.toc-entry.active');
+    if (best && panel?.classList.contains('open') && typeof best.scrollIntoView === 'function') {
+      best.scrollIntoView({ block: 'center' });
+    }
+  }
+
   function renderNavigation() {
     const listEl = document.getElementById('toc-list');
     const filterInput = document.getElementById('toc-filter-input');
@@ -625,6 +633,9 @@ const Reader = (() => {
       fragment.appendChild(button);
     });
     listEl.appendChild(fragment);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(scrollActiveTocIntoView);
+    }
 
     if (filterInput) {
       filterInput.value = '';
@@ -668,9 +679,7 @@ const Reader = (() => {
         entry.removeAttribute('aria-current');
       }
     });
-    if (best && document.getElementById('toc-panel')?.classList.contains('open')) {
-      best.scrollIntoView({ block: 'nearest' });
-    }
+    scrollActiveTocIntoView();
   }
 
   // ---------------------------------------------------------------- search

@@ -18,6 +18,7 @@ import {
 } from '@/services/reading/readingStats';
 import { useThemeContext } from '@/theme/ThemeContext';
 import { useTranslation } from '@/i18n/useTranslation';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 type DailyTotals = Record<string, number>;
 type DailyProgress = Record<string, { pages: number; words: number }>;
@@ -31,6 +32,7 @@ function formatDurationSeconds(seconds: number): string {
 export default function StatisticsScreen() {
   const { colors } = useThemeContext();
   const { t, tPlural } = useTranslation();
+  const layout = useResponsiveLayout();
   const { books } = useLibraryStore();
   const [dailyRows, setDailyRows] = useState<ReadingDaySummary[]>([]);
   const [dailyTotals, setDailyTotals] = useState<DailyTotals>({});
@@ -101,7 +103,7 @@ export default function StatisticsScreen() {
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('statistics.subtitle')}</Text>
         </View>
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, layout.pageContainerStyle]}>
         <View style={[styles.goalCard, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
           <View
             style={[

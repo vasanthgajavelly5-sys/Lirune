@@ -6,9 +6,10 @@
 import JSZip from 'jszip';
 import * as FileSystem from 'expo-file-system/legacy';
 import { BookFormat } from '@/models/Book';
-import { fileStorage } from '@/services/storage/FileStorage';
+import { COVERS_DIR, fileStorage } from '@/services/storage/FileStorage';
+import { nativeStorage } from '@/services/storage/NativeStorageBridge';
 import { resolveZipPath } from '@/services/epub/zipPaths';
-import { parseOpfMetadata } from '@/services/epub/package';
+import { normalizeOpfElements, parseOpfMetadata } from '@/services/epub/package';
 import { MobiParser } from '@/services/mobi/MobiParser';
 import { DocxParser } from '@/services/docx/DocxParser';
 import { OdtParser } from '@/services/odt/OdtParser';
@@ -138,6 +139,37 @@ function readComicInfoTag(xml: string, tag: string): string | undefined {
   return value || undefined;
 }
 
+function decodeXmlBasic(str: string): string {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;|&#39;/g, "'");
+}
+
+function stripMarkupLines(html: string): string[] {
+  const text = decodeXmlBasic(
+    String(html || '')
+      .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<\/(p|div|h[1-6]|li|tr|br|section)\s*>/gi, '\n')
+      .replace(/<br\b[^>]*\/?>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ')
+  );
+  return text.split(/\r?\n/).map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+
+function formatPreviewText(lines: string[], maxLines = 10, maxChars = 420): string | undefined {
+  const cleaned = lines
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .slice(0, maxLines);
+  if (cleaned.length === 0) return undefined;
+  const joined = cleaned.join('\n').slice(0, maxChars).trim();
+  return joined || undefined;
+}
+
 export class MetadataExtractor {
   /**
    * Main metadata extraction entry point for all supported formats.
@@ -163,12 +195,59 @@ export class MetadataExtractor {
           return await this.extractCbr(filePath, originalName, fileId, coverColor);
         case 'cbt':
           return await this.extractCbt(filePath, originalName, fileId, coverColor);
+        case 'cb7':
+          return await this.extractCbr(filePath, originalName, fileId, coverColor);
+        case 'jpg':
+        case 'png':
+        case 'webp':
+        case 'gif':
+        case 'bmp':
+        case 'heic':
+        case 'heif':
+        case 'tiff':
+        case 'avif':
+        case 'svg':
+          return await this.extractImage(filePath, originalName, fileId, coverColor);
         case 'html':
+        case 'mht':
+        case 'mhtml':
           return await this.extractHtml(filePath, originalName, coverColor);
         case 'txt':
-          return await this.extractTxt(filePath, originalName, coverColor);
+        case 'log':
+          return await this.extractTxt(filePath, format, originalName, coverColor);
+        case 'md':
+          return await this.extractMarkdown(filePath, originalName, coverColor);
+        case 'json':
+        case 'xml':
+        case 'yaml':
+        case 'yml':
+          return await this.extractStructuredText(filePath, format, originalName, coverColor);
+        case 'csv':
+        case 'tsv':
+        case 'xlsx':
+        case 'xlsm':
+        case 'xltx':
+        case 'xltm':
+        case 'ods':
+          return await this.extractSpreadsheet(filePath, format, originalName, fileId, coverColor);
+        case 'pptx':
+        case 'pptm':
+        case 'ppsx':
+        case 'ppsm':
+        case 'potx':
+        case 'potm':
+        case 'odp':
+          return await this.extractPresentation(filePath, format, originalName, fileId, coverColor);
+        case 'eml':
+        case 'mbox':
+        case 'vcf':
+        case 'ics':
+          return await this.extractMailOrCard(filePath, format, originalName, coverColor);
+        case 'xps':
+        case 'oxps':
+          return await this.extractXps(filePath, originalName, coverColor);
         case 'pdf':
-          return await this.extractPdf(filePath, originalName, coverColor);
+          return await this.extractPdf(filePath, originalName, fileId, coverColor);
         case 'mobi':
         case 'azw':
         case 'azw3':
@@ -234,7 +313,9 @@ export class MetadataExtractor {
         return { title: fallbackTitle, author: 'Unknown Author', coverColor };
       }
 
-      const opfXml = await opfFile.async('text');
+      const rawOpfXml = await opfFile.async('text');
+      // Normalize prefixed tags (<ns0:item>, <ns0:meta>, etc.) so all EPUB cover strategies match.
+      const opfXml = normalizeOpfElements(rawOpfXml);
 
       // Title, every author, description and the rest of the Dublin Core set come
       // from the shared parser, so an imported book can never disagree with what
@@ -297,11 +378,15 @@ export class MetadataExtractor {
         if (item) coverHref = item.href;
       }
 
-      // C. Manifest item with id "cover" or "cover-image"
+      // C. Manifest item with id "cover" or "cover-image" (or containing "cover")
       if (!coverHref) {
         const item = manifest.find((m) => {
           const idLower = m.id.toLowerCase();
           return idLower === 'cover' || idLower === 'cover-image' || idLower === 'cover_image';
+        }) || manifest.find((m) => {
+          const mt = (m.mediaType || '').toLowerCase();
+          const h = m.href.toLowerCase();
+          return m.id.toLowerCase().includes('cover') && (mt.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(h));
         });
         if (item) coverHref = item.href;
       }
@@ -363,12 +448,23 @@ export class MetadataExtractor {
             ? resolveZipPath('', coverHref)
             : resolveZipPath(opfDir, coverHref);
 
+        const decodedPath = (() => {
+          try {
+            return decodeURIComponent(resolvedPath);
+          } catch {
+            return resolvedPath;
+          }
+        })();
+
         const coverEntry =
           zip.file(resolvedPath) ||
+          zip.file(decodedPath) ||
           Object.values(zip.files).find(
             (f) =>
               f.name.toLowerCase() === resolvedPath.toLowerCase() ||
-              f.name.toLowerCase().endsWith(resolvedPath.toLowerCase())
+              f.name.toLowerCase() === decodedPath.toLowerCase() ||
+              f.name.toLowerCase().endsWith(resolvedPath.toLowerCase()) ||
+              f.name.toLowerCase().endsWith(decodedPath.toLowerCase())
           );
 
         if (coverEntry) {
@@ -536,7 +632,7 @@ export class MetadataExtractor {
     }
   }
 
-  // ================= HTML =================
+  // ================= HTML / MHT =================
   private static async extractHtml(
     filePath: string,
     originalName: string,
@@ -544,51 +640,404 @@ export class MetadataExtractor {
   ): Promise<ExtractedMetadata> {
     const fallbackTitle = cleanTitleFromFilename(originalName);
     try {
-      const text = await fileStorage.readAsString(filePath);
+      const text = await fileStorage.readRangeAsString(filePath, 0, 32 * 1024);
       const titleMatch = text.match(/<title[^>]*>([^<]+)<\/title>/i);
       const title = titleMatch ? titleMatch[1].trim() : fallbackTitle;
 
       const authorMatch = text.match(/<meta[^>]+name=["']author["'][^>]+content=["']([^"']+)["']/i);
       const author = authorMatch ? authorMatch[1].trim() : 'Unknown Author';
 
-      // Count H1 / H2 headings as chapters
       const headings = text.match(/<h[1-3]\b[^>]*>/gi) || [];
+      const previewText = formatPreviewText(stripMarkupLines(text));
 
       return {
         title,
         author,
         coverColor: getCoverColorForTitle(title),
         chapterCount: headings.length || 1,
+        metadata: previewText ? { previewText, previewKind: 'document' } : undefined,
       };
     } catch {
       return { title: fallbackTitle, author: 'Unknown Author', coverColor };
     }
   }
 
-  // ================= TXT =================
+  // ================= IMAGE =================
+  private static async extractImage(
+    filePath: string,
+    originalName: string,
+    fileId: string,
+    coverColor: string
+  ): Promise<ExtractedMetadata> {
+    const title = cleanTitleFromFilename(originalName);
+    let coverUrl: string | undefined;
+    try {
+      await fileStorage.ensureDirectories();
+      if (COVERS_DIR) {
+        const targetPath = `${COVERS_DIR}${fileId}.jpg`;
+        const ok = await nativeStorage.createThumbnail(filePath, targetPath, 600);
+        if (ok) coverUrl = targetPath;
+      }
+    } catch (err) {
+      logger.warn(TAG, `Image thumbnail extraction failed for ${originalName}`, err);
+    }
+    return {
+      title,
+      author: 'Image',
+      coverUrl,
+      coverColor: getCoverColorForTitle(title),
+      chapterCount: 1,
+    };
+  }
+
+  // ================= TXT / LOG =================
   private static async extractTxt(
+    filePath: string,
+    format: BookFormat,
+    originalName: string,
+    coverColor: string
+  ): Promise<ExtractedMetadata> {
+    const fallbackTitle = cleanTitleFromFilename(originalName);
+    try {
+      const head = await fileStorage.readRangeAsString(filePath, 0, 4096);
+      const rawLines = head.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const firstLine = rawLines[0];
+      const title = firstLine && firstLine.length < 80 ? firstLine : fallbackTitle;
+      const previewText = formatPreviewText(rawLines);
+
+      return {
+        title,
+        author: format === 'log' ? 'Log File' : 'Plain Text',
+        coverColor: getCoverColorForTitle(title),
+        chapterCount: 1,
+        metadata: previewText ? { previewText, previewKind: format === 'log' ? 'code' : 'document' } : undefined,
+      };
+    } catch {
+      return { title: fallbackTitle, author: 'Plain Text', coverColor };
+    }
+  }
+
+  // ================= MARKDOWN =================
+  private static async extractMarkdown(
     filePath: string,
     originalName: string,
     coverColor: string
   ): Promise<ExtractedMetadata> {
     const fallbackTitle = cleanTitleFromFilename(originalName);
     try {
-      // Read only the first 1 KB. Reading the whole file here would decode a
-      // multi-megabyte book into memory a second time, purely to look at 300
-      // characters, and is the reason large TXT imports were slow and memory
-      // hungry before the reader was made streaming.
-      const head = await fileStorage.readRangeAsString(filePath, 0, 1024);
-      const firstLine = head.split(/\r?\n/).find((l) => l.trim().length > 0);
-      const title = firstLine && firstLine.length < 80 ? firstLine.trim() : fallbackTitle;
-
+      const raw = (await fileStorage.readRangeAsString(filePath, 0, 16 * 1024)).replace(/\r\n?/g, '\n');
+      let body = raw.trimStart();
+      let fmTitle: string | undefined;
+      let fmAuthor: string | undefined;
+      if (body.startsWith('---')) {
+        const endIdx = body.indexOf('\n---', 3);
+        if (endIdx !== -1) {
+          const fm = body.slice(3, endIdx);
+          fmTitle = fm.match(/^title\s*:\s*["']?(.+?)["']?$/im)?.[1]?.trim();
+          fmAuthor = fm.match(/^author\s*:\s*["']?(.+?)["']?$/im)?.[1]?.trim();
+          body = body.slice(endIdx + 4);
+        }
+      }
+      const headings = body.match(/^#{1,6}\s+.+$/gm) || [];
+      const firstHeading = headings[0]?.replace(/^#{1,6}\s+/, '').trim();
+      const title = fmTitle || firstHeading || fallbackTitle;
+      const cleanedLines = body
+        .split('\n')
+        .map((line) =>
+          line
+            .replace(/^#{1,6}\s+/, '')
+            .replace(/^>\s?/, '')
+            .replace(/^[-*+]\s+/, '• ')
+            .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+            .replace(/[`*_~]/g, '')
+            .trim()
+        );
+      const previewText = formatPreviewText(cleanedLines);
       return {
         title,
-        author: 'Plain Text',
+        author: fmAuthor || 'Markdown Document',
         coverColor: getCoverColorForTitle(title),
-        chapterCount: 1,
+        chapterCount: headings.length || 1,
+        metadata: previewText ? { previewText, previewKind: 'document' } : undefined,
       };
     } catch {
-      return { title: fallbackTitle, author: 'Plain Text', coverColor };
+      return { title: fallbackTitle, author: 'Markdown Document', coverColor };
+    }
+  }
+
+  // ================= JSON / XML / YAML =================
+  private static async extractStructuredText(
+    filePath: string,
+    format: BookFormat,
+    originalName: string,
+    coverColor: string
+  ): Promise<ExtractedMetadata> {
+    const title = cleanTitleFromFilename(originalName);
+    try {
+      const raw = await fileStorage.readRangeAsString(filePath, 0, 128 * 1024);
+      let formatted = raw;
+      if (format === 'json') {
+        try {
+          formatted = JSON.stringify(JSON.parse(raw), null, 2);
+        } catch {
+          formatted = raw.replace(/,"/g, ',\n  "').replace(/\{/g, '{\n  ');
+        }
+      } else if (format === 'xml') {
+        formatted = raw.replace(/>\s*</g, '>\n<');
+      }
+      const previewText = formatPreviewText(formatted.split(/\r?\n/), 11, 420);
+      return {
+        title,
+        author: `${format.toUpperCase()} Document`,
+        coverColor: getCoverColorForTitle(title),
+        chapterCount: 1,
+        metadata: previewText ? { previewText, previewKind: 'code' } : undefined,
+      };
+    } catch {
+      return { title, author: `${format.toUpperCase()} Document`, coverColor };
+    }
+  }
+
+  // ================= SPREADSHEET (XLSX / ODS / CSV / TSV) =================
+  private static async extractSpreadsheet(
+    filePath: string,
+    format: BookFormat,
+    originalName: string,
+    fileId: string,
+    coverColor: string
+  ): Promise<ExtractedMetadata> {
+    const title = cleanTitleFromFilename(originalName);
+    try {
+      if (format === 'csv' || format === 'tsv') {
+        const text = await fileStorage.readRangeAsString(filePath, 0, 16 * 1024);
+        const delimiter = format === 'tsv' ? '\t' : (text.includes(';') && !text.includes(',') ? ';' : ',');
+        const rows = text
+          .split(/\r?\n/)
+          .filter((l) => l.trim().length > 0)
+          .slice(0, 9)
+          .map((row) => row.split(delimiter).slice(0, 4).map((c) => c.replace(/^"|"$/g, '').trim()).join(' · '));
+        const previewText = formatPreviewText(rows);
+        return {
+          title,
+          author: `${format.toUpperCase()} Spreadsheet`,
+          coverColor: getCoverColorForTitle(title),
+          chapterCount: 1,
+          metadata: previewText ? { previewText, previewKind: 'sheet' } : undefined,
+        };
+      }
+
+      const buffer = await fileStorage.readAsArrayBuffer(filePath);
+      const zip = await JSZip.loadAsync(buffer);
+      validateZipArchive(zip);
+      let coverUrl: string | undefined;
+      for (const candidate of ['docProps/thumbnail.jpeg', 'docProps/thumbnail.jpg', 'docProps/thumbnail.png', 'Thumbnails/thumbnail.png']) {
+        const entry = zip.file(candidate);
+        if (entry) {
+          const b64 = await entry.async('base64');
+          coverUrl = await fileStorage.saveCoverImage(fileId, b64, candidate.endsWith('.png') ? 'png' : 'jpg');
+          break;
+        }
+      }
+      const lines: string[] = [];
+      let sheetCount = 1;
+      if (format === 'ods') {
+        const content = await zip.file('content.xml')?.async('text');
+        if (content) {
+          const tables = [...content.matchAll(/<table:table\b[^>]*\btable:name="([^"]+)"[^>]*>([\s\S]*?)<\/table:table>/gi)];
+          sheetCount = tables.length || 1;
+          if (tables[0]) {
+            lines.push(`Sheet: ${decodeXmlBasic(tables[0][1])}`);
+            for (const rm of [...tables[0][2].matchAll(/<table:table-row\b[^>]*>([\s\S]*?)<\/table:table-row>/gi)].slice(0, 7)) {
+              const cells = [...rm[1].matchAll(/<text:p\b[^>]*>([\s\S]*?)<\/text:p>/gi)]
+                .map((m) => decodeXmlBasic(m[1].replace(/<[^>]+>/g, '')).trim())
+                .filter(Boolean)
+                .slice(0, 4);
+              if (cells.length) lines.push(cells.join(' · '));
+            }
+          }
+        }
+      } else {
+        const shared: string[] = [];
+        const ssXml = await zip.file('xl/sharedStrings.xml')?.async('text');
+        if (ssXml) {
+          for (const si of ssXml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/gi)) {
+            shared.push([...si[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)].map((m) => decodeXmlBasic(m[1])).join(''));
+            if (shared.length >= 1000) break;
+          }
+        }
+        const sheetFiles = Object.keys(zip.files).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(n)).sort();
+        sheetCount = sheetFiles.length || 1;
+        if (sheetFiles[0]) {
+          const sXml = await zip.file(sheetFiles[0])?.async('text');
+          if (sXml) {
+            for (const rm of [...sXml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/gi)].slice(0, 8)) {
+              const cells: string[] = [];
+              for (const cm of rm[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/gi)) {
+                const v = cm[2].match(/<v>([\s\S]*?)<\/v>/i)?.[1];
+                const t = cm[2].match(/<t\b[^>]*>([\s\S]*?)<\/t>/i)?.[1];
+                let txt = t !== undefined ? decodeXmlBasic(t) : decodeXmlBasic(v || '');
+                if (cm[1].includes('t="s"') && v !== undefined) txt = shared[Number(v)] || '';
+                if (txt.trim()) cells.push(txt.trim());
+                if (cells.length >= 4) break;
+              }
+              if (cells.length) lines.push(cells.join(' · '));
+            }
+          }
+        }
+      }
+      const previewText = formatPreviewText(lines);
+      return {
+        title,
+        author: 'Spreadsheet',
+        coverUrl,
+        coverColor: getCoverColorForTitle(title),
+        chapterCount: sheetCount,
+        metadata: previewText ? { previewText, previewKind: 'sheet' } : undefined,
+      };
+    } catch {
+      return { title, author: 'Spreadsheet', coverColor };
+    }
+  }
+
+  // ================= PRESENTATION (PPTX / ODP) =================
+  private static async extractPresentation(
+    filePath: string,
+    format: BookFormat,
+    originalName: string,
+    fileId: string,
+    coverColor: string
+  ): Promise<ExtractedMetadata> {
+    const title = cleanTitleFromFilename(originalName);
+    try {
+      const buffer = await fileStorage.readAsArrayBuffer(filePath);
+      const zip = await JSZip.loadAsync(buffer);
+      validateZipArchive(zip);
+      let coverUrl: string | undefined;
+      for (const candidate of ['docProps/thumbnail.jpeg', 'docProps/thumbnail.jpg', 'docProps/thumbnail.png', 'Thumbnails/thumbnail.png']) {
+        const entry = zip.file(candidate);
+        if (entry) {
+          const b64 = await entry.async('base64');
+          coverUrl = await fileStorage.saveCoverImage(fileId, b64, candidate.endsWith('.png') ? 'png' : 'jpg');
+          break;
+        }
+      }
+      const lines: string[] = [];
+      let slideCount = 1;
+      if (format === 'odp') {
+        const xml = await zip.file('content.xml')?.async('text');
+        if (xml) {
+          const pages = [...xml.matchAll(/<draw:page\b[^>]*>([\s\S]*?)<\/draw:page>/gi)];
+          slideCount = pages.length || 1;
+          if (pages[0]) {
+            lines.push(...stripMarkupLines(pages[0][1]));
+          }
+        }
+      } else {
+        const slides = Object.keys(zip.files)
+          .filter((n) => /^ppt\/slides\/slide\d+\.xml$/i.test(n))
+          .sort((a, b) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0]));
+        slideCount = slides.length || 1;
+        if (slides[0]) {
+          const xml = await zip.file(slides[0])?.async('text');
+          if (xml) {
+            for (const p of xml.matchAll(/<a:p\b[^>]*>([\s\S]*?)<\/a:p>/gi)) {
+              const t = [...p[1].matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/gi)].map((m) => decodeXmlBasic(m[1])).join('').trim();
+              if (t) lines.push(t);
+              if (lines.length >= 10) break;
+            }
+          }
+        }
+      }
+      const previewText = formatPreviewText(lines);
+      return {
+        title,
+        author: 'Presentation',
+        coverUrl,
+        coverColor: getCoverColorForTitle(title),
+        chapterCount: slideCount,
+        metadata: previewText ? { previewText, previewKind: 'slide' } : undefined,
+      };
+    } catch {
+      return { title, author: 'Presentation', coverColor };
+    }
+  }
+
+  // ================= EMAIL / VCARD / CALENDAR =================
+  private static async extractMailOrCard(
+    filePath: string,
+    format: BookFormat,
+    originalName: string,
+    coverColor: string
+  ): Promise<ExtractedMetadata> {
+    const fallbackTitle = cleanTitleFromFilename(originalName);
+    try {
+      const raw = await fileStorage.readRangeAsString(filePath, 0, 16 * 1024);
+      if (format === 'vcf' || format === 'ics') {
+        const fn = raw.match(/^(?:FN|SUMMARY)\s*:(.+)$/im)?.[1]?.trim();
+        const lines = raw
+          .split(/\r?\n/)
+          .filter((l) => /^(FN|ORG|EMAIL|TEL|SUMMARY|DTSTART|LOCATION|DESCRIPTION)/i.test(l))
+          .map((l) => l.replace(/;[^:]*:/, ': ').trim());
+        const previewText = formatPreviewText(lines);
+        return {
+          title: fn || fallbackTitle,
+          author: format === 'vcf' ? 'Contact Card' : 'Calendar Event',
+          coverColor: getCoverColorForTitle(fn || fallbackTitle),
+          chapterCount: 1,
+          metadata: previewText ? { previewText, previewKind: 'document' } : undefined,
+        };
+      }
+      const subj = raw.match(/^Subject:\s*(.+)$/im)?.[1]?.trim();
+      const from = raw.match(/^From:\s*(.+)$/im)?.[1]?.trim();
+      const splitIdx = raw.search(/\r?\n\r?\n/);
+      const body = splitIdx >= 0 ? raw.slice(splitIdx).trim() : raw;
+      const previewText = formatPreviewText([...(from ? [`From: ${from}`] : []), ...stripMarkupLines(body)]);
+      return {
+        title: subj || fallbackTitle,
+        author: from || 'Email Message',
+        coverColor: getCoverColorForTitle(subj || fallbackTitle),
+        chapterCount: 1,
+        metadata: previewText ? { previewText, previewKind: 'mail' } : undefined,
+      };
+    } catch {
+      return { title: fallbackTitle, author: 'Message', coverColor };
+    }
+  }
+
+  // ================= XPS =================
+  private static async extractXps(
+    filePath: string,
+    originalName: string,
+    coverColor: string
+  ): Promise<ExtractedMetadata> {
+    const title = cleanTitleFromFilename(originalName);
+    try {
+      const buffer = await fileStorage.readAsArrayBuffer(filePath);
+      const zip = await JSZip.loadAsync(buffer);
+      validateZipArchive(zip);
+      const pages = Object.keys(zip.files).filter((n) => /\.fpage$/i.test(n)).sort();
+      const lines: string[] = [];
+      if (pages[0]) {
+        const xml = await zip.file(pages[0])?.async('text');
+        if (xml) {
+          for (const m of xml.matchAll(/UnicodeString="([^"]+)"/g)) {
+            const val = decodeXmlBasic(m[1]).trim();
+            if (val) lines.push(val);
+            if (lines.length >= 12) break;
+          }
+        }
+      }
+      const previewText = formatPreviewText(lines);
+      return {
+        title,
+        author: 'XPS Document',
+        coverColor: getCoverColorForTitle(title),
+        chapterCount: pages.length || 1,
+        metadata: previewText ? { previewText, previewKind: 'document' } : undefined,
+      };
+    } catch {
+      return { title, author: 'XPS Document', coverColor };
     }
   }
 
@@ -596,6 +1045,7 @@ export class MetadataExtractor {
   private static async extractPdf(
     filePath: string,
     originalName: string,
+    fileId: string,
     coverColor: string
   ): Promise<ExtractedMetadata> {
     const title = cleanTitleFromFilename(originalName);
@@ -650,11 +1100,24 @@ export class MetadataExtractor {
       logger.warn(TAG, `Bounded PDF metadata read failed for ${originalName}`, err);
     }
 
+    let coverUrl: string | undefined;
+    try {
+      await fileStorage.ensureDirectories();
+      if (COVERS_DIR) {
+        const targetCover = `${COVERS_DIR}${fileId}.jpg`;
+        const ok = await nativeStorage.renderPdfThumbnail(filePath, targetCover, 520);
+        if (ok) coverUrl = targetCover;
+      }
+    } catch (thumbErr) {
+      logger.warn(TAG, `PDF thumbnail render skipped for ${originalName}`, thumbErr);
+    }
+
     return {
       // The Info dictionary is the publisher's own title; the file name is the
       // fallback for the many PDFs that carry no metadata at all.
       title: documentTitle || title,
       author: documentAuthor || 'Unknown Author',
+      coverUrl,
       coverColor: getCoverColorForTitle(documentTitle || title),
       chapterCount: pageCount,
     };
@@ -714,18 +1177,16 @@ export class MetadataExtractor {
         ? parsed.metadata.title
         : fallbackTitle;
 
-      let coverUrl: string | undefined;
-      if (parsed.metadata.coverImage) {
-        coverUrl = await fileStorage.saveCoverImage(fileId, parsed.metadata.coverImage, 'png');
-      }
+      // Prefer first-page text preview over embedded word/media logos or transparent watermarks
+      const previewText = formatPreviewText(stripMarkupLines(parsed.html));
 
       return {
         title,
         author: parsed.metadata.author || 'Word Document',
         description: parsed.metadata.description,
-        coverUrl,
         coverColor: getCoverColorForTitle(title),
         chapterCount: 1,
+        metadata: previewText ? { previewText, previewKind: 'document' } : undefined,
       };
     } catch (err) {
       logger.warn(TAG, `DOCX metadata error: ${originalName}`, err);
@@ -748,18 +1209,15 @@ export class MetadataExtractor {
         ? parsed.metadata.title
         : fallbackTitle;
 
-      let coverUrl: string | undefined;
-      if (parsed.metadata.coverImage) {
-        coverUrl = await fileStorage.saveCoverImage(fileId, parsed.metadata.coverImage, 'png');
-      }
+      const previewText = formatPreviewText(stripMarkupLines(parsed.html));
 
       return {
         title,
         author: parsed.metadata.author || 'OpenDocument Text',
         description: parsed.metadata.description,
-        coverUrl,
         coverColor: getCoverColorForTitle(title),
         chapterCount: 1,
+        metadata: previewText ? { previewText, previewKind: 'document' } : undefined,
       };
     } catch (err) {
       logger.warn(TAG, `ODT metadata error: ${originalName}`, err);
@@ -781,11 +1239,13 @@ export class MetadataExtractor {
         ? parsed.metadata.title
         : fallbackTitle;
 
+      const previewText = formatPreviewText(stripMarkupLines(parsed.html));
       return {
         title,
         author: parsed.metadata.author || 'Rich Text Format',
         coverColor: getCoverColorForTitle(title),
         chapterCount: 1,
+        metadata: previewText ? { previewText, previewKind: 'document' } : undefined,
       };
     } catch (err) {
       logger.warn(TAG, `RTF metadata error: ${originalName}`, err);
@@ -808,11 +1268,13 @@ export class MetadataExtractor {
         ? parsed.metadata.title
         : fallbackTitle;
 
+      const previewText = formatPreviewText(stripMarkupLines(parsed.html));
       return {
         title,
         author: parsed.metadata.author || 'Word 97-2003',
         coverColor: getCoverColorForTitle(title),
         chapterCount: 1,
+        metadata: previewText ? { previewText, previewKind: 'document' } : undefined,
       };
     } catch (err) {
       logger.warn(TAG, `DOC metadata error: ${originalName}`, err);

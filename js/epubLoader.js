@@ -444,7 +444,10 @@ const EpubLoader = (() => {
         await NoveraDB.updateAvailability?.(bookRecord.id, 'unavailable');
       }
       showLoading(false);
-      Utils.toast('Failed to load EPUB: ' + (err.message || 'Invalid format'), 'error');
+      const reason = typeof Utils.friendlyError === 'function'
+        ? Utils.friendlyError(err, 'Invalid or damaged EPUB file.')
+        : (err.message || 'Invalid format');
+      Utils.toast(`Could not open EPUB: ${reason}`, 'error');
       return false;
     }
   }
@@ -1781,6 +1784,7 @@ const EpubLoader = (() => {
     cfiFromPercentage,
     destroy,
     setInitialCfi: (cfi) => { initialCfi = cfi; },
+    hasUserInteracted: () => userInteracted,
     getSearchResultCount: () => searchResults.length
   };
 })();

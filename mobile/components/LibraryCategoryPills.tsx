@@ -3,7 +3,7 @@
  * Cohesive segmented capsule for All, Reading, and Favorites using Reanimated UI-thread glide.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
   StyleSheet,
@@ -15,7 +15,6 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
@@ -35,8 +34,12 @@ interface LibraryCategoryPillsProps {
   onSelect: (id: FilterType) => void;
 }
 
+interface PillLayout {
+  x: number;
+  width: number;
+}
+
 const GLIDE_EASING = Easing.bezier(0.22, 1, 0.36, 1);
-const PILL_GAP = 6;
 
 export function LibraryCategoryPills({
   options,
@@ -48,7 +51,7 @@ export function LibraryCategoryPills({
   const reducedMotion = useReducedMotion();
 
   const [optimisticId, setOptimisticId] = useState<FilterType>(selectedId);
-  const [trackWidth, setTrackWidth] = useState(0);
+  const [pillLayouts, setPillLayouts] = useState<Partial<Record<FilterType, PillLayout>>>({});
   const selectedIdRef = useRef<FilterType>(selectedId);
   const pendingRevertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   selectedIdRef.current = selectedId;
@@ -62,12 +65,10 @@ export function LibraryCategoryPills({
   }, [selectedId]);
 
   const activeId = optimisticId;
-  const selectedIndex = Math.max(0, options.findIndex((opt) => opt.id === activeId));
-  const totalGapsWidth = PILL_GAP * Math.max(0, options.length - 1);
-  const slotWidth = trackWidth > 0 && options.length > 0 ? Math.max(0, (trackWidth - totalGapsWidth) / options.length) : 0;
+  const activeLayout = pillLayouts[activeId];
 
   const translateX = useSharedValue(0);
-  const glideScaleX = useSharedValue(1);
+  const pillWidth = useSharedValue(0);
   const hasPositionedRef = useRef(false);
   const pendingSelectFrameRef = useRef<number | null>(null);
 
@@ -83,36 +84,34 @@ export function LibraryCategoryPills({
   }, []);
 
   useEffect(() => {
-    if (slotWidth <= 0) return;
-    const targetX = selectedIndex * (slotWidth + PILL_GAP);
+    if (!activeLayout || activeLayout.width <= 0) return;
 
     if (!hasPositionedRef.current || reducedMotion) {
       hasPositionedRef.current = true;
-      translateX.value = targetX;
-      glideScaleX.value = 1;
+      translateX.value = activeLayout.x;
+      pillWidth.value = activeLayout.width;
       return;
     }
 
-    translateX.value = withTiming(targetX, { duration: 260, easing: GLIDE_EASING });
-    glideScaleX.value = withSequence(
-      withTiming(1.05, { duration: 110, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: 150, easing: GLIDE_EASING })
-    );
-  }, [selectedIndex, slotWidth, reducedMotion, translateX, glideScaleX]);
+    translateX.value = withTiming(activeLayout.x, { duration: 240, easing: GLIDE_EASING });
+    pillWidth.value = withTiming(activeLayout.width, { duration: 240, easing: GLIDE_EASING });
+  }, [activeLayout, reducedMotion, translateX, pillWidth]);
 
   const indicatorStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: translateX.value },
-      { scaleX: glideScaleX.value },
-    ],
+    transform: [{ translateX: translateX.value }],
+    width: pillWidth.value,
   }));
 
-  const handleTrackLayout = (e: LayoutChangeEvent) => {
-    const nextWidth = e.nativeEvent.layout.width;
-    if (Math.abs(nextWidth - trackWidth) > 0.5) {
-      setTrackWidth(nextWidth);
-    }
-  };
+  const handlePillLayout = useCallback((chipId: FilterType, e: LayoutChangeEvent) => {
+    const { x, width } = e.nativeEvent.layout;
+    setPillLayouts((prev) => {
+      const existing = prev[chipId];
+      if (existing && Math.abs(existing.x - x) < 0.5 && Math.abs(existing.width - width) < 0.5) {
+        return prev;
+      }
+      return { ...prev, [chipId]: { x, width } };
+    });
+  }, []);
 
   const handlePress = (chipId: FilterType) => {
     if (chipId === activeId) return;
@@ -144,16 +143,13 @@ export function LibraryCategoryPills({
           },
         ]}
       >
-        <View style={styles.trackRow} onLayout={handleTrackLayout} accessibilityRole="tablist">
-          {slotWidth > 0 && (
+        <View style={styles.trackRow} accessibilityRole="tablist">
+          {activeLayout && activeLayout.width > 0 && (
             <Animated.View
               pointerEvents="none"
               style={[
                 styles.activePillBg,
-                {
-                  width: slotWidth,
-                  backgroundColor: colors.accent,
-                },
+                { backgroundColor: colors.accent },
                 indicatorStyle,
               ]}
             />
@@ -166,6 +162,7 @@ export function LibraryCategoryPills({
                 key={chip.id}
                 style={styles.pillButton}
                 hitSlop={{ top: 6, bottom: 6, left: 0, right: 0 }}
+                onLayout={(e) => handlePillLayout(chip.id, e)}
                 onPress={() => handlePress(chip.id)}
                 activeOpacity={0.82}
                 accessibilityRole="tab"
@@ -175,7 +172,7 @@ export function LibraryCategoryPills({
                 {chip.id === 'favorites' && (
                   <Ionicons
                     name={isSelected ? 'heart' : 'heart-outline'}
-                    size={12}
+                    size={13}
                     color={isSelected ? colors.accentForeground : colors.favorite}
                     style={styles.pillIcon}
                   />
@@ -183,7 +180,7 @@ export function LibraryCategoryPills({
                 {chip.id === 'reading' && (
                   <Ionicons
                     name={isSelected ? 'book' : 'book-outline'}
-                    size={12}
+                    size={13}
                     color={isSelected ? colors.accentForeground : colors.textSecondary}
                     style={styles.pillIcon}
                   />
@@ -191,7 +188,7 @@ export function LibraryCategoryPills({
                 {chip.id === 'finished' && (
                   <Ionicons
                     name={isSelected ? 'checkmark-done' : 'checkmark-done-outline'}
-                    size={12}
+                    size={13}
                     color={isSelected ? colors.accentForeground : colors.textSecondary}
                     style={styles.pillIcon}
                   />
@@ -203,7 +200,7 @@ export function LibraryCategoryPills({
                   ]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
-                  minimumFontScale={0.78}
+                  minimumFontScale={0.82}
                 >
                   {chip.label}
                 </Text>
@@ -240,21 +237,19 @@ const styles = StyleSheet.create({
   trackWrapper: {
     flex: 1,
     minWidth: 0,
-    maxWidth: 490,
   },
   trackShell: {
     width: '100%',
     borderRadius: 999,
     borderWidth: 1,
-    paddingHorizontal: 6,
-    paddingVertical: 5,
+    overflow: 'hidden',
   },
   trackRow: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: PILL_GAP,
-    height: 32,
+    width: '100%',
+    height: 38,
   },
   activePillBg: {
     position: 'absolute',
@@ -264,15 +259,15 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   pillButton: {
-    flex: 1,
-    height: 32,
+    flexGrow: 1,
+    height: 38,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 10,
   },
   pillIcon: {
-    marginRight: 5,
+    marginRight: 4,
   },
   pillLabel: {
     fontSize: 12,
@@ -284,7 +279,7 @@ const styles = StyleSheet.create({
     marginLeft: 5,
     paddingHorizontal: 6,
     paddingVertical: 1,
-    borderRadius: 8,
+    borderRadius: 999,
     minWidth: 18,
     alignItems: 'center',
     justifyContent: 'center',

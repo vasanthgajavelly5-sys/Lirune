@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "Lirune Reader Android SBOM",
-  "documentNamespace": "https://github.com/vasanthgajavelly5-sys/Lirune/spdx/android-5.2.0",
+  "documentNamespace": "https://github.com/vasanthgajavelly5-sys/Lirune/spdx/android-5.2.2",
   "creationInfo": {
     "created": "2026-12-06T12:00:00Z",
     "creators": [
@@ -19,7 +19,7 @@
     {
       "SPDXID": "SPDXRef-Root-lirune-android",
       "name": "lirune-android",
-      "versionInfo": "5.2.0",
+      "versionInfo": "5.2.2",
       "downloadLocation": "https://github.com/vasanthgajavelly5-sys/Lirune",
       "filesAnalyzed": false,
       "licenseConcluded": "GPL-3.0-only",
@@ -10684,10 +10684,10 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-mobile-npm-node-forge-1.4.4",
+      "SPDXID": "SPDXRef-mobile-npm-node-forge-1.5.0",
       "name": "node-forge",
-      "versionInfo": "1.4.4",
-      "downloadLocation": "https://registry.npmjs.org/node-forge/-/node-forge-1.4.4.tgz",
+      "versionInfo": "1.5.0",
+      "downloadLocation": "https://registry.npmjs.org/node-forge/-/node-forge-1.5.0.tgz",
       "filesAnalyzed": false,
       "licenseConcluded": "(BSD-3-Clause OR GPL-2.0)",
       "licenseDeclared": "(BSD-3-Clause OR GPL-2.0)",
@@ -10697,7 +10697,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/node-forge@1.4.4"
+          "referenceLocator": "pkg:npm/node-forge@1.5.0"
         }
       ]
     },
@@ -17500,7 +17500,7 @@
     {
       "spdxElementId": "SPDXRef-Root-lirune-android",
       "relationshipType": "BUILD_TOOL_OF",
-      "relatedSpdxElement": "SPDXRef-mobile-npm-node-forge-1.4.4"
+      "relatedSpdxElement": "SPDXRef-mobile-npm-node-forge-1.5.0"
     },
     {
       "spdxElementId": "SPDXRef-Root-lirune-android",

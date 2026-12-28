@@ -136,6 +136,18 @@ class CdpDriver {
   }
 }
 
+const SAFE_JS_ESCAPE = {
+  '<': '\\u003C',
+  '>': '\\u003E',
+  '/': '\\u002F',
+  '\u2028': '\\u2028',
+  '\u2029': '\\u2029',
+};
+
+function safeJsonLiteral(value) {
+  return JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, (ch) => SAFE_JS_ESCAPE[ch]);
+}
+
 async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -560,8 +572,8 @@ try {
     const hasFolderTile = Boolean(document.getElementById('import-folder-btn'));
 
     const booksBefore = (await NoveraDB.getAllBooks()).length;
-    const blockedUnauthorized = await Library.importArchiveContainers([{ path: ${JSON.stringify(vaZipPath)}, name: 'e2e-unauthorized.zip' }]);
-    const imported = await Library.importArchiveContainers([{ data: new Uint8Array(${JSON.stringify(vaZipBytes)}), name: 'e2e-shelf.zip' }]);
+    const blockedUnauthorized = await Library.importArchiveContainers([{ path: ${safeJsonLiteral(vaZipPath)}, name: 'e2e-unauthorized.zip' }]);
+    const imported = await Library.importArchiveContainers([{ data: new Uint8Array(${safeJsonLiteral(vaZipBytes)}), name: 'e2e-shelf.zip' }]);
     const archivesAfter = await NoveraDB.getAllArchives();
     const booksAfterImport = (await NoveraDB.getAllBooks()).length;
     const folderCardPresent = Boolean(document.querySelector('.archive-folder-card'));

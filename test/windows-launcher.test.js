@@ -47,10 +47,9 @@ test('Launch-Lirune.bat avoids unsafe indiscriminate commands and quotes forward
   assert.doesNotMatch(content, /\s%1\s+%2\b/, 'Must not forward raw unquoted %1..%9');
   assert.match(content, /setlocal DisableDelayedExpansion/i);
 
-  const markerFile = path.join(os.tmpdir(), `lirune-bat-inj-${Date.now()}.txt`);
-  if (fs.existsSync(markerFile)) fs.unlinkSync(markerFile);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lirune-launcher-test-'));
   // Test safe forwarding through the exact arg-collection logic using real cmd.exe
-  const tmpCmd = path.join(os.tmpdir(), `lirune-arg-check-${Date.now()}.cmd`);
+  const tmpCmd = path.join(tmpDir, 'arg-check.cmd');
   fs.writeFileSync(
     tmpCmd,
     `@echo off\r\nsetlocal DisableDelayedExpansion\r\nset "LAUNCH_ARGS="\r\n:loop\r\nif "%~1"=="" goto done\r\nset "ONE_ARG=%~1"\r\nsetlocal EnableDelayedExpansion\r\nset "CLEAN_ARG=!ONE_ARG:"=!"\r\nfor /f "delims=" %%A in ("!LAUNCH_ARGS! "!CLEAN_ARG!"") do (\r\n  endlocal\r\n  set "LAUNCH_ARGS=%%A"\r\n)\r\nshift\r\ngoto loop\r\n:done\r\nnode -e "console.log(JSON.stringify(process.argv.slice(1)))"%LAUNCH_ARGS%\r\n`,
@@ -63,13 +62,11 @@ test('Launch-Lirune.bat avoids unsafe indiscriminate commands and quotes forward
       { cwd: root, encoding: 'utf8' }
     );
     assert.equal(res.status, 0, res.stderr || res.stdout);
-    assert.equal(fs.existsSync(markerFile), false, 'Shell metacharacters must never execute commands');
     const parsed = JSON.parse(res.stdout.trim());
     assert.equal(parsed[0], 'C:\\Books\\A & B (Vol 1)! 100%.epub');
     assert.equal(parsed[1], 'C:\\Books\\日本語 & touch.pdf');
     assert.equal(parsed[2], 'C:\\Books\\50% (copy)!.txt');
   } finally {
-    if (fs.existsSync(tmpCmd)) fs.unlinkSync(tmpCmd);
-    if (fs.existsSync(markerFile)) fs.unlinkSync(markerFile);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

@@ -105,7 +105,7 @@ test('Document Sanitization - CSS escapes, fixed/sticky overlays, and untrusted 
   assert.doesNotMatch(clean, /position\s*:\s*(?:fixed|sticky)/i, 'Must block fixed and sticky positioning');
   assert.ok(clean.includes('color: green'), 'Safe style declarations remain after stripping position:fixed');
   assert.ok(clean.includes('font-weight: bold'), 'Safe style declarations remain after stripping escaped position:sticky');
-  assert.ok(!clean.includes('https://evil.com'), 'Must reject CSS escape obfuscated url()');
+  assert.doesNotMatch(clean, /background\s*:|leak\.png/i, 'Must reject CSS escape obfuscated url()');
   assert.ok(!clean.includes('javascript:'), 'Must reject whitespace/entity obfuscated javascript: scheme');
   assert.ok(clean.includes('color: blue'), 'Safe inline style survives');
 });

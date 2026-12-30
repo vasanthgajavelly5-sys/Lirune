@@ -503,6 +503,44 @@ function saveWindowState(win) {
   }
 }
 
+function openValidatedExternalUrl(rawUrl, options = {}) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return Promise.resolve({ success: false, error: 'Invalid URL' });
+  }
+  if (/[\u0000-\u001f\u007f\\]/.test(rawUrl)) {
+    return Promise.resolve({ success: false, error: 'Disallowed characters in URL' });
+  }
+  const trimmed = rawUrl.trim();
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return Promise.resolve({ success: false, error: 'Malformed URL' });
+  }
+  if (!isValidExternalHttpUrl(parsed)) {
+    return Promise.resolve({ success: false, error: 'Disallowed URL scheme or format' });
+  }
+  const runOpen = async () => {
+    await shell.openExternal(parsed.href);
+    return { success: true, href: parsed.href };
+  };
+  if (options.confirm === false) {
+    return runOpen();
+  }
+  return dialog.showMessageBox(mainWindow, {
+    type: 'question',
+    buttons: ['Cancel', 'Open in browser'],
+    defaultId: 0,
+    cancelId: 0,
+    title: 'Open external link?',
+    message: 'Lirune is offline-only. Open this link in your system browser?',
+    detail: parsed.href
+  }).then(({ response }) => {
+    if (response === 1) return runOpen();
+    return { success: false, cancelled: true, error: 'User cancelled opening external link' };
+  }).catch(() => ({ success: false, error: 'Confirmation dialog failed' }));
+}
+
 function createWindow() {
   const state = loadWindowState();
 
@@ -600,23 +638,7 @@ function createWindow() {
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (typeof url === 'string') {
-      try {
-        const parsed = new URL(url);
-        if (isValidExternalHttpUrl(parsed)) {
-          void dialog.showMessageBox(mainWindow, {
-            type: 'question',
-            buttons: ['Cancel', 'Open in browser'],
-            defaultId: 0,
-            cancelId: 0,
-            title: 'Open external link?',
-            message: 'Lirune is offline-only. Open this link in your system browser?',
-            detail: parsed.href
-          }).then(({ response }) => {
-            if (response === 1) return shell.openExternal(parsed.href);
-            return undefined;
-          }).catch(() => { });
-        }
-      } catch { }
+      void openValidatedExternalUrl(url, { confirm: true });
     }
     return { action: 'deny' };
   });
@@ -2206,19 +2228,7 @@ registerHandle('fs:read-book', (event, filePath) => {
 
 registerHandle('shell:open-external', async (event, rawUrl) => {
   requireTrustedSender(event);
-  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
-    return { success: false, error: 'Invalid URL' };
-  }
-  try {
-    const parsed = new URL(rawUrl.trim());
-    if (!isValidExternalHttpUrl(parsed)) {
-      return { success: false, error: 'Disallowed URL scheme or format' };
-    }
-    await shell.openExternal(parsed.href);
-    return { success: true };
-  } catch {
-    return { success: false, error: 'Malformed URL' };
-  }
+  return openValidatedExternalUrl(rawUrl, { confirm: true });
 });
 
 registerHandle('system:open-default-apps', async (event) => {
@@ -2549,7 +2559,7 @@ function registerPrimaryLifecycle() {
       session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
         const responseHeaders = { ...(details.responseHeaders || {}) };
         responseHeaders['Content-Security-Policy'] = [
-          "default-src 'self' data: blob:; script-src 'self' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; frame-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self' blob: data:; form-action 'none'"
+          "default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; frame-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self' blob: data:; form-action 'none'"
         ];
         callback({ responseHeaders });
       });
@@ -2599,6 +2609,7 @@ if (typeof module !== 'undefined' && module.exports) {
     EXPECTED_SHELL_URL,
     isExpectedShellUrl,
     isValidExternalHttpUrl,
+    openValidatedExternalUrl,
     classifyNavigation,
     streamFileFingerprint,
     validateBookBuffer,

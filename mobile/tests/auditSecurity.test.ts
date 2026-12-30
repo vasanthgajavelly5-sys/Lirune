@@ -169,21 +169,45 @@ test('Logger level configuration controls emission', () => {
 // SVG & foreignObject Sanitization
 // ---------------------------------------------------------------------------
 
-test('sanitizeHtml: handles foreignObject safely, stripping scripts while preserving legitimate elements', () => {
+test('sanitizeHtml: strips SVG foreignObject and nested active HTML while preserving static SVG', () => {
   const maliciousSvg = `
     <svg width="200" height="200">
+      <circle cx="50" cy="50" r="40" fill="teal" />
       <foreignObject width="100%" height="100%">
         <script>alert("foreignObject-xss")</script>
-        <div onclick="evil()">Safe text inside foreignObject</div>
+        <div onclick="evil()">Untrusted HTML inside foreignObject</div>
         <iframe src="https://evil.com"></iframe>
+        <foreignObject><p>Nested foreignObject</p></foreignObject>
       </foreignObject>
+      <use xlink:href="data:image/svg+xml,<svg onload=alert(1)></svg>" />
+      <a href="&#x09;j&#97;vascript:alert(1)">Link</a>
+      <text onclick="steal()">Visible SVG text</text>
     </svg>
   `;
 
   const clean = sanitizeHtml(maliciousSvg);
+  assert.ok(clean.includes('<svg'), 'Outer static SVG must survive');
+  assert.ok(clean.includes('<circle'), 'Safe static SVG geometry must survive');
+  assert.ok(clean.includes('Visible SVG text'), 'Safe SVG text must survive');
   assert.ok(!clean.includes('alert'), 'Scripts inside foreignObject must be purged');
-  assert.ok(!clean.includes('onclick'), 'Event handlers inside foreignObject must be purged');
+  assert.ok(!clean.includes('onclick'), 'Event handlers inside SVG must be purged');
   assert.ok(!clean.includes('<iframe'), 'iframes inside foreignObject must be purged');
-  assert.ok(clean.includes('<foreignObject'), 'foreignObject container element should survive');
-  assert.ok(clean.includes('Safe text inside foreignObject'), 'Safe inner content should survive');
+  assert.ok(!/<foreignObject/i.test(clean), 'foreignObject elements must be removed');
+  assert.ok(!clean.includes('Untrusted HTML inside foreignObject'), 'foreignObject body must be removed');
+  assert.ok(!clean.includes('Nested foreignObject'), 'Nested foreignObject body must be removed');
+  assert.ok(!clean.includes('data:image/svg+xml'), 'data: URI must be stripped from use xlink:href');
+  assert.ok(!/javascript:/i.test(clean), 'Entity/control-char obfuscated javascript: scheme must be stripped');
+});
+
+test('LiruneStorageModule enforces canonical app-private destination validation for copyContentUriToStorage and createThumbnail', () => {
+  const pluginKt = fs.readFileSync(path.resolve(import.meta.dirname, '../plugins/native/lirune-storage/LiruneStorageModule.kt'), 'utf8');
+  const androidKt = fs.readFileSync(path.resolve(import.meta.dirname, '../android/app/src/main/java/com/lirune/reader/storage/LiruneStorageModule.kt'), 'utf8');
+  assert.equal(pluginKt, androidKt, 'Plugin and Android LiruneStorageModule.kt must remain synced');
+  assert.match(pluginKt, /private fun resolveSafeAppStorageTarget\(rawDestPath: String\): File/);
+  assert.match(pluginKt, /canonicalFile/);
+  assert.match(pluginKt, /filesDir\.canonicalFile/);
+  assert.match(pluginKt, /cacheDir\.canonicalFile/);
+  assert.match(pluginKt, /isSymbolicLink/);
+  assert.match(pluginKt, /val destFile = resolveSafeAppStorageTarget\(destPath\)/);
+  assert.match(pluginKt, /val outFile = resolveSafeAppStorageTarget\(targetPath\)/);
 });

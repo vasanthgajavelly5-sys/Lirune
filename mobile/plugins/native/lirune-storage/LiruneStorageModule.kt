@@ -650,13 +650,46 @@ class LiruneStorageModule(private val reactContext: ReactApplicationContext) :
     fun scanAllStorage(options: ReadableMap, promise: Promise) =
         scanEngine.scanAllStorage(promise)
 
+    private fun resolveSafeAppStorageTarget(rawDestPath: String): File {
+        val trimmed = rawDestPath.trim()
+        if (trimmed.isEmpty() || trimmed.contains('\u0000')) {
+            throw SecurityException("Invalid storage destination path")
+        }
+        val normalizedPath = if (trimmed.startsWith("file://")) {
+            Uri.parse(trimmed).path ?: throw SecurityException("Invalid file URI destination")
+        } else {
+            trimmed
+        }
+        val rawFile = File(normalizedPath)
+        if (!rawFile.isAbsolute) {
+            throw SecurityException("Destination path must be absolute within app storage")
+        }
+        // Canonicalize to defeat '..' traversal segments and symlink escapes outside filesDir/cacheDir.
+        val canonicalTarget = rawFile.canonicalFile
+        val allowedRoots = listOfNotNull(
+            runCatching { reactContext.filesDir.canonicalFile }.getOrNull(),
+            runCatching { reactContext.cacheDir.canonicalFile }.getOrNull()
+        )
+        val inAllowedRoot = allowedRoots.any { root ->
+            val rootPath = root.path
+            val targetPath = canonicalTarget.path
+            targetPath == rootPath || targetPath.startsWith(rootPath + File.separator)
+        }
+        if (!inAllowedRoot || allowedRoots.any { it.path == canonicalTarget.path }) {
+            throw SecurityException("Destination path escapes app-private storage boundaries")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && java.nio.file.Files.isSymbolicLink(rawFile.toPath())) {
+            throw SecurityException("Refusing to write through symbolic link")
+        }
+        return canonicalTarget
+    }
+
     @ReactMethod
     fun copyContentUriToStorage(sourceUriString: String, destPath: String, promise: Promise) {
         moduleScope.launch(Dispatchers.IO) {
             try {
                 val sourceUri = Uri.parse(sourceUriString)
-                val rawDestPath = if (destPath.startsWith("file://")) Uri.parse(destPath).path ?: destPath.removePrefix("file://") else destPath
-                val destFile = File(rawDestPath)
+                val destFile = resolveSafeAppStorageTarget(destPath)
                 destFile.parentFile?.mkdirs()
 
                 val inputStream = if (sourceUriString.startsWith("file://") || sourceUriString.startsWith("/")) {
@@ -957,13 +990,13 @@ class LiruneStorageModule(private val reactContext: ReactApplicationContext) :
         moduleScope.launch(Dispatchers.IO) {
             try {
                 val cleanSource = if (sourcePath.startsWith("file://")) sourcePath.substring(7) else sourcePath
-                val cleanTarget = if (targetPath.startsWith("file://")) targetPath.substring(7) else targetPath
                 val srcFile = File(cleanSource)
                 if (!srcFile.exists()) {
                     promise.resolve(false)
                     return@launch
                 }
 
+                val outFile = resolveSafeAppStorageTarget(targetPath)
                 val options = BitmapFactory.Options().apply {
                     inJustDecodeBounds = true
                 }
@@ -1000,7 +1033,6 @@ class LiruneStorageModule(private val reactContext: ReactApplicationContext) :
                     sampled
                 }
 
-                val outFile = File(cleanTarget)
                 outFile.parentFile?.mkdirs()
                 FileOutputStream(outFile).use { fos ->
                     finalBitmap.compress(Bitmap.CompressFormat.JPEG, 85, fos)
@@ -1022,7 +1054,7 @@ class LiruneStorageModule(private val reactContext: ReactApplicationContext) :
             var page: PdfRenderer.Page? = null
             try {
                 val cleanSource = if (sourcePath.startsWith("file://")) sourcePath.substring(7) else sourcePath
-                val cleanTarget = if (targetPath.startsWith("file://")) targetPath.substring(7) else targetPath
+                val outFile = resolveSafeAppStorageTarget(targetPath)
                 pfd = if (sourcePath.startsWith("content://")) {
                     reactContext.contentResolver.openFileDescriptor(Uri.parse(sourcePath), "r")
                 } else {
@@ -1050,7 +1082,6 @@ class LiruneStorageModule(private val reactContext: ReactApplicationContext) :
                 bitmap.eraseColor(Color.WHITE)
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
 
-                val outFile = File(cleanTarget)
                 outFile.parentFile?.mkdirs()
                 FileOutputStream(outFile).use { fos ->
                     bitmap.compress(Bitmap.CompressFormat.JPEG, 85, fos)

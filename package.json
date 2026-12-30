@@ -1,7 +1,7 @@
 {
   "name": "lirune",
   "productName": "Lirune Reader",
-  "version": "6.2.2",
+  "version": "6.2.3",
   "description": "A private, open-source Windows EPUB reader",
   "main": "main.js",
   "scripts": {
@@ -698,7 +698,16 @@
         "from": "assets/file-icon.ico",
         "to": "file-icon.ico"
       }
-    ]
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": true
+    }
   },
   "dependencies": {
     "cfb": "1.2.2",

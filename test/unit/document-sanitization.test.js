@@ -83,3 +83,29 @@ test('Document Sanitization - Attribute Escaping & Cover URL Strictness', () => 
   assert.equal(Utils.sanitizeCoverUrl(validJpeg), validJpeg);
   assert.equal(Utils.sanitizeCoverUrl(validPng), validPng);
 });
+
+test('Document Sanitization - CSS escapes, fixed/sticky overlays, and untrusted ID namespacing', () => {
+  const payload = `
+    <div>
+      <h2 id="chapter-1">Chapter 1</h2>
+      <a href="#chapter-1">Jump</a>
+      <div id="reader-toolbar" style="position: fixed; top: 0; left: 0; color: green;">Overlay 1</div>
+      <div style="position: \\73 ticky; font-weight: bold;">Overlay 2</div>
+      <p style="background: \\75 \\72 \\6c (https://evil.com/leak.png); color: blue;">CSS escape URL</p>
+      <a href="j&#x09;avascript:alert(1)">Encoded JS</a>
+      <p style="color: blue;">Keep safe style</p>
+    </div>
+  `;
+
+  const clean = docModule.sanitizeHtml(payload, { allowRemote: false });
+  assert.ok(clean.includes('id="doc-chapter-1"'), 'Must namespace document IDs');
+  assert.ok(clean.includes('href="#doc-chapter-1"'), 'Must rewrite internal fragment links to match namespaced IDs');
+  assert.ok(!clean.includes('id="reader-toolbar"'), 'Must not allow DOM clobbering of UI IDs');
+  assert.ok(clean.includes('id="doc-reader-toolbar"'), 'Colliding ID should be safely prefixed');
+  assert.doesNotMatch(clean, /position\s*:\s*(?:fixed|sticky)/i, 'Must block fixed and sticky positioning');
+  assert.ok(clean.includes('color: green'), 'Safe style declarations remain after stripping position:fixed');
+  assert.ok(clean.includes('font-weight: bold'), 'Safe style declarations remain after stripping escaped position:sticky');
+  assert.ok(!clean.includes('https://evil.com'), 'Must reject CSS escape obfuscated url()');
+  assert.ok(!clean.includes('javascript:'), 'Must reject whitespace/entity obfuscated javascript: scheme');
+  assert.ok(clean.includes('color: blue'), 'Safe inline style survives');
+});

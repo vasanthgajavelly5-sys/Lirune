@@ -1,11 +1,11 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
 set ELECTRON_RUN_AS_NODE=
-title Lirune Reader v6.1.3 - A calm home for your books
+title Lirune Reader v6.2.3 - A calm home for your books
 cd /d "%~dp0"
 
 echo ========================================================
-echo Launching Lirune Reader v6.1.3 (Desktop)...
+echo Launching Lirune Reader v6.2.3 (Desktop)...
 echo ========================================================
 
 set "DRY_RUN=0"
@@ -42,13 +42,28 @@ if "%DRY_RUN%"=="1" (
     exit /b 0
 )
 
+REM Collect remaining arguments safely quoted without shell metacharacter expansion.
+set "LAUNCH_ARGS="
+:collect_args
+if "%~1"=="" goto :args_ready
+set "ONE_ARG=%~1"
+setlocal EnableDelayedExpansion
+set "CLEAN_ARG=!ONE_ARG:"=!"
+for /f "delims=" %%A in ("!LAUNCH_ARGS! "!CLEAN_ARG!"") do (
+    endlocal
+    set "LAUNCH_ARGS=%%A"
+)
+shift
+goto :collect_args
+:args_ready
+
 if "%FORCE_SOURCE%"=="1" goto :launch_source
 
-REM 1. Check local packaged release build (v6.1.3) in dist\win-unpacked
+REM 1. Check local packaged release build (v6.2.3) in dist\win-unpacked
 if not exist "%~dp0dist\win-unpacked\Lirune Reader.exe" goto :check_installed
 
 if "%VALIDATE_ONLY%"=="1" (
-    echo [INFO] Found local packaged v6.1.3 release: dist\win-unpacked\Lirune Reader.exe
+    echo [INFO] Found local packaged v6.2.3 release: dist\win-unpacked\Lirune Reader.exe
     echo [INFO] Target executable verified: "%~dp0dist\win-unpacked\Lirune Reader.exe"
     exit /b 0
 )
@@ -76,43 +91,43 @@ if "%FORCE_REBUILD%"=="1" (
     )
 )
 
-echo [INFO] Found local packaged v6.1.3 release: dist\win-unpacked\Lirune Reader.exe
-echo Starting Lirune Reader v6.1.3...
-start "" "%~dp0dist\win-unpacked\Lirune Reader.exe" %1 %2 %3 %4 %5 %6 %7 %8 %9
+echo [INFO] Found local packaged v6.2.3 release: dist\win-unpacked\Lirune Reader.exe
+echo Starting Lirune Reader v6.2.3...
+start "" "%~dp0dist\win-unpacked\Lirune Reader.exe"%LAUNCH_ARGS%
 goto :done
 
 :check_installed
 REM 2. Check installed desktop application in user or system program directories
 if exist "%LOCALAPPDATA%\Programs\Lirune Reader\Lirune Reader.exe" (
     echo [INFO] Found installed Lirune Reader in %LOCALAPPDATA%\Programs\Lirune Reader
-    echo Starting Lirune Reader v6.1.3...
+    echo Starting Lirune Reader v6.2.3...
     if "%VALIDATE_ONLY%"=="1" (
         echo [INFO] Target executable verified: "%LOCALAPPDATA%\Programs\Lirune Reader\Lirune Reader.exe"
         exit /b 0
     )
-    start "" "%LOCALAPPDATA%\Programs\Lirune Reader\Lirune Reader.exe" %1 %2 %3 %4 %5 %6 %7 %8 %9
+    start "" "%LOCALAPPDATA%\Programs\Lirune Reader\Lirune Reader.exe"%LAUNCH_ARGS%
     goto :done
 )
 
 if exist "%LOCALAPPDATA%\Programs\lirune-reader\Lirune Reader.exe" (
     echo [INFO] Found installed Lirune Reader in %LOCALAPPDATA%\Programs\lirune-reader
-    echo Starting Lirune Reader v6.1.3...
+    echo Starting Lirune Reader v6.2.3...
     if "%VALIDATE_ONLY%"=="1" (
         echo [INFO] Target executable verified: "%LOCALAPPDATA%\Programs\lirune-reader\Lirune Reader.exe"
         exit /b 0
     )
-    start "" "%LOCALAPPDATA%\Programs\lirune-reader\Lirune Reader.exe" %1 %2 %3 %4 %5 %6 %7 %8 %9
+    start "" "%LOCALAPPDATA%\Programs\lirune-reader\Lirune Reader.exe"%LAUNCH_ARGS%
     goto :done
 )
 
 if exist "%ProgramFiles%\Lirune Reader\Lirune Reader.exe" (
     echo [INFO] Found installed Lirune Reader in %ProgramFiles%\Lirune Reader
-    echo Starting Lirune Reader v6.1.3...
+    echo Starting Lirune Reader v6.2.3...
     if "%VALIDATE_ONLY%"=="1" (
         echo [INFO] Target executable verified: "%ProgramFiles%\Lirune Reader\Lirune Reader.exe"
         exit /b 0
     )
-    start "" "%ProgramFiles%\Lirune Reader\Lirune Reader.exe" %1 %2 %3 %4 %5 %6 %7 %8 %9
+    start "" "%ProgramFiles%\Lirune Reader\Lirune Reader.exe"%LAUNCH_ARGS%
     goto :done
 )
 
@@ -120,16 +135,16 @@ set "PF86=%ProgramFiles(x86)%"
 if not defined PF86 goto :launch_source
 if not exist "%PF86%\Lirune Reader\Lirune Reader.exe" goto :launch_source
 echo [INFO] Found installed Lirune Reader in %PF86%\Lirune Reader
-echo Starting Lirune Reader v6.1.3...
+echo Starting Lirune Reader v6.2.3...
 if "%VALIDATE_ONLY%"=="1" (
     echo [INFO] Target executable verified: "%PF86%\Lirune Reader\Lirune Reader.exe"
     exit /b 0
 )
-start "" "%PF86%\Lirune Reader\Lirune Reader.exe" %1 %2 %3 %4 %5 %6 %7 %8 %9
+start "" "%PF86%\Lirune Reader\Lirune Reader.exe"%LAUNCH_ARGS%
 goto :done
 
 :launch_source
-REM 3. Run directly from current repository source via Electron (v6.1.3)
+REM 3. Run directly from current repository source via Electron (v6.2.3)
 if "%FORCE_SOURCE%"=="0" (
     echo [INFO] Packaged binary not found in dist\win-unpacked or installed programs.
 )
@@ -168,11 +183,11 @@ if "%VALIDATE_ONLY%"=="1" (
     exit /b 0
 )
 
-echo Starting Lirune Reader v6.1.3 desktop client from source...
+echo Starting Lirune Reader v6.2.3 desktop client from source...
 if exist "%~dp0node_modules\.bin\electron.cmd" (
-    call "%~dp0node_modules\.bin\electron.cmd" "%~dp0." %1 %2 %3 %4 %5 %6 %7 %8 %9
+    call "%~dp0node_modules\.bin\electron.cmd" "%~dp0."%LAUNCH_ARGS%
 ) else (
-    call npx electron "%~dp0." %1 %2 %3 %4 %5 %6 %7 %8 %9
+    call npx electron "%~dp0."%LAUNCH_ARGS%
 )
 if %ERRORLEVEL% neq 0 (
     echo [ERROR] Electron process exited with code %ERRORLEVEL%.

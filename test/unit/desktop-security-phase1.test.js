@@ -653,3 +653,61 @@ test('Direct-open cold-launch guard, full OPENABLE_EXTENSIONS registry, and libr
   assert.equal(parsedMsg.subject, 'MSG IPC Subject');
   assert.equal(parsedMsg.body, 'MSG IPC Body');
 });
+
+test('SEC-REMED: main CSP forbids blob scripts, fuses configured, openValidatedExternalUrl blocks unsafe URLs and prompts, and stripHTML stays inert', async () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8'));
+  assert.deepEqual(pkg.build.electronFuses, {
+    runAsNode: false,
+    enableCookieEncryption: false,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableNodeCliInspectArguments: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
+    grantFileProtocolExtraPrivileges: true
+  });
+
+  const mainSrc = fs.readFileSync(path.join(__dirname, '../../main.js'), 'utf8');
+  assert.match(mainSrc, /script-src 'self';/);
+  assert.doesNotMatch(mainSrc, /script-src 'self' blob:/);
+  assert.match(mainSrc, /worker-src 'self' blob:/);
+
+  for (const badUrl of [
+    '',
+    'javascript:alert(1)',
+    'javascript%3aalert(1)',
+    'JAVASCRIPT:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'file:///C:/Windows/System32/cmd.exe',
+    'blob:https://example.com/123',
+    'ms-msdt:/id PCWDiagnostic',
+    'https://user:pass@example.com/',
+    'http://evil.com\\@good.com',
+    'https://example.com/\n'
+  ]) {
+    const res = await mainModule.openValidatedExternalUrl(badUrl, { confirm: false });
+    assert.equal(res.success, false, `Must reject ${badUrl}`);
+  }
+
+  let openedUrls = [];
+  let promptCalls = 0;
+  mockElectron.shell.openExternal = async (href) => { openedUrls.push(href); };
+  mockElectron.dialog.showMessageBox = async () => {
+    promptCalls += 1;
+    return { response: 0 };
+  };
+  const declined = await registeredHandlers.get('shell:open-external')(trustedEvent, 'https://lirune-reader.web.app/privacy');
+  assert.equal(declined.success, false);
+  assert.equal(declined.cancelled, true);
+  assert.equal(promptCalls, 1);
+  assert.equal(openedUrls.length, 0);
+
+  mockElectron.dialog.showMessageBox = async () => ({ response: 1 });
+  const accepted = await registeredHandlers.get('shell:open-external')(trustedEvent, 'https://lirune-reader.web.app/privacy');
+  assert.equal(accepted.success, true);
+  assert.deepEqual(openedUrls, ['https://lirune-reader.web.app/privacy']);
+
+  const libSrc = fs.readFileSync(path.join(__dirname, '../../js/library.js'), 'utf8');
+  const stripFnSrc = libSrc.slice(libSrc.indexOf('function stripHTML(html)'), libSrc.indexOf('// Built-in Sample Guide EPUB Generator'));
+  assert.ok(!stripFnSrc.includes('.innerHTML'), 'stripHTML must not assign untrusted metadata to live DOM innerHTML');
+  assert.ok(stripFnSrc.includes('DOMParser'), 'stripHTML should use inert DOMParser');
+});

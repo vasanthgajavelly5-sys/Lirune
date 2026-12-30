@@ -684,6 +684,46 @@ const DocumentAdapter = (() => {
     });
   }
 
+  function normalizeCssForSecurity(value) {
+    return String(value || '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\\([0-9a-f]{1,6})\s?/gi, (_match, hex) => {
+        const cp = parseInt(hex, 16);
+        return String.fromCodePoint(cp <= 0x10ffff ? cp : 0xfffd);
+      })
+      .replace(/\\([^\r\n0-9a-f])/gi, '$1')
+      .replace(/[\u0000-\u0020]+/g, ' ')
+      .toLowerCase();
+  }
+
+  function sanitizeInlineStyle(rawStyle) {
+    const normalized = normalizeCssForSecurity(rawStyle);
+    if (/url\s*\(|image-set\s*\(|expression\s*\(|behavior\s*:|-moz-binding|@import|javascript\s*:|vbscript\s*:|<\s*\//i.test(normalized)) {
+      return null;
+    }
+    if (!/(?:^|[;{\s])position\s*:\s*(?:fixed|sticky)\b/i.test(normalized)) {
+      return rawStyle;
+    }
+    const kept = [];
+    for (const decl of String(rawStyle).split(';')) {
+      const normDecl = normalizeCssForSecurity(decl).trim();
+      if (!normDecl) continue;
+      if (/^position\s*:\s*(?:fixed|sticky)\b/i.test(normDecl)) continue;
+      kept.push(decl.trim());
+    }
+    return kept.length ? kept.join('; ') : null;
+  }
+
+  function namespaceDocId(rawId) {
+    const trimmed = String(rawId || '').trim();
+    if (!trimmed) return '';
+    return trimmed.startsWith('doc-') ? trimmed : `doc-${trimmed}`;
+  }
+
+  function normalizeSchemeInput(value) {
+    return String(value || '').replace(/[\u0000-\u0020]+/g, '').trim();
+  }
+
   function sanitizeHtml(dirtyHtml, options = {}) {
     if (typeof dirtyHtml !== 'string' || !dirtyHtml) return '';
     const Parser = (typeof DOMParser !== 'undefined') ? DOMParser : (typeof require !== 'undefined' ? require('@xmldom/xmldom').DOMParser : null);
@@ -723,9 +763,19 @@ const DocumentAdapter = (() => {
             }
 
             if (name === 'style') {
-              if (/url\s*\(|expression\s*\(|behavior\s*:|-moz-binding|@import|javascript:/i.test(val)) {
+              const safeStyle = sanitizeInlineStyle(val);
+              if (safeStyle === null) {
                 child.removeAttribute(attr.name);
+              } else if (safeStyle !== attr.value) {
+                child.setAttribute(attr.name, safeStyle);
               }
+              continue;
+            }
+
+            if (name === 'id') {
+              const safeId = namespaceDocId(val);
+              if (safeId) child.setAttribute(attr.name, safeId);
+              else child.removeAttribute(attr.name);
               continue;
             }
 
@@ -735,16 +785,20 @@ const DocumentAdapter = (() => {
             }
 
             if (name === 'href' || name === 'xlink:href') {
-              if (val.startsWith('#')) {
+              const compactVal = normalizeSchemeInput(val);
+              if (compactVal.startsWith('#')) {
+                const targetId = namespaceDocId(compactVal.slice(1));
+                if (targetId) child.setAttribute(attr.name, `#${targetId}`);
+                else child.removeAttribute(attr.name);
                 continue;
               }
-              const lowerVal = val.toLowerCase();
-              if (lowerVal.startsWith('javascript:') || lowerVal.startsWith('vbscript:') || lowerVal.startsWith('file:') || lowerVal.startsWith('data:')) {
+              const lowerVal = compactVal.toLowerCase();
+              if (lowerVal.startsWith('javascript:') || lowerVal.startsWith('vbscript:') || lowerVal.startsWith('file:') || lowerVal.startsWith('data:') || lowerVal.startsWith('//')) {
                 child.removeAttribute(attr.name);
                 continue;
               }
               try {
-                const url = new URL(val);
+                const url = new URL(compactVal);
                 if (!ALLOWED_SCHEMES.has(url.protocol.toLowerCase())) {
                   child.removeAttribute(attr.name);
                 }
@@ -755,7 +809,8 @@ const DocumentAdapter = (() => {
             }
 
             if (name === 'src') {
-              if (/^data:image\/(jpeg|png|gif|webp|bmp);base64,[A-Za-z0-9+/=]+$/i.test(val)) {
+              const compactVal = normalizeSchemeInput(val);
+              if (/^data:image\/(jpeg|png|gif|webp|bmp);base64,[A-Za-z0-9+/=]+$/i.test(compactVal)) {
                 continue;
               }
               if (options.allowRemote === false) {
@@ -763,7 +818,7 @@ const DocumentAdapter = (() => {
                 continue;
               }
               try {
-                const url = new URL(val);
+                const url = new URL(compactVal);
                 if (url.protocol !== 'http:' && url.protocol !== 'https:') {
                   child.removeAttribute(attr.name);
                 }

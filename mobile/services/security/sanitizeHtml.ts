@@ -22,6 +22,7 @@ const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+/g;
 const REMOVED_CONTENT_TAGS = new Set([
   'script',
   'style',      // EPUB stylesheets are inlined before sanitisation; any remaining <style> is suspect
+  'foreignobject',
   'form',
   'frame',
   'frameset',
@@ -100,7 +101,7 @@ function decodeUrlEntities(value: string): string {
 }
 
 function isSafeResource(value: string, allowDataImage: boolean): boolean {
-  const url = decodeUrlEntities(value.trim());
+  const url = decodeUrlEntities(value).replace(/[\u0000-\u0020]+/g, '').trim();
   if (!url || url.startsWith('//')) return false;
   if (allowDataImage && /^data:(?:image\/(?:bmp|gif|jpe?g|png|webp|avif|svg\+xml)|font\/)/i.test(url)) {
     return true;

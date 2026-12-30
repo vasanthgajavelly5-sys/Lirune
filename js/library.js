@@ -4299,9 +4299,12 @@ const RENDER_BATCH_SIZE = 50;
   }
 
   function stripHTML(html) {
-    const tmp = document.createElement('div');
-    tmp.innerHTML = html;
-    return tmp.textContent || tmp.innerText || '';
+    if (typeof html !== 'string' || !html) return '';
+    if (typeof DOMParser !== 'undefined') {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      return doc.body?.textContent || '';
+    }
+    return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
   // Built-in Sample Guide EPUB Generator (Welcome to Lirune)

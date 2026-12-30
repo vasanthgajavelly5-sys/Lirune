@@ -1,3 +1,16 @@
+## Desktop v6.2.3 — Security Hardening, Electron Fuses & Sanitizer Remediation (2026-12-30)
+
+- **Electron Security Fuses (`package.json`):** Enabled `electronFuses` in Windows NSIS and APPX packaging (`runAsNode: false`, `enableNodeOptionsEnvironmentVariable: false`, `enableNodeCliInspectArguments: false`, `enableEmbeddedAsarIntegrityValidation: true`, `onlyLoadAppFromAsar: true`, retaining `grantFileProtocolExtraPrivileges: true` for local `file://` shell loading).
+- **Main-Process CSP & External URL Validation (`main.js`):** Tightened response CSP `script-src` to `'self'` (keeping `worker-src 'self' blob:`) and unified `setWindowOpenHandler` and `shell:open-external` behind `openValidatedExternalUrl` with scheme/character validation and confirmation dialog.
+- **Metadata & Document Sanitization (`js/library.js`, `js/reader/documentAdapter.js`):** Replaced live-DOM `innerHTML` inside `stripHTML` with inert `DOMParser`, added CSS escape decoding + `position: fixed|sticky` stripping, and namespaced untrusted document `id` attributes (`doc-`) with matching fragment link rewrites.
+- **Launcher & Dependencies (`Launch-Lirune.bat`, `package.json`):** Safely quoted forwarded launcher arguments to prevent shell metacharacter interpretation and updated build-time `tar` (`^8.2.3`), `minimatch` (`^11.0.31`), and `app-builder-lib.semver` (`^7.8.6`) overrides.
+
+## Android v5.2.3 (versionCode 23) — SVG `foreignObject` Removal & Native Storage Path Hardening (2026-12-30)
+
+- **SVG / HTML Sanitizer (`mobile/services/security/sanitizeHtml.ts`):** Added `foreignobject` to `REMOVED_CONTENT_TAGS` so `<foreignObject>` subtrees are removed completely and normalized whitespace/control characters after entity decoding in `isSafeResource`.
+- **Native Storage Path Validation (`LiruneStorageModule.kt`):** Added `resolveSafeAppStorageTarget` to canonicalize and constrain `copyContentUriToStorage` and `createThumbnail` write destinations strictly within app-private `filesDir`/`cacheDir` while refusing symlinks and traversal paths.
+- **Dependencies:** Updated `minimatch` override to `^11.0.31` (`0` npm audit findings).
+
 ## Desktop v6.2.2 — EPUB Progress Guard, Dedicated Collections View, Pinned Controls & i18n/RTL (2026-12-27)
 
 - **Dedicated Collections View & Rename:** Removed the inline Collection filter dropdown from the Library search row (`index.html`), added a top-bar `#open-collections-btn` toggle into a dedicated `#collections-view` with overview + shelf detail views, search, book management, delete, and **Rename collection** support (`js/library.js`).
